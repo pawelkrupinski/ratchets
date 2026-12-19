@@ -46,6 +46,11 @@ SETTINGS: Dict[str, str] = {
     "python-library": "",                        # a directory of shared Python modules an import may resolve to
     "scala-modules": "",                         # space-separated top-level sbt module directories holding production Scala
     "scala-support-trees": "",                   # space-separated test-support source trees (fixtures, testkits)
+    "python-roots": "",                          # space-separated path prefixes of the Python the quality gates hold (tracked files)
+    "python-test-markers": "_test.py",           # space-separated path fragments marking a self-test: reported, never held
+    "design-baseline": "quality/design-baseline.tsv",      # the design gate's frozen rows (design_check)
+    "quality-baseline": "quality/py-quality-baseline.tsv",  # the Python quality gate's frozen rows (py_quality)
+    "quality-exceptions": "quality/quality-exceptions.tsv",  # the Python quality gate's exception table (a registered `table` row)
 }
 KEY_FORMS = ("method", "source", "fileset", "files", "fqn", "member", "any")
 
