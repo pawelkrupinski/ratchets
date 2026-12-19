@@ -9,6 +9,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
       - run: bin/test
   private-names:
     runs-on: ubuntu-latest
@@ -26,4 +29,5 @@ jobs:
           set -euo pipefail
           v=8.30.1
           curl -sSfL "https://github.com/gitleaks/gitleaks/releases/download/v${v}/gitleaks_${v}_linux_x64.tar.gz" | tar -xz -C /usr/local/bin gitleaks
-      - run: bin/secret-scan
+      - name: secret scan can go red, then the tree is clean
+        run: bin/secret-scan-self-test
