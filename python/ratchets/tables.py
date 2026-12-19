@@ -56,23 +56,26 @@ def table_of(entry: config.TableConfig) -> exemptions.Table:
                             reason=reason, unlisted=entry.unlisted, standing=entry.standing)
 
 
+def row_problem(entry: config.TableConfig, number: int, line: str, seen: Dict[Key, int]) -> Optional[str]:
+    """Why one line is no row of the table (a malformed one, a key listed before), None when it is a row; records its key."""
+    columns = (5,) if entry.limited else (4, 5)
+    cells = line.split("\t")
+    if len(cells) not in columns or not cells[0].strip() or not cells[1].strip():
+        return (f"{entry.path}:{number}: not `kind<TAB>key<TAB>added<TAB>why"
+                f"{'<TAB>limit' if entry.limited else '[<TAB>limit]'}`: {line!r}")
+    key = (cells[0], cells[1])
+    if key in seen:
+        return f"{entry.path}:{number}: {cells[0]} {cells[1]} is listed twice (first on line {seen[key]})"
+    seen[key] = number
+    return None
+
+
 def unreadable_rows(entry: config.TableConfig, text: str) -> List[str]:
     """Each line of `text` that is no row of the table, and each key written twice (`path:line: why`)."""
-    columns = (5,) if entry.limited else (4, 5)
-    out: List[str] = []
     seen: Dict[Key, int] = {}
-    for number, line in enumerate(text.splitlines(), 1):
-        if not line.strip() or line.startswith("#"):
-            continue
-        cells = line.split("\t")
-        if len(cells) not in columns or not cells[0].strip() or not cells[1].strip():
-            out.append(f"{entry.path}:{number}: not `kind<TAB>key<TAB>added<TAB>why"
-                       f"{'<TAB>limit' if entry.limited else '[<TAB>limit]'}`: {line!r}")
-        elif (cells[0], cells[1]) in seen:
-            out.append(f"{entry.path}:{number}: {cells[0]} {cells[1]} is listed twice (first on line {seen[(cells[0], cells[1])]})")
-        else:
-            seen[(cells[0], cells[1])] = number
-    return out
+    lines = [(number, line) for number, line in enumerate(text.splitlines(), 1) if line.strip() and not line.startswith("#")]
+    found = [row_problem(entry, number, line, seen) for number, line in lines]
+    return [problem for problem in found if problem is not None]
 
 
 def key_problems(entry: config.TableConfig, text: str) -> List[str]:

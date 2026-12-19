@@ -46,8 +46,7 @@ mixed	python/ratchets/baseline_ratchet.py:check	4
 mixed	python/ratchets/baseline_ratchet.py:run	5
 mixed	python/ratchets/baseline_ratchet.py:update_saying_rises	5
 mixed	python/ratchets/config.py:load	4
-mixed	python/ratchets/drift.py:check	11
-mixed	python/ratchets/drift.py:unclassified	7
+mixed	python/ratchets/drift.py:check	10
 mixed	python/ratchets/exemptions.py:text_of	3
 mixed	python/ratchets/freshness.py:check	7
 mixed	python/ratchets/freshness.py:inputs	6

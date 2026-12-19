@@ -106,15 +106,26 @@ def differences(family: Family, committed_text: str, expected_text: str, ranges:
     return out
 
 
-def unclassified(directory: str, derived: Sequence[str], exempt: Mapping[str, str]) -> List[str]:
-    """The *.tsv files of `directory` neither derived nor exempt. ValueError (exit 2): fewer files there than derived ones
-    (run from somewhere else, or the directory is wrong)."""
+def present_files(root: str, directory: str) -> List[str]:
+    """The names of the *.tsv files of `directory` under `root`."""
+    return [os.path.basename(p) for p in glob.glob(os.path.join(root, directory, "*.tsv"))]
+
+
+def strays(directory: str, present: Sequence[str], derived: Sequence[str], exempt: Mapping[str, str]) -> List[str]:
+    """The `present` files neither derived nor exempt. ValueError (exit 2): fewer files there than derived ones (run from
+    somewhere else, or the directory is wrong)."""
     names = {os.path.basename(p) for p in derived}
-    present = [os.path.basename(p) for p in glob.glob(os.path.join(directory, "*.tsv"))]
+    if not directory:
+        return []
     if len(present) < len(names):
         raise ValueError(f"{directory}/*.tsv matched {len(present)} files, fewer than the {len(names)} derived ones: run from"
                          " the repository root")
     return sorted(p for p in present if p not in names and p not in exempt)
+
+
+def unclassified(directory: str, derived: Sequence[str], exempt: Mapping[str, str]) -> List[str]:
+    """The *.tsv files of `directory` neither derived nor exempt."""
+    return strays(directory, present_files(".", directory), derived, exempt)
 
 
 def read(path: str) -> str:
@@ -131,26 +142,38 @@ def print_differences(family: Family, found: List[str]) -> None:
           " After a rebase that touched a baseline, run it before pushing.")
 
 
+def say_stray(directory: str, stray: List[str]) -> None:
+    if stray:
+        print(f"A BASELINE FILE IS NEITHER DERIVED NOR EXEMPT ({directory}): make it a derived family, or add a"
+              " `drift-exempt <file> <why>` row to ratchets.tsv saying why no measurement can say what it holds:")
+        print("\n".join(f"  - {name}" for name in stray))
+
+
+def family_differences(family: Family, text: str, ranges: Sequence[str], root: str) -> List[str]:
+    """The rows of the family's committed file that are not what its update writes (the file and its range bases read here)."""
+    return differences(family, read(os.path.join(root, family.path)), text, ranges, base_texts(ranges, family.path, root))
+
+
+def stray_files(expected: Mapping[Family, str], registry: config.Config, root: str) -> List[str]:
+    directory = registry.setting("baselines-dir")
+    derived = [f.path for f in expected]
+    return strays(directory, present_files(root, directory), derived, registry.drift_exempt)
+
+
 def check(expected: Mapping[Family, str], registry: config.Config, ranges: Sequence[str], root: str = ".") -> int:
     """0 when every family's committed file equals its expected text and every file of the baselines directory is
     classified, 1 otherwise (each said). Raises ValueError / OSError / CalledProcessError for could-not-measure."""
     if not expected:
         raise ValueError("no derived baseline given: a drift check of nothing would pass anything")
-    directory = registry.setting("baselines-dir")
-    stray = unclassified(os.path.join(root, directory), [f.path for f in expected], registry.drift_exempt) if directory else []
-    if stray:
-        print(f"A BASELINE FILE IS NEITHER DERIVED NOR EXEMPT ({directory}): make it a derived family, or add a"
-              " `drift-exempt <file> <why>` row to ratchets.tsv saying why no measurement can say what it holds:")
-        print("\n".join(f"  - {name}" for name in stray))
-    failed, compared = bool(stray), 0
-    for family, text in expected.items():
-        found = differences(family, read(os.path.join(root, family.path)), text, ranges, base_texts(ranges, family.path, root))
-        compared += len(family.rows(text))
-        if found:
-            failed = True
-            print_differences(family, found)
+    stray = stray_files(expected, registry, root)
+    say_stray(registry.setting("baselines-dir"), stray)
+    found = {family: family_differences(family, text, ranges, root) for family, text in expected.items()}
+    for family, items in found.items():
+        if items:
+            print_differences(family, items)
     for name, why in sorted(registry.drift_exempt.items()):
-        print(f"baseline drift: {directory}/{name} not compared: {why}")
+        print(f"baseline drift: {registry.setting('baselines-dir')}/{name} not compared: {why}")
+    failed = bool(stray) or any(found.values())
     if not failed:
-        print(f"baseline drift: {len(expected)} derived baselines equal the measurement ({compared} rows)")
+        print(f"baseline drift: {len(expected)} derived baselines equal the measurement ({sum(len(f.rows(t)) for f, t in expected.items())} rows)")
     return 1 if failed else 0

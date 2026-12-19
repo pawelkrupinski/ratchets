@@ -15,6 +15,4 @@ limit	method-lines	50
 limit	file-lines	500
 limit	copies	0
 limit	cycle	0
-cognitive	python/ratchets/tables.py:unreadable_rows	13
-cyclomatic	python/ratchets/drift.py:check	11
 file-lines	python/ratchets/baseline_ratchet.py	510
