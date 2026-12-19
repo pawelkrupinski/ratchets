@@ -6,7 +6,7 @@ measured when kept (limit_verdict; the ratchet engine's Spec.exceptions, baselin
 from __future__ import annotations
 
 import re
-from typing import Callable, Dict, List, Mapping, Optional, Tuple
+from typing import Callable, Dict, List, Mapping, Optional, Set, Tuple
 
 REASON_MIN_CHARS, REASON_MIN_WORDS, ROLE_MAX_WORDS = 40, 6, 5
 # What says nothing of the class (the owner, 2026-11-19: "not a generic 'complex' or 'needed'"): each a pattern over the
@@ -31,6 +31,14 @@ REASON_SHAPE = ("`<role>: <what it does, and why it needs these collaborators>`,
                 " members; needs the evidence, edges and solver it sequences`")
 
 
+def key_names(key: str) -> Set[str]:
+    """The names a key spells, none of which counts towards its why's size: the key whole, its last `:`/`/`/`|` segment
+    and that segment's last `.` part (THE WHY LINT'S UNION: one table stripped the whole key and its last segment over
+    `[:/.|]`, the other the last path segment and its last `.` part; stripping every one of them is the stricter)."""
+    segment = re.split(r"[:/|]", key)[-1]
+    return {n for n in (key, segment, segment.rsplit(".", 1)[-1], re.split(r"[:/.|]", key)[-1]) if n}
+
+
 def reason_problems(pattern: str, why: str) -> List[str]:
     """Why `why` is no SPECIFIC reason for exempting `pattern` (AN AGENT'S ROW ADDED, the exemption table's header): it
     leads with the class's role, says 40+ characters and 6+ words besides the class's name, and no generic phrase."""
@@ -40,7 +48,7 @@ def reason_problems(pattern: str, why: str) -> List[str]:
     if not sep or not role.strip() or len(role.split()) > ROLE_MAX_WORDS:
         out.append(f"lead with the class's role: {REASON_SHAPE}")
     rest = text
-    for name in sorted({pattern, pattern.rsplit(".", 1)[-1]}, key=len, reverse=True):
+    for name in sorted(key_names(pattern), key=len, reverse=True):
         rest = rest.replace(name, " ")
     if not re.sub(r"[\W_]+", "", rest):
         out.append("the class's name is the whole reason")

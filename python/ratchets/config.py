@@ -16,8 +16,9 @@ One row per line, tab-separated, `#` lines and blank ones skipped:
         standing=<heading>           set: the standing listing shows every row under this heading
         key.<kind>=<form>            the key's form (tables.KEY_FORMS: method, source, fileset, files, fqn, member, any)
         only-keys.<kind>=<key>,<key> the only keys a row of the kind may name (a row for any other is refused)
-  floor<TAB><scanned name><TAB><N>        A VACUITY FLOOR: the measured rows carry `scanned<TAB><name><TAB>M`, M >= N
-  share-floor<TAB><kind><TAB><fraction>   the measure holds at least `fraction` of the baseline's rows of `kind`
+  floor<TAB><baseline>:<name><TAB><N>         A VACUITY FLOOR (floors.py): the measured rows of the ratchet holding
+                                              <baseline> carry `scanned<TAB><name><TAB>M`, M >= N
+  share-floor<TAB><baseline>:<kind><TAB><f>   that measure holds at least f of the baseline's rows of `kind`
   fresh-input<TAB>suffix|prefix|path<TAB><value>   what a measurement reads: a measured file older than one is stale
   drift-exempt<TAB><file name><TAB><why>  a file of the baselines directory no measurement derives (hand-written)
 
@@ -165,6 +166,8 @@ class Collected:
                 raise ValueError(f"table {name} given twice")
             self.tables.append(table_config(name, value))
         elif kind in ("floor", "share-floor"):
+            if ":" not in name or not all(name.rsplit(":", 1)):
+                raise ValueError(f"{kind} {name!r}: not `<baseline>:<name>`")
             self.once(self.floors if kind == "floor" else self.share_floors, name, float(value), kind)  # type: ignore[arg-type]
         elif kind == "fresh-input":
             if name not in self.fresh:
@@ -198,17 +201,27 @@ def path_in(root: str, env: Mapping[str, str]) -> str:
     return os.path.join(root, env.get(ENV) or FILE)
 
 
-_LOADED: Dict[str, Config] = {}
+_LOADED: Dict[Tuple[str, Optional[Tuple[int, int]]], Config] = {}
+
+
+def stamp(path: str) -> Optional[Tuple[int, int]]:
+    """(mtime ns, size) of the registry file, None when there is none: what the cache is keyed on with the path."""
+    try:
+        status = os.stat(path)
+    except FileNotFoundError:
+        return None
+    return status.st_mtime_ns, status.st_size
 
 
 def load(root: Optional[str] = None, env: Mapping[str, str] = os.environ) -> Config:
     """The registry of the checkout `root` (the working directory by default: every tool runs from the checkout's root),
-    read once per process; the defaults when there is no file."""
+    parsed once per process for as long as the file is unchanged; the defaults when there is no file."""
     path = os.path.abspath(path_in(root or os.getcwd(), env))
-    if path not in _LOADED:
-        try:
+    key = (path, stamp(path))
+    if key not in _LOADED:
+        if key[1] is None:
+            _LOADED[key] = Config()
+        else:
             with open(path, encoding="utf-8") as f:
-                _LOADED[path] = parse(f.read(), path)
-        except FileNotFoundError:
-            _LOADED[path] = Config()
-    return _LOADED[path]
+                _LOADED[key] = parse(f.read(), path)
+    return _LOADED[key]

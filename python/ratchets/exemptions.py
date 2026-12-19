@@ -87,7 +87,7 @@ def keys(root: str, table: Optional[str] = None) -> Set[Key]:
 def specific_reason(key: str, why: str) -> List[str]:
     """THE SPECIFIC WHY (reasons.py): `<role>: <what it does, and why>`, 40+ characters and 6+ words besides the
     key's name (its last `:` or `/` segment), no generic phrase."""
-    return coupling_reasons.reason_problems(key.rsplit(":", 1)[-1].rsplit("/", 1)[-1], why)
+    return coupling_reasons.reason_problems(key, why)
 
 
 DATA_TABLE_SHAPE = ("`<what the table holds>: <what reads it, and why it is hand-written>`, e.g. `per-host HTTP policies:"

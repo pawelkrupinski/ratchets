@@ -98,10 +98,12 @@ class RangeTest(ScratchRepositoryCase):
         self.assertIn(f"{head[:9]}: found `Complexity: the one state machine` on line 3, but it is not in the final"
                       " trailer block", out)
 
-    def test_lint_says_nothing_of_a_fixes_red_commit_of_plumbing_alone_with_no_plumbing_configured(self):
+    def test_lint_says_nothing_of_a_fixes_red_commit_of_plumbing_or_docs_alone_with_no_plumbing_configured(self):
         os.makedirs(os.path.join(self.repo, ".github/workflows"))
         head = self.commit({".github/workflows/o.yml": "log more\n"}, f"log the seed\n\nFixes-Red: 94\n{CO}")
-        self.assertEqual((0, ""), self.lint(f"{self.base}..{head}"))
+        docs = self.commit({"notes.md": "what the red was\n"}, f"note it\n\nFixes-Red: 94\n{CO}")
+        self.assertEqual((0, ""), self.lint(f"{self.base}..{docs}"))
+        self.assertTrue(head)
 
     def test_lint_is_silent_on_a_placed_trailer(self):
         head = self.commit({"a.txt": "b\n"}, f"raise it\n\nComplexity: the one state machine\n{CO}")

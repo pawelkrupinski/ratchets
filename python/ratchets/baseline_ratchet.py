@@ -30,6 +30,7 @@ import sys
 from dataclasses import dataclass
 from typing import Callable, Dict, List, Mapping, Optional, Protocol, Set, Tuple, TypeVar
 
+from ratchets import config, floors
 from ratchets import reasons as coupling_reasons
 from ratchets import trailers
 from ratchets import tool_git
@@ -486,11 +487,21 @@ def update_saying_rises(spec: Spec, measured: Rows) -> bool:
     return not say_rises(spec.tool, spec.baseline, rises)
 
 
+def vacuous(spec: Spec, current: Rows) -> Optional[str]:
+    """Why the measurement is too thin to judge or record (the registry's floors of this spec's baseline), None if it is not."""
+    return floors.vacuity(spec.baseline, current, baseline_rows(spec) or {}, config.load())
+
+
 def run(spec: Spec, command: str, current_file: str, ranges: List[str]) -> int:
-    """`check` (exit 1 on a violation) or `update`; 2 on an error."""
+    """`check` (exit 1 on a violation) or `update`; 2 on an error or a vacuous measurement (could not measure: neither
+    judged nor recorded)."""
     try:
         with open(current_file) as f:
             current = spec.read(f.read())
+        thin = vacuous(spec, current)
+        if thin:
+            print(f"{spec.tool}: could not measure: {thin}", file=sys.stderr)
+            return 2
         if command == "update":
             return int(not update_saying_rises(spec, current))
         return 0 if check(spec, current, ranges) else 1
