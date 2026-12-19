@@ -28,7 +28,7 @@ from __future__ import annotations
 
 import os
 from dataclasses import dataclass, field
-from typing import Dict, List, Mapping, Optional, Tuple
+from typing import Callable, Dict, List, Mapping, Optional, Tuple
 
 FILE = "ratchets.tsv"
 ENV = "RATCHETS_CONFIG"
@@ -114,21 +114,35 @@ def table_options(cells: str) -> Dict[str, str]:
     return options
 
 
+def choice(options: Dict[str, str], name: str, default: str, allowed: Tuple[str, ...]) -> str:
+    """The option `name` (removed from `options`), one of `allowed`."""
+    value = options.pop(name, default)
+    if value not in allowed:
+        raise ValueError(f"{name}={value!r}: {' or '.join(allowed)}")
+    return value
+
+
+def prefixed(options: Dict[str, str], prefix: str) -> Dict[str, str]:
+    """The options named `<prefix>...` (removed from `options`), by what follows the prefix."""
+    return {name[len(prefix):]: options.pop(name) for name in [n for n in options if n.startswith(prefix)]}
+
+
+def key_forms(options: Dict[str, str]) -> Dict[str, str]:
+    forms = prefixed(options, "key.")
+    bad = sorted(f for f in forms.values() if f not in KEY_FORMS)
+    if bad:
+        raise ValueError(f"key forms {bad}: one of {', '.join(KEY_FORMS)}")
+    return forms
+
+
 def table_config(path: str, cells: str) -> TableConfig:
     options = table_options(cells)
     trailers = table_trailers(options.pop("trailers")) if "trailers" in options else {}
     kinds = split_list(options.pop("kinds", "")) or tuple(dict.fromkeys(k for ks in trailers.values() for k in ks))
-    limited = options.pop("limited", "yes")
-    if limited not in ("yes", "no"):
-        raise ValueError(f"limited={limited!r}: yes or no")
-    reason = options.pop("reason", "specific")
-    if reason not in ("specific", "data-table"):
-        raise ValueError(f"reason={reason!r}: specific or data-table")
-    forms = {name[4:]: options.pop(name) for name in [n for n in options if n.startswith("key.")]}
-    bad = sorted(f for f in forms.values() if f not in KEY_FORMS)
-    if bad:
-        raise ValueError(f"key forms {bad}: one of {', '.join(KEY_FORMS)}")
-    only = {name[10:]: split_list(options.pop(name)) for name in [n for n in options if n.startswith("only-keys.")]}
+    limited = choice(options, "limited", "yes", ("yes", "no"))
+    reason = choice(options, "reason", "specific", ("specific", "data-table"))
+    forms = key_forms(options)
+    only = {name: split_list(value) for name, value in prefixed(options, "only-keys.").items()}
     unlisted, standing = options.pop("unlisted", ""), options.pop("standing", "")
     if options:
         raise ValueError(f"unknown table options {sorted(options)}")
@@ -153,35 +167,44 @@ class Collected:
             raise ValueError(f"{what} {name} given twice")
         mapping[name] = value
 
+    def setting(self, name: str, value: str) -> None:
+        if name not in SETTINGS:
+            raise ValueError(f"unknown setting {name!r} (known: {', '.join(SETTINGS)})")
+        self.once(self.settings, name, value, "setting")  # type: ignore[arg-type]
+
+    def table(self, name: str, value: str) -> None:
+        if any(t.path == name for t in self.tables):
+            raise ValueError(f"table {name} given twice")
+        self.tables.append(table_config(name, value))
+
+    def floor(self, kind: str, name: str, value: str) -> None:
+        if ":" not in name or not all(name.rsplit(":", 1)):
+            raise ValueError(f"{kind} {name!r}: not `<baseline>:<name>`")
+        self.once(self.floors if kind == "floor" else self.share_floors, name, float(value), kind)  # type: ignore[arg-type]
+
+    def fresh_input(self, name: str, value: str) -> None:
+        if name not in self.fresh:
+            raise ValueError(f"fresh-input {name!r}: suffix, prefix or path")
+        self.fresh[name].append(value)
+
     def add(self, cells: List[str]) -> None:
         kind = cells[0]
         if len(cells) < 3 or not cells[1].strip():
             raise ValueError(f"not `{kind}<TAB><name><TAB><value>`")
         name, value = cells[1].strip(), cells[2].strip()
-        if kind == "setting":
-            if name not in SETTINGS:
-                raise ValueError(f"unknown setting {name!r} (known: {', '.join(SETTINGS)})")
-            self.once(self.settings, name, value, "setting")  # type: ignore[arg-type]
-        elif kind == "trailer":
-            self.trailers.append(name)
-        elif kind == "plumbing":
-            self.plumbing.append(name)
-        elif kind == "table":
-            if any(t.path == name for t in self.tables):
-                raise ValueError(f"table {name} given twice")
-            self.tables.append(table_config(name, value))
-        elif kind in ("floor", "share-floor"):
-            if ":" not in name or not all(name.rsplit(":", 1)):
-                raise ValueError(f"{kind} {name!r}: not `<baseline>:<name>`")
-            self.once(self.floors if kind == "floor" else self.share_floors, name, float(value), kind)  # type: ignore[arg-type]
-        elif kind == "fresh-input":
-            if name not in self.fresh:
-                raise ValueError(f"fresh-input {name!r}: suffix, prefix or path")
-            self.fresh[name].append(value)
-        elif kind == "drift-exempt":
-            self.once(self.drift_exempt, name, value, "drift-exempt")  # type: ignore[arg-type]
-        else:
+        handlers: Dict[str, Callable[[], None]] = {
+            "setting": lambda: self.setting(name, value),
+            "trailer": lambda: self.trailers.append(name),
+            "plumbing": lambda: self.plumbing.append(name),
+            "table": lambda: self.table(name, value),
+            "floor": lambda: self.floor(kind, name, value),
+            "share-floor": lambda: self.floor(kind, name, value),
+            "fresh-input": lambda: self.fresh_input(name, value),
+            "drift-exempt": lambda: self.once(self.drift_exempt, name, value, "drift-exempt"),  # type: ignore[arg-type]
+        }
+        if kind not in handlers:
             raise ValueError(f"unknown row kind {kind!r}")
+        handlers[kind]()
 
     def config(self) -> Config:
         return Config({**SETTINGS, **self.settings}, tuple(dict.fromkeys(DEFAULT_TRAILERS + tuple(self.trailers))),
