@@ -28,6 +28,7 @@ from ratchets import rules_table
 from ratchets import tables
 from ratchets import thread_locals
 from ratchets import tool_git
+from ratchets.seams.tool_files import Files
 
 Row = Tuple[str, str, float]
 TRAILERS: Dict[str, Tuple[str, ...]] = {
@@ -86,7 +87,17 @@ def read_text(path: str) -> str:
     return exemptions.text_of(".", path)
 
 
-def ratchet_of_gate(git: tool_git.Git, registry: config.Config, command: str, ranges: List[str]) -> int:
+def say_refused(problems: List[str]) -> None:
+    for p in problems:
+        print(f"DESIGN EXEMPTION REFUSED: {p}")
+
+
+def verdict(problems: List[str], status: int) -> int:
+    """A held baseline with a refused exemption row is still a refusal."""
+    return 1 if problems and status == 0 else status
+
+
+def ratchet_of_gate(git: tool_git.Git, registry: config.Config, command: str, ranges: List[str], files: Files) -> int:
     sources = py_sources.read(git, registry)
     trees, unparsed = py_measure.parse_all(sources)
     py_measure.say(unparsed)
@@ -95,10 +106,9 @@ def ratchet_of_gate(git: tool_git.Git, registry: config.Config, command: str, ra
     table = table_for(registry)
     text = read_text(table.path)
     problems = exemption_problems(table, text, measured, ranges)
-    for p in problems:
-        print(f"DESIGN EXEMPTION REFUSED: {p}")
-    status = gate_run.judge(spec_for(registry), limits(rules) + kept_rows(table, text, measured), len(sources), command, ranges)
-    return 1 if problems and status == 0 else status
+    say_refused(problems)
+    status = gate_run.judge(spec_for(registry), limits(rules) + kept_rows(table, text, measured), len(sources), command, ranges, files)
+    return verdict(problems, status)
 
 
 def main(argv: List[str]) -> int:

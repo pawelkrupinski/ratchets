@@ -5,12 +5,12 @@ from __future__ import annotations
 import argparse
 import os
 import sys
-import tempfile
 from typing import Callable, List, Tuple
 
 from ratchets import baseline_ratchet
 from ratchets import config
 from ratchets import tool_git
+from ratchets.seams.tool_files import Files
 
 SCANNED = "python-files"
 Row = Tuple[str, str, float]
@@ -20,16 +20,15 @@ def current_text(rows: List[Row], scanned: int) -> str:
     return "".join(f"{k}\t{key}\t{baseline_ratchet.show(v)}\n" for k, key, v in rows + [("scanned", SCANNED, scanned)])
 
 
-def judge(spec: baseline_ratchet.Spec, rows: List[Row], scanned: int, command: str, ranges: List[str]) -> int:
+def judge(spec: baseline_ratchet.Spec, rows: List[Row], scanned: int, command: str, ranges: List[str], files: Files) -> int:
     """`check` or `update` of the spec over the measured rows: the engine's exit code (0 holds, 1 violation, 2 could not measure)."""
-    with tempfile.TemporaryDirectory(prefix="ratchet-") as scratch:
+    with files.scratch("ratchet-") as scratch:
         current = os.path.join(scratch, "current.tsv")
-        with open(current, "w", encoding="utf-8") as handle:
-            handle.write(current_text(rows, scanned))
+        files.write_text(current, current_text(rows, scanned))
         return baseline_ratchet.run(spec, command, current, ranges)
 
 
-def main(name: str, doc: str, ratchet: Callable[[tool_git.Git, config.Config, str, List[str]], int], argv: List[str]) -> int:
+def main(name: str, doc: str, ratchet: Callable[[tool_git.Git, config.Config, str, List[str], Files], int], argv: List[str]) -> int:
     """The command line every gate shares: `check|update [--root DIR] [--range A..B]...`; exit 2 on an error."""
     parser = argparse.ArgumentParser(description=doc, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("command", choices=("check", "update"))
@@ -39,7 +38,7 @@ def main(name: str, doc: str, ratchet: Callable[[tool_git.Git, config.Config, st
     root = os.path.abspath(args.root)
     os.chdir(root)
     try:
-        return ratchet(tool_git.Git.here(root), config.load(root), args.command, args.range)
+        return ratchet(tool_git.Git.here(root), config.load(root), args.command, args.range, Files.here())
     except (OSError, ValueError, RuntimeError, tool_git.Failed) as e:
         print(f"{name}: {e}", file=sys.stderr)
         return 2

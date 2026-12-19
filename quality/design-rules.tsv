@@ -3,3 +3,4 @@
 # The leaf modules whose functions ARE the IO: every other module receives what they read.
 adapter	py	python/ratchets/seams/tool_files.py	files
 adapter	py	python/ratchets/atomic.py	files
+adapter	py	python/ratchets/gate_run.py	files
