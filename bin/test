@@ -1,0 +1,10 @@
+#!/bin/bash
+# Runs every suite that exists. Python: unittest discovery. JVM: sbt test once jvm/build.sbt exists.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+PYTHONPATH=python python3 -m unittest discover -s python/tests -t python -v
+if [ -f jvm/build.sbt ]; then
+  (cd jvm && sbt --batch test)
+else
+  echo "jvm: no build.sbt yet, nothing to run"
+fi

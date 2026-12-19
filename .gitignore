@@ -1,0 +1,9 @@
+target/
+project/target/
+.bsp/
+.idea/
+__pycache__/
+*.pyc
+.DS_Store
+.env
+.env.*
