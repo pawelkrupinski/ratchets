@@ -100,7 +100,7 @@ def verdict(problems: List[str], status: int) -> int:
 def ratchet_of_gate(git: tool_git.Git, registry: config.Config, command: str, ranges: List[str], files: Files) -> int:
     sources = py_sources.read(git, registry)
     trees, unparsed = py_measure.parse_all(sources)
-    py_measure.say(unparsed)
+    py_measure.refuse_unparsed(unparsed)
     rules = rules_table.load(git.root)
     measured = design_measure.rows(design_measure.modules_of(trees, set()), rules)
     table = table_for(registry)

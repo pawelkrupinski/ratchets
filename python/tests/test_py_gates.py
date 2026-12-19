@@ -56,10 +56,12 @@ class MeasureTest(unittest.TestCase):
         self.assertIn(("cycle", "a.py|b.py"), kinds)
         self.assertIn(("method-lines", "a.py:one"), kinds)
 
-    def test_a_file_that_does_not_parse_is_said_and_not_measured(self) -> None:
+    def test_a_file_that_does_not_parse_is_no_measurement(self) -> None:
         rows, unparsed = py_measure.measure({"bad.py": "def (:\n", "ok.py": "x = 1\n"})
         self.assertNotIn("bad.py", {key.split(":")[0] for kind, key, _ in rows if kind == "cyclomatic"})
         self.assertEqual(len(unparsed), 1)
+        with self.assertRaises(ValueError):
+            py_measure.refuse_unparsed(unparsed)
 
 
 class GateTest(unittest.TestCase):
@@ -117,6 +119,12 @@ class GateTest(unittest.TestCase):
         for module in (py_quality, design_check):
             code, said = self.gate(module, "check")
             self.assertEqual(code, 2, said)
+
+    def test_an_unparseable_file_makes_both_gates_exit_2(self) -> None:
+        self.write("pkg/bad.py", "def (:\n")
+        commit_all(self.root, "broken")
+        for module in (py_quality, design_check):
+            self.assertEqual(self.gate(module, "check")[0], 2)
 
     def test_no_python_roots_setting_is_an_error(self) -> None:
         self.write("ratchets.tsv", REGISTRY.replace("setting\tpython-roots\tpkg\n", ""))

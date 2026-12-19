@@ -60,7 +60,7 @@ def limits_of(rules: rules_table.Rules) -> Dict[str, float]:
 def ratchet_of_gate(git: tool_git.Git, registry: config.Config, command: str, ranges: List[str], files: Files) -> int:
     sources = py_sources.read(git, registry)
     rows, unparsed = py_measure.measure(sources)
-    py_measure.say(unparsed)
+    py_measure.refuse_unparsed(unparsed)
     kept = py_measure.over_limit(rows, limits_of(rules_table.load(git.root)))
     return gate_run.judge(spec_for(registry), kept, len(sources), command, ranges, files)
 

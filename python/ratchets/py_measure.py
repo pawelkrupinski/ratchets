@@ -8,7 +8,6 @@ tokens, held by py_quality.py to the quality baseline. Pure: the sources arrive 
 from __future__ import annotations
 
 import ast
-import sys
 from typing import Dict, Iterable, List, Set, Tuple
 
 from ratchets import imports
@@ -74,7 +73,7 @@ def over_limit(rows: List[Row], limits: Dict[str, float]) -> List[Row]:
     return [("limit", kind, value) for kind, value in limits.items()] + kept
 
 
-def say(unparsed: List[str]) -> None:
-    for line in unparsed:
-        print(f"py quality: {line}", file=sys.stderr)
-
+def refuse_unparsed(unparsed: List[str]) -> None:
+    """A file that does not parse is no measurement: ValueError (the gates exit 2), never a silent pass."""
+    if unparsed:
+        raise ValueError("could not measure: " + "; ".join(unparsed))
