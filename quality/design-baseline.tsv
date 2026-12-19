@@ -33,7 +33,6 @@ effect	python/ratchets/freshness.py	1
 effect	python/ratchets/freshness.py:files	4
 effect	python/ratchets/gate_base.py	2
 effect	python/ratchets/gate_base.py:network	2
-effect	python/ratchets/py_sources.py:files	2
 effect	python/ratchets/rules_table.py:files	2
 effect	python/ratchets/scala_names.py:files	1
 effect	python/ratchets/tables.py:files	3
@@ -53,7 +52,6 @@ mixed	python/ratchets/freshness.py:stale	3
 mixed	python/ratchets/gate_base.py:gate_base	8
 mixed	python/ratchets/gate_base.py:github_passed_heads	8
 mixed	python/ratchets/gate_base.py:main.passed_heads	3
-mixed	python/ratchets/py_sources.py:read	3
 mixed	python/ratchets/tables.py:check	9
 mixed	python/ratchets/tables.py:measured_rows	4
 mixed	python/ratchets/tool_process.py:Bounded.__exit__	6

@@ -5,3 +5,4 @@ adapter	py	python/ratchets/seams/tool_files.py	files
 adapter	py	python/ratchets/atomic.py	files
 adapter	py	python/ratchets/gate_run.py	files
 adapter	py	python/ratchets/git_renames.py	files process
+adapter	py	python/ratchets/py_sources.py	files
