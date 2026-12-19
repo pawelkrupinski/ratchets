@@ -1,46 +1,11 @@
-"""WHERE A KEY'S SOURCES WENT: git's rename detection followed hop by hop (`Renames`), a key re-keyed to where its sources
-moved (`moved_key`, `moved_from`), and the brand-new family a rename does not make (`new_family_within_limit`). Split from the
-baseline ratchet engine (baseline_ratchet.py), which re-exports these names."""
+"""WHERE A KEY'S SOURCES WENT, pure: a key re-keyed to where its sources moved (`moved_key`, `moved_from`), and the brand-new family a rename does not make (`new_family_within_limit`). Split from the
+baseline ratchet engine (baseline_ratchet.py), which re-exports these names; git's own answer is git_renames.py's."""
 from __future__ import annotations
 
-import os
-from typing import Dict, Optional, Protocol, Set, Tuple, TypeVar
-
-from ratchets import tool_git
+from typing import Dict, Optional, Protocol, Tuple, TypeVar
 
 Rows = Dict[Tuple[str, str], float]
 N = TypeVar("N", int, float)
-
-
-class Renames:
-    """Where git's rename detection says a source that is no longer in the tree went: the commit that deleted it,
-    diffed against its parent with `-M` (content similarity, git's default 50%), followed hop by hop until a source in
-    the tree. A path still in the tree stays itself; one git saw deleted, not renamed, has no target (None)."""
-
-    def __init__(self) -> None:
-        self.known: Dict[str, Optional[str]] = {}
-
-    def follow(self, path: str) -> Optional[str]:
-        if path not in self.known:
-            self.known[path] = self.trace(path)
-        return self.known[path]
-
-    @staticmethod
-    def trace(path: str) -> Optional[str]:
-        seen: Set[str] = set()
-        while not os.path.exists(path):
-            if path in seen:
-                return None
-            seen.add(path)
-            deleted = tool_git.Git.here().text("log", "-1", "--no-renames", "--diff-filter=D", "--format=%H", "--", path).strip()
-            if not deleted:
-                return None
-            fields = tool_git.Git.here().text("diff", "-M", "--name-status", "-z", f"{deleted}^", deleted).split("\0")
-            renames: Dict[str, str] = {fields[i + 1]: fields[i + 2] for i in range(len(fields) - 2) if fields[i].startswith("R")}
-            if path not in renames:
-                return None
-            path = renames[path]
-        return path
 
 
 class Follows(Protocol):

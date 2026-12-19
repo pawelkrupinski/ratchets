@@ -34,7 +34,8 @@ from ratchets import config, floors
 from ratchets import reasons as coupling_reasons
 from ratchets import trailers
 from ratchets import tool_git
-from ratchets.renames import FAMILY_COMPONENTS, FAMILY_KINDS, Follows, Renames, moved_family, moved_from, moved_key, new_family_within_limit  # noqa: F401  (re-exported)
+from ratchets.git_renames import Renames
+from ratchets.renames import FAMILY_COMPONENTS, FAMILY_KINDS, Follows, moved_family, moved_from, moved_key, new_family_within_limit  # noqa: F401  (re-exported)
 
 Rows = Dict[Tuple[str, str], float]
 Grown = Tuple[str, str, Optional[float], float]   # kind, key, its row before (None: none), its row after
