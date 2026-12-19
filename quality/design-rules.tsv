@@ -1,0 +1,5 @@
+# The ratchets repository's design rules: the library's defaults (defaults/design-rules.defaults.tsv) are read first, then
+# this table. Nothing is relaxed here: a `limit` row would replace a default, and none does.
+# The leaf modules whose functions ARE the IO: every other module receives what they read.
+adapter	py	python/ratchets/seams/tool_files.py	files
+adapter	py	python/ratchets/atomic.py	files

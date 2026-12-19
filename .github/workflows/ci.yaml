@@ -4,6 +4,7 @@ on:
   pull_request:
 permissions:
   contents: read
+  actions: read
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -31,3 +32,20 @@ jobs:
           curl -sSfL "https://github.com/gitleaks/gitleaks/releases/download/v${v}/gitleaks_${v}_linux_x64.tar.gz" | tar -xz -C /usr/local/bin gitleaks
       - name: secret scan can go red, then the tree is clean
         run: bin/secret-scan-self-test
+  ratchets:
+    # the library holds itself to its own ratchets (ratchets.tsv, quality/), judged from the last commit the workflow passed
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: gate base, then the ratchets over base..sha
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          base=$(PYTHONPATH=python python3 -m ratchets.gate_base --after "$GITHUB_SHA" --branch "${GITHUB_REF_NAME}")
+          bin/ratchets "${base}..${GITHUB_SHA}"

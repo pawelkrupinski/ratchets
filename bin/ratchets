@@ -1,0 +1,16 @@
+#!/bin/bash
+# The repository holds itself to its own ratchets (ratchets.tsv, quality/): every gate of the library over the library's own
+# Python. Usage: bin/ratchets [BASE..HEAD]   (the range CI judges: the last green run's head to the push; none = tables and
+# rows only). Exit 0 holds, 1 a violation, 2 could not measure.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+export PYTHONPATH=python
+range=()
+if [ $# -gt 0 ]; then range=(--range "$1"); fi
+status=0
+run() { "$@" || { code=$?; [ "$code" -gt "$status" ] && status=$code; }; }
+run python3 -B -m ratchets.tables check
+run python3 -B -m ratchets.py_quality check ${range[@]+"${range[@]}"}
+run python3 -B -m ratchets.design_check check ${range[@]+"${range[@]}"}
+if [ $# -gt 0 ]; then run python3 -B -m ratchets.trailers lint "${range[@]}"; fi
+exit "$status"

@@ -1,0 +1,14 @@
+# The ratchets repository holds itself to its own ratchets: this is its registry (python/ratchets/config.py documents every row).
+setting	design-rules	quality/design-rules.tsv
+setting	design-exemptions	quality/design-exemptions.tsv
+setting	sleep-table	quality/sleep-exceptions.tsv
+setting	gate-workflow	ci.yaml
+setting	main-branch	main
+setting	main-ref	origin/main
+setting	baselines-dir	quality
+setting	python-roots	python/ratchets
+setting	python-test-markers	_test.py /tests/
+table	quality/design-exemptions.tsv	trailers=Naming:suffix,abbreviation|Design:effect,state,import-io,mixed,optional-boolean,thread-local|Coupling:fanout,distance,layer,unplaced,dircycle,databag,datafanout;limited=yes
+table	quality/quality-exceptions.tsv	trailers=Complexity:cognitive,cyclomatic,inner-defs|Length:method-lines,file-lines|Duplication:copies|Coupling:cycle;limited=yes
+floor	quality/design-baseline.tsv:python-files	40
+floor	quality/py-quality-baseline.tsv:python-files	40
