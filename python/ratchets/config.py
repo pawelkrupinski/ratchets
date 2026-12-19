@@ -1,0 +1,214 @@
+"""THE CONSUMER'S REGISTRY: everything one repository says about its ratchets, read once per run from `ratchets.tsv` at
+the checkout root (or the file $RATCHETS_CONFIG names). The library holds no repository's paths, names or lists: they
+are rows here. With no file, the defaults below apply (a scratch repository, this library's own tests).
+
+One row per line, tab-separated, `#` lines and blank ones skipped:
+
+  setting<TAB><name><TAB><value>          one value; each name at most once (SETTINGS lists them and their defaults)
+  trailer<TAB><Key><TAB><what it admits>  a trailer key the trailer lint knows, beside DEFAULT_TRAILERS
+  plumbing<TAB><path prefix><TAB><why>    CI or report plumbing: a `Fixes-Red:` commit touching only these is a diagnosis
+  table<TAB><path><TAB><options>          an EXCEPTION TABLE (exemptions.Table): `;`-separated `name=value` options --
+        trailers=<Trailer>:<kind>,<kind>[|<Trailer>:<kind>...]  the trailer a row added or loosened needs, per kind
+        kinds=<kind>,<kind>          the kinds its rows may have (default: the trailers' kinds)
+        limited=yes|no               the fifth column is a limit (default yes); no: a presence table (4 columns)
+        reason=specific|data-table   the why lint (default specific)
+        unlisted=<text>              set: a measured key with no row is refused, saying this after its value
+        standing=<heading>           set: the standing listing shows every row under this heading
+        key.<kind>=<form>            the key's form (tables.KEY_FORMS: method, source, fileset, files, fqn, member, any)
+        only-keys.<kind>=<key>,<key> the only keys a row of the kind may name (a row for any other is refused)
+  floor<TAB><scanned name><TAB><N>        A VACUITY FLOOR: the measured rows carry `scanned<TAB><name><TAB>M`, M >= N
+  share-floor<TAB><kind><TAB><fraction>   the measure holds at least `fraction` of the baseline's rows of `kind`
+  fresh-input<TAB>suffix|prefix|path<TAB><value>   what a measurement reads: a measured file older than one is stale
+  drift-exempt<TAB><file name><TAB><why>  a file of the baselines directory no measurement derives (hand-written)
+
+A malformed row, an unknown row kind or setting, or a setting given twice is a ValueError: the tools exit 2 on it
+(could not read their configuration, so no verdict)."""
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass, field
+from typing import Dict, List, Mapping, Optional, Tuple
+
+FILE = "ratchets.tsv"
+ENV = "RATCHETS_CONFIG"
+# The trailers every ratchet of this library reads: a consumer adds its own (`trailer` rows).
+DEFAULT_TRAILERS = ("Coupling", "Complexity", "Duplication", "Length", "Typing", "Design", "Naming")
+SETTINGS: Dict[str, str] = {
+    "design-rules": "design-rules.tsv",          # the consumer's design rules table (read after defaults/)
+    "design-exemptions": "design-exemptions.tsv",  # the design rules' exception table
+    "sleep-table": "sleep-exceptions.tsv",       # the sleep rule's exception table (every sleep has a row)
+    "concurrency-table": "",                     # the table whose `lock-use` / `thread-new` rows the sleep rule also lints
+    "gate-workflow": "",                         # the gating workflow's file (gate_base): no default
+    "main-branch": "main",                       # the branch whose base is the last green run
+    "main-ref": "origin/main",                   # what a branch is judged from when no run of it passed
+    "baselines-dir": "",                         # the directory the drift check classifies every *.tsv of
+    "python-library": "",                        # a directory of shared Python modules an import may resolve to
+    "scala-modules": "",                         # space-separated top-level sbt module directories holding production Scala
+    "scala-support-trees": "",                   # space-separated test-support source trees (fixtures, testkits)
+}
+KEY_FORMS = ("method", "source", "fileset", "files", "fqn", "member", "any")
+
+
+@dataclass(frozen=True)
+class TableConfig:
+    path: str
+    trailers: Mapping[str, Tuple[str, ...]]
+    kinds: Tuple[str, ...]
+    limited: bool
+    reason: str
+    unlisted: str
+    standing: str
+    key_forms: Mapping[str, str]
+    only_keys: Mapping[str, Tuple[str, ...]]
+
+
+@dataclass(frozen=True)
+class Config:
+    settings: Mapping[str, str] = field(default_factory=lambda: dict(SETTINGS))
+    trailers: Tuple[str, ...] = DEFAULT_TRAILERS
+    plumbing: Tuple[str, ...] = ()
+    tables: Tuple[TableConfig, ...] = ()
+    floors: Mapping[str, float] = field(default_factory=dict)
+    share_floors: Mapping[str, float] = field(default_factory=dict)
+    fresh_inputs: Mapping[str, Tuple[str, ...]] = field(default_factory=lambda: {"suffix": (), "prefix": (), "path": ()})
+    drift_exempt: Mapping[str, str] = field(default_factory=dict)
+
+    def setting(self, name: str) -> str:
+        if name not in SETTINGS:
+            raise KeyError(f"no setting {name!r}")
+        return self.settings[name]
+
+    def table(self, path: str) -> Optional[TableConfig]:
+        return next((t for t in self.tables if t.path == path), None)
+
+
+def split_list(value: str) -> Tuple[str, ...]:
+    return tuple(v.strip() for v in value.split(",") if v.strip())
+
+
+def table_trailers(value: str) -> Dict[str, Tuple[str, ...]]:
+    out: Dict[str, Tuple[str, ...]] = {}
+    for part in value.split("|"):
+        trailer, sep, kinds = part.partition(":")
+        if not sep or not trailer.strip() or not split_list(kinds):
+            raise ValueError(f"trailers: not `<Trailer>:<kind>,<kind>`: {part!r}")
+        out[trailer.strip()] = split_list(kinds)
+    return out
+
+
+def table_options(cells: str) -> Dict[str, str]:
+    options: Dict[str, str] = {}
+    for part in (p for p in cells.split(";") if p.strip()):
+        name, sep, value = part.partition("=")
+        if not sep:
+            raise ValueError(f"not `name=value`: {part!r}")
+        if name.strip() in options:
+            raise ValueError(f"{name.strip()} given twice")
+        options[name.strip()] = value.strip()
+    return options
+
+
+def table_config(path: str, cells: str) -> TableConfig:
+    options = table_options(cells)
+    trailers = table_trailers(options.pop("trailers")) if "trailers" in options else {}
+    kinds = split_list(options.pop("kinds", "")) or tuple(dict.fromkeys(k for ks in trailers.values() for k in ks))
+    limited = options.pop("limited", "yes")
+    if limited not in ("yes", "no"):
+        raise ValueError(f"limited={limited!r}: yes or no")
+    reason = options.pop("reason", "specific")
+    if reason not in ("specific", "data-table"):
+        raise ValueError(f"reason={reason!r}: specific or data-table")
+    forms = {name[4:]: options.pop(name) for name in [n for n in options if n.startswith("key.")]}
+    bad = sorted(f for f in forms.values() if f not in KEY_FORMS)
+    if bad:
+        raise ValueError(f"key forms {bad}: one of {', '.join(KEY_FORMS)}")
+    only = {name[10:]: split_list(options.pop(name)) for name in [n for n in options if n.startswith("only-keys.")]}
+    unlisted, standing = options.pop("unlisted", ""), options.pop("standing", "")
+    if options:
+        raise ValueError(f"unknown table options {sorted(options)}")
+    if not kinds:
+        raise ValueError("a table needs `trailers=` or `kinds=`")
+    return TableConfig(path, trailers, kinds, limited == "yes", reason, unlisted, standing, forms, only)
+
+
+@dataclass
+class Collected:
+    settings: Dict[str, str] = field(default_factory=dict)
+    trailers: List[str] = field(default_factory=list)
+    plumbing: List[str] = field(default_factory=list)
+    tables: List[TableConfig] = field(default_factory=list)
+    floors: Dict[str, float] = field(default_factory=dict)
+    share_floors: Dict[str, float] = field(default_factory=dict)
+    fresh: Dict[str, List[str]] = field(default_factory=lambda: {"suffix": [], "prefix": [], "path": []})
+    drift_exempt: Dict[str, str] = field(default_factory=dict)
+
+    def once(self, mapping: Dict[str, object], name: str, value: object, what: str) -> None:
+        if name in mapping:
+            raise ValueError(f"{what} {name} given twice")
+        mapping[name] = value
+
+    def add(self, cells: List[str]) -> None:
+        kind = cells[0]
+        if len(cells) < 3 or not cells[1].strip():
+            raise ValueError(f"not `{kind}<TAB><name><TAB><value>`")
+        name, value = cells[1].strip(), cells[2].strip()
+        if kind == "setting":
+            if name not in SETTINGS:
+                raise ValueError(f"unknown setting {name!r} (known: {', '.join(SETTINGS)})")
+            self.once(self.settings, name, value, "setting")  # type: ignore[arg-type]
+        elif kind == "trailer":
+            self.trailers.append(name)
+        elif kind == "plumbing":
+            self.plumbing.append(name)
+        elif kind == "table":
+            if any(t.path == name for t in self.tables):
+                raise ValueError(f"table {name} given twice")
+            self.tables.append(table_config(name, value))
+        elif kind in ("floor", "share-floor"):
+            self.once(self.floors if kind == "floor" else self.share_floors, name, float(value), kind)  # type: ignore[arg-type]
+        elif kind == "fresh-input":
+            if name not in self.fresh:
+                raise ValueError(f"fresh-input {name!r}: suffix, prefix or path")
+            self.fresh[name].append(value)
+        elif kind == "drift-exempt":
+            self.once(self.drift_exempt, name, value, "drift-exempt")  # type: ignore[arg-type]
+        else:
+            raise ValueError(f"unknown row kind {kind!r}")
+
+    def config(self) -> Config:
+        return Config({**SETTINGS, **self.settings}, tuple(dict.fromkeys(DEFAULT_TRAILERS + tuple(self.trailers))),
+                      tuple(self.plumbing), tuple(self.tables), dict(self.floors), dict(self.share_floors),
+                      {k: tuple(v) for k, v in self.fresh.items()}, dict(self.drift_exempt))
+
+
+def parse(text: str, source: str = FILE) -> Config:
+    rows = Collected()
+    for number, line in enumerate(text.splitlines(), 1):
+        if not line.strip() or line.startswith("#"):
+            continue
+        try:
+            rows.add(line.split("\t"))
+        except (ValueError, KeyError) as e:
+            raise ValueError(f"{source}:{number}: {e}: {line!r}") from None
+    return rows.config()
+
+
+def path_in(root: str, env: Mapping[str, str]) -> str:
+    """The registry file: $RATCHETS_CONFIG (relative to `root` unless absolute), else `root`/ratchets.tsv."""
+    return os.path.join(root, env.get(ENV) or FILE)
+
+
+_LOADED: Dict[str, Config] = {}
+
+
+def load(root: Optional[str] = None, env: Mapping[str, str] = os.environ) -> Config:
+    """The registry of the checkout `root` (the working directory by default: every tool runs from the checkout's root),
+    read once per process; the defaults when there is no file."""
+    path = os.path.abspath(path_in(root or os.getcwd(), env))
+    if path not in _LOADED:
+        try:
+            with open(path, encoding="utf-8") as f:
+                _LOADED[path] = parse(f.read(), path)
+        except FileNotFoundError:
+            _LOADED[path] = Config()
+    return _LOADED[path]
