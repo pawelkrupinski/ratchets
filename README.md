@@ -222,6 +222,16 @@ A consumer compiles the library's `jvm/src/main/resources` into the same module 
 `EffectSites` reads `--measure-rules` too, for its profiles.
 
 ## Changelog
+### v0.8.1
+
+- The `mixed` and `clock-reads` measures take five shapes the way the movies fork learned to on 2026-12-20, each a false
+  positive the library still counted (jvm/src/test/.../falsepositivefixture, a pair per shape): a `Function0` applied on a
+  field evaluates only the constructor thunks of that field's result type; a task armer's member called on a production
+  subtype of its owner is that member, and a task's body is found behind an `$anonfun$adapted$` bridge; `// reread: <why>`
+  leaves out a clock read as it leaves out a repeat read; a match on a constructor val typed by the source's own data enum
+  is dispatch; a bare lambda a method builds is that method's code, never a constructor's whose lines span it. Rows only
+  fall; a consumer without task armers, reread markers on clock reads or such matches sees none move.
+
 ### v0.8.0
 
 - Opt-in file-level quality gates ported from the movies fork's own (2026-12-20), none of them measured without a `quality-language`
