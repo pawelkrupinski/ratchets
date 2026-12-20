@@ -18,6 +18,10 @@ jobs:
           distribution: temurin
           java-version: "21"
       - uses: sbt/setup-sbt@v1
+      # the scoped js report test runs the library's node package for real (eslint 10 needs node 20.19, 22.13 or 24)
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
       - run: bin/test
   private-names:
     runs-on: ubuntu-latest

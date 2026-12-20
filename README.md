@@ -115,6 +115,16 @@ other settings.
   `extra-rows=<command>` adds `kind<TAB>key<TAB>value` rows from a command run at the checkout's root: what this library does not
   measure (families of implementations, scripts inlined in templates). Fan-out and distance are `design_check`'s;
   `report.js` also writes the `modules.json` facts (`facts.js`) a consumer's `design-modules js` command can print.
+  A SCOPED areas file (an area of kind `production` or `report`, never mixed with `globals` / `imports`; the dashboard's) adds,
+  all opt-in by that file: `.svelte` files (their `<script>` blocks and markup handlers, `svelte-eslint-parser`; their clones are
+  the script blocks'; imports compile through the pinned `svelte` with the `<style>` blocks blanked), a path `!glob` leaving out
+  what it matches (fnmatch: `*` crosses `/`; also read by the gate's held paths), `alias<TAB>import prefix<TAB>path` rows for an
+  import only a bundler resolves, ONE coupling graph over every area (`report` areas are measured, never held), the
+  rows `parameters <file>:<function>` (Complexity), `fanout <file>` and `distance <directory>` (Coupling) in the baseline
+  next to `cycle` (so a scoped baseline holds them where the other dialect leaves them to the design gate), a family row
+  held wherever it lies (tests included), `coverage.tsv`, and exit 2 when an area path holds no source file, ESLint
+  skipped a file or an import no file, package (a tracked `package.json`'s) or alias row explains. A key of the `quality-exceptions`
+  table may name a directory (a `distance` row). The report is `node report.js ... [--production-only]`; the gate passes it.
 
 ## Consuming
 
@@ -237,6 +247,17 @@ every row. The table's `root` rows name the directories scanned for repositories
 run (exit 2), so no consumer is silently left behind.
 
 ## Changelog
+### v0.11.0
+
+- BREAKING: none (additions only): the JS/TS quality gate serves a Svelte repository too. A SCOPED areas file (kinds `production` /
+  `report`, `!glob` path exclusions, `alias` rows; README, "The file-level quality gates") measures `.svelte` files, one coupling
+  graph, and holds `parameters`, `fanout` and `distance` rows in the js baseline; a family row is held wherever it lies
+  (`Spec.held_everywhere`, `baseline_ratchet.held_row`). New functions `js_quality.scoped_spec_for`, `scoped_production`, `scoped_limits_json`,
+  `is_scoped`; the node package gains `svelte` and `svelte-eslint-parser` (the lock key changes: one reinstall into the tool cache) and
+  pins `minimatch` past GHSA-g3hv-75wg-m249. Other areas files measure and judge exactly as before (movies' rows, byte for byte). Measured against the dashboard's own report and ratchet on a read-only clone
+  (2026-12-20): measured rows identical at its newest 40 commits, verdicts equal on the 15 newest ranges (an older baseline lacks the
+  `parameters` or `family` limit rows, which the library refuses with exit 2).
+
 ### v0.10.0
 
 - `bin/ratchets-bump` (above): one command moving every consumer to the latest release or a given one, judged by each consumer's
