@@ -6,10 +6,8 @@ holding a language. A mutant is applied by exact text; a mutant whose text is no
 no longer compiles (a failure that is no test's verdict), fails this test too: the core changed, re-aim the mutant. The mutated
 copy is the whole checkout in a scratch directory, so the real tree is never touched.
 
-Not ported: the 12 mutants of node/js-quality/facts.js (state, network, storage, clock, optional boolean, imported calls,
-shadowed global, arm computation, function effects, adapter calls, decisions, references). Movies' JS extractor test caught
-them; this library has no test that runs facts.js (GlobalAdapterTest's docstring names the missing JsFactsTest), so they would all
-survive. They need that test first (node and npm), then their rows back from movies 881d6bf21b^:scripts/design-rules/."""
+The 12 mutants of node/js-quality/facts.js are in test_js_facts.py, which runs that extractor under node.
+"""
 from __future__ import annotations
 
 import os
