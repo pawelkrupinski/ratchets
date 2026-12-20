@@ -15,8 +15,18 @@ package ratchets.config
   *   - `wire-module-suffix`, `wire-path-contains`, `wire-path-suffix` where case classes are wire shapes wholesale (a module
   *     name ending, a path segment, a file name ending);
   *   - `not-entity-id` a field name ending in `Id` that is no entity's id (a process identity);
-  *   - `total-get-holder` a type or constructor name whose `.get` always has a value (an own type, beside the JDK's).
+  *   - `total-get-holder` a type or constructor name whose `.get` always has a value (an own type, beside the JDK's);
+  *   - `abstractness` what a package's abstractness is taken over: `types` (every type, the default) or `collaborators`
+  *     (the collaborator types only, like fan-out: [[AbstractnessBase]]).
   */
+/** What a package's abstractness A is taken over (the measure rules' `abstractness` row): `Types`, every type (the
+  * default), or `Collaborators`, the collaborator types only, like fan-out -- a data type (a case class, an enum, an
+  * object of constants) then neither dilutes A nor counts in it, and a package with no collaborator has A 0.
+  */
+enum AbstractnessBase {
+  case Types, Collaborators
+}
+
 final case class MeasureRules(
     rootPackage: Option[String],
     controllerType: Option[String],
@@ -29,7 +39,8 @@ final case class MeasureRules(
     wirePathContains: Seq[String] = Nil,
     wirePathSuffixes: Seq[String] = Nil,
     notEntityIds: Set[String] = Set.empty,
-    totalGetHolders: Seq[String] = Nil) {
+    totalGetHolders: Seq[String] = Nil,
+    abstractness: AbstractnessBase = AbstractnessBase.Types) {
 
   /** The root package, or "" for none (no cut below the top two segments; every import is the repository's own). */
   def root: String = rootPackage.getOrElse("")
@@ -53,7 +64,11 @@ object MeasureRules {
 
   val Empty: MeasureRules = MeasureRules(None, None, None, None)
 
-  private val SingleKinds = Set("root-package", "controller-type", "route-interpreter", "no-auth-route-interpreter")
+  private val SingleKinds =
+    Set("root-package", "controller-type", "route-interpreter", "no-auth-route-interpreter", "abstractness")
+  private val AbstractnessBases: Map[String, AbstractnessBase] = Map(
+    "types" -> AbstractnessBase.Types,
+    "collaborators" -> AbstractnessBase.Collaborators)
   private val ManyKinds = Set(
     "profile", "excluded-module", "test-kit-module", "wire-module-suffix", "wire-path-contains", "wire-path-suffix",
     "not-entity-id", "total-get-holder")
@@ -92,7 +107,14 @@ object MeasureRules {
       many("wire-path-contains"),
       many("wire-path-suffix"),
       many("not-entity-id").toSet,
-      many("total-get-holder"))
+      many("total-get-holder"),
+      one("abstractness")
+        .map(value =>
+          AbstractnessBases.getOrElse(
+            value,
+            throw new IllegalArgumentException(
+              s"measure-rules.tsv: `abstractness` is `types` or `collaborators`, not `$value`")))
+        .getOrElse(AbstractnessBase.Types))
     if (Seq(rules.controllerType, rules.routeInterpreter, rules.noAuthRouteInterpreter).count(_.nonEmpty) % 3 != 0)
       throw new IllegalArgumentException(
         "measure-rules.tsv: `controller-type`, `route-interpreter` and `no-auth-route-interpreter` come together")

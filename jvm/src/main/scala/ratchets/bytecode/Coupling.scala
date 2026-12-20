@@ -1,6 +1,6 @@
 package ratchets.bytecode
 
-import ratchets.config.Knowledge
+import ratchets.config.{AbstractnessBase, Knowledge}
 
 /** COUPLING, MEASURED FROM THE COMPILER'S RECORD (`sbt couplingReport`, bin/coupling-report): the production code's
   * class graph -- every top-level class of a module's `src/main`, and the class->class dependencies Zinc records
@@ -46,7 +46,8 @@ object Coupling {
       coupledEdges: Option[Set[(String, String)]] = None,
       supertypes: Map[String, Set[String]] = Map.empty,
       units: Set[String] = Set.empty,
-      rootPackage: String = "") {
+      rootPackage: String = "",
+      abstractness: AbstractnessBase = AbstractnessBase.Types) {
     val byName: Map[String, Type] = types.map(t => t.name -> t).toMap
 
     /** A class's package as this graph measures it ([[Coupling.packageOf]] over `units`, the deeper packages measured
@@ -457,6 +458,9 @@ object Coupling {
 
   // ── packages ──
 
+  /** One package's numbers: `abstracts` the abstract types A counts and `abstractnessBase` the types it is taken over
+    * ([[AbstractnessBase]]); `types` is every type (the distance-min-types gate reads it).
+    */
   final case class PackageStats(
       name: String,
       types: Int,
@@ -464,9 +468,10 @@ object Coupling {
       ca: Int,
       ce: Int,
       cePackages: Int,
-      modules: Seq[String]) {
+      modules: Seq[String],
+      abstractnessBase: Int) {
     def instability: Double = if (ca + ce == 0) 0.0 else ce.toDouble / (ca + ce)
-    def abstractness: Double = if (types == 0) 0.0 else abstracts.toDouble / types
+    def abstractness: Double = if (abstractnessBase == 0) 0.0 else abstracts.toDouble / abstractnessBase
     def distance: Double = math.abs(abstractness + instability - 1)
   }
 
@@ -496,6 +501,10 @@ object Coupling {
       cross.groupBy { case (from, _) => pkg(from) }.map { case (p, es) =>
         p -> es.map(e => pkg(e._2)).toSet.filterNot(ceFoundations).size
       }
+    def counted(ts: Seq[Type]): Seq[Type] = g.abstractness match {
+      case AbstractnessBase.Types         => ts
+      case AbstractnessBase.Collaborators => ts.filterNot(t => g.data(t.name))
+    }
     g.types
       .filterNot(t => isRoot(t.name))
       .groupBy(t => pkg(t.name))
@@ -504,11 +513,12 @@ object Coupling {
         PackageStats(
           p,
           ts.size,
-          ts.count(_.isAbstract),
+          counted(ts).count(_.isAbstract),
           ca.getOrElse(p, 0),
           ce.getOrElse(p, 0),
           cePackages.getOrElse(p, 0),
-          ts.map(_.module).distinct.sorted)
+          ts.map(_.module).distinct.sorted,
+          counted(ts).size)
       }
       .sortBy(_.name)
   }

@@ -134,7 +134,8 @@ object CouplingAnalysis {
       reasons,
       Some(coupledBy(reasons.contains)),
       Coupling.supertypeClosure(parents),
-      rootPackage = rules.root
+      rootPackage = rules.root,
+      abstractness = rules.abstractness
     )
     (graph, DataCoupling.measure(graph, shapes.result(), coupledBy, topOfNamed, infrastructure))
   }

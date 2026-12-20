@@ -1,6 +1,7 @@
 package ratchets.bytecode
 
 import ratchets.TestRules
+import ratchets.config.{AbstractnessBase, MeasureRules}
 import ratchets.bytecode.Coupling.{Graph, Type}
 import org.scalatest.flatspec.AnyFlatSpec
 import org.scalatest.matchers.should.Matchers
@@ -762,6 +763,22 @@ class CouplingSpec extends AnyFlatSpec with Matchers {
         TestRules.knowledge,
         packages)
       .map { case (k, v) => k.stripPrefix(s"$infrastructure.").stripPrefix("helpers.") -> v }
+
+  "a package's abstractness" should "be taken over every type by default, over the collaborators by the `abstractness` row" in {
+    val types = Seq(
+      Coupling.Type("a.Port", "core", isAbstract = true),
+      Coupling.Type("a.Live", "core", isAbstract = false),
+      Coupling.Type("a.Row", "core", isAbstract = false),
+      Coupling.Type("a.Key", "core", isAbstract = false))
+    val graph = Graph(types, Set.empty, data = Set("a.Row", "a.Key"))
+    Coupling.packages(graph).map(_.abstractness) shouldBe Seq(0.25)
+    Coupling.packages(graph.copy(abstractness = AbstractnessBase.Collaborators)).map(p => (p.types, p.abstractness)) shouldBe
+      Seq((4, 0.5))
+    MeasureRules.parse(Seq("abstractness\tcollaborators\tA over collaborators, like fan-out")).abstractness shouldBe
+      AbstractnessBase.Collaborators
+    MeasureRules.Empty.abstractness shouldBe AbstractnessBase.Types
+    an[IllegalArgumentException] should be thrownBy MeasureRules.parse(Seq("abstractness\tclasses\tA over something else"))
+  }
 
   "the exemption table" should "read the one exception model's shape as the older one, a row for a row" in {
     val model = Coupling.Exemptions.parse(
