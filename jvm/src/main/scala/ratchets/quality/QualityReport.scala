@@ -46,7 +46,9 @@ import scala.jdk.CollectionConverters.*
   * OPT-IN (off unless the consumer asks; with none, the rows above alone): data-table / not-data-table a declared
   * data table (DataTables, quality/baselines/quality-data-tables.tsv) read as data, its lines, left out of method-lines
   * and of its source's file-lines; one that is no data, the line where it stops being data (0: not found); hand-json a
-  * source's JSON read by hand (HandJson, when a profile names `json-lookup` rows: `play-json`; limit 0); construction-io a type reaching IO while
+  * source's JSON read by hand (HandJson, when a profile names `json-lookup` rows: `play-json`; limit 0);
+  * port-bare-impl / private-transport / port-subclass-client a port's chain broken (PortDecorators, the `port` rows of
+  * quality/baselines/port-rules.tsv; limit 0); construction-io a type reaching IO while
   * it is built (ConstructionIo, over `--construction`, `EffectSites`' third output; limit 0)
   *
   * ratchets.quality.QualityReport --root <repository> --rows <out> --tasty-inputs <in> --effects <in> --touches
@@ -134,6 +136,10 @@ object QualityReport {
     val valueClassLambdas = ValueClassLambdas.of(everySource.map(s => s.path -> s.text))
     val listEmpties = ListEmpties.of(everySource.map(s => s.path -> s.text))
     val optionalBooleans = OptionalBooleans.of(everySource.map(s => s.path -> s.text))
+    val ports = PortDecorators.declared(root)
+    val portLinks =
+      if (ports.isEmpty) Map.empty[String, Map[String, Seq[Safety.Finding]]]
+      else PortDecorators.measure(PortDecorators.sources(root, rules), ports)
     val construction =
       options.get("--construction").map(sites => ConstructionIo.sites(Files.readAllLines(Paths.get(sites)).asScala.toSeq))
     val listAppends = ListAppends.of(
@@ -149,6 +155,7 @@ object QualityReport {
         JsonCursors.rows(measurement.jsonCursors) ++ Families.rows(families, familyLimits) ++
         PointMarkers.rows(pointMarkers) ++ OptionalBooleans.rows(optionalBooleans) ++ effects.rows ++
         HandJson.rows(measurement.handJson, rules.knowledge.json) ++
+        (if (ports.isEmpty) Nil else PortDecorators.rows(portLinks)) ++
         construction.toSeq.flatMap(ConstructionIo.rows)
     )
     options
@@ -160,7 +167,7 @@ object QualityReport {
             measurement.stringIds) ++ ListEmpties.explained(listEmpties) ++ ListAppends.explained(listAppends) ++
             JsonCursors.explained(measurement.jsonCursors) ++ FamilyReport.explained(families, familyLimits) ++
             PointMarkers.explained(pointMarkers) ++ OptionalBooleans.explained(optionalBooleans) ++ effects.explained ++
-            HandJson.explained(measurement.handJson) ++
+            HandJson.explained(measurement.handJson) ++ PortDecorators.explained(portLinks) ++
             construction.toSeq.flatMap(ConstructionIo.explained)
         ))
     options

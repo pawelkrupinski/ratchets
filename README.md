@@ -189,6 +189,9 @@ A consumer compiles the library's `jvm/src/main/resources` into the same module 
   (`data-table` rows), one that is not a `not-data-table` row. No file, no rows. `ratchets.config.ExceptionTable` reads the model's rows.
 - Opt-in `hand-json` measure (JSON read by hand instead of decoded: lookups, node matches, raw decodes, kept parses), its names
   profile data (`json-*` rows); the `play-json` profile enables it. No profile naming `json-lookup`, no rows.
+- Opt-in ports' decorators (`port-bare-impl`, `private-transport`, `port-subclass-client`): `port` rows of
+  `quality/baselines/port-rules.tsv` (`port<TAB><trait> <variant>...<TAB><base><TAB><transport>...<TAB><fake>...<TAB><Type.constructor>...<TAB><why>`)
+  register a port; its implementations must extend the forwarding base. No file, no rows.
 
 ### v0.5.0
 
