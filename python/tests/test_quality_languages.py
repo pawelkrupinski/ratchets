@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import contextlib
 import io
+import json
 import os
 import re
 import tempfile
@@ -259,13 +260,14 @@ class FakeToolchain(Toolchain):
 
     def __init__(self, files: Files, report: str, extra: str = "") -> None:
         super().__init__(files, tool_process.RecordingRunner(), {})
-        self.report, self.extra, self.ran = report, extra, []
+        self.report, self.extra, self.ran, self.limits = report, extra, [], []
 
     def ensure(self) -> str:
         return "/tools"
 
     def run_node(self, installed: str, arguments: List[str], cwd: str) -> int:
         self.ran.append(arguments)
+        self.limits.append(json.loads(self.files.read_text(arguments[arguments.index("--limits") + 1])))
         out = arguments[arguments.index("--out") + 1]
         self.files.write_text(os.path.join(out, "over-limit.tsv"), self.report)
         return 0
@@ -282,7 +284,9 @@ LIMITS = ("limit\tcognitive\t10\nlimit\tcyclomatic\t10\nlimit\tinner-defs\t2\nli
           "limit\tcopies\t0\nlimit\tclone-tokens\t50\nlimit\tcycle\t0\n")
 
 
-class JsGateCase(unittest.TestCase):
+class JsGateFixture(unittest.TestCase):
+    """A scratch repository with the js registry, the gate run over a fixed report."""
+
     def setUp(self) -> None:
         self.old_cwd = os.getcwd()
         self.tmp = tempfile.TemporaryDirectory()
@@ -309,6 +313,8 @@ class JsGateCase(unittest.TestCase):
             code = js_quality.ratchet_of_gate(git, checkout, command, [], lambda: toolchain)
         return code, out.getvalue() + err.getvalue(), toolchain
 
+
+class JsGateCase(JsGateFixture):
     def test_the_production_paths_are_the_areas_files_directories(self) -> None:
         self.assertEqual(("web/src/", "public/"), js_quality.production_paths("# c\napp\timports\tweb/src\nweb\tglobals\tpublic/\n"))
 
@@ -319,6 +325,11 @@ class JsGateCase(unittest.TestCase):
         self.assertEqual(1, code, said)
         self.assertIn("web/src/a.js:f", said)
         self.assertIn("--limits", toolchain.ran[0])
+
+    def test_the_unscoped_run_asks_for_no_parameters_limit_and_no_production_flag(self) -> None:
+        _, _, toolchain = self.gate("update", LIMITS)
+        self.assertNotIn("--production-only", toolchain.ran[0])
+        self.assertNotIn("parameters", toolchain.limits[0])
 
     def test_a_test_files_row_is_reported_never_held(self) -> None:
         self.assertEqual(0, self.gate("update", LIMITS)[0])
@@ -335,6 +346,77 @@ class JsGateCase(unittest.TestCase):
             os.chdir(self.root)
             files, git = Files.here(), tool_git.Git.here(self.root)
             js_quality.ratchet_of_gate(git, Checkout(files, tool_git.SubprocessGitRepo(git), config.Config()), "check", [])
+
+
+SCOPED_AREAS = ("# scoped\napp\tproduction\tweb/src !*.test.* !web/src/testing/*\nunit-tests\treport\tweb/src\n"
+                "alias\t@lib/shared\tshared\n")
+SCOPED_LIMITS = LIMITS + "limit\tparameters\t6\nlimit\tfanout\t9\nlimit\tdistance\t0.2\n" + "".join(
+    f"limit\t{kind}\t{value}\n" for kind, value in (("family", 20), ("family-clones", 0), ("family-concepts", 0),
+                                                       ("family-bypass", 0), ("family-over-limit", 0), ("family-drift", 0)))
+
+
+class ScopedJsGateCase(JsGateFixture):
+    """The same gate over the scoped areas file (kinds production and report, `!glob`, `alias`): fanout, distance and parameters."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        for name, text in (("areas.tsv", SCOPED_AREAS),
+                           ("ratchets.tsv", JS_REGISTRY.replace("trailers=Complexity:cognitive",
+                                                                "trailers=Complexity:cognitive,parameters|Coupling:fanout,distance,cycle"))):
+            with open(os.path.join(self.root, name), "w", encoding="utf-8") as handle:
+                handle.write(text)
+        commit_all(self.root, "scoped areas")
+
+    def test_the_production_areas_hold_their_paths_less_the_globs(self) -> None:
+        production = js_quality.scoped_production(SCOPED_AREAS)
+        self.assertTrue(js_quality.is_scoped(SCOPED_AREAS))
+        self.assertFalse(js_quality.is_scoped("app\timports\tweb/src\n"))
+        self.assertEqual((("web/src",), ("*.test.*", "web/src/testing/*")), tuple(production))
+        self.assertTrue(production.holds("web/src/App.svelte:onclick handler"))
+        self.assertTrue(production.holds("web/src/lib"))
+        self.assertFalse(production.holds("web/src/App.test.js:f"))
+        self.assertFalse(production.holds("web/src/testing/fake.js:f"))
+        self.assertFalse(production.holds("tools/a.js:f"))
+
+    def test_a_scoped_areas_file_without_a_production_area_could_not_measure(self) -> None:
+        with self.assertRaises(ValueError):
+            js_quality.scoped_production("unit-tests\treport\tweb/src\n")
+
+    def test_the_scoped_run_hands_the_report_its_parameters_limit_and_the_production_flag(self) -> None:
+        _, _, toolchain = self.gate("update", SCOPED_LIMITS)
+        arguments = toolchain.ran[0]
+        self.assertIn("--production-only", arguments)
+        self.assertEqual(6, toolchain.limits[0]["parameters"])
+
+    def test_fanout_distance_and_parameters_rows_are_held(self) -> None:
+        held = "fanout\tweb/src/App.svelte\t12\ndistance\tweb/src/lib\t0.93\nparameters\tweb/src/a.svelte:save\t8\n"
+        self.assertEqual(0, self.gate("update", SCOPED_LIMITS + held)[0])
+        for worse in ("fanout\tweb/src/App.svelte\t13\n", "distance\tweb/src/lib\t0.97\n", "parameters\tweb/src/a.svelte:save\t9\n"):
+            code, said, _ = self.gate("check", SCOPED_LIMITS + held.replace(worse.split("\t")[0] + "\t", "x\t") + worse)
+            self.assertEqual(1, code, said)
+            self.assertIn(worse.split("\t")[1], said)
+
+    def test_a_row_of_a_globbed_test_file_is_reported_never_held(self) -> None:
+        self.assertEqual(0, self.gate("update", SCOPED_LIMITS)[0])
+        code, said, _ = self.gate("check", SCOPED_LIMITS + "cognitive\tweb/src/a.test.js:f\t40\nfanout\tweb/src/testing/x.js\t30\n")
+        self.assertEqual(0, code, said)
+
+    def test_a_family_is_held_wherever_it_lies(self) -> None:
+        self.assertEqual(0, self.gate("update", SCOPED_LIMITS)[0])
+        code, said, _ = self.gate("check", SCOPED_LIMITS + "family\tplaywright/a.test.js:Port\t30\n")
+        self.assertEqual(1, code, said)
+        self.assertIn("playwright/a.test.js:Port", said)
+
+    def test_a_directory_key_of_the_exception_table_holds_its_distance_to_the_rows_limit(self) -> None:
+        table = "distance\tweb/src/lib\t2026-12-20\tshared-leaf: a leaf library every screen imports and that imports nothing, D 1\t0.93\n"
+        with open(os.path.join(self.root, "quality/quality-exceptions.tsv"), "w", encoding="utf-8") as handle:
+            handle.write(table)
+        commit_all(self.root, "exception")
+        self.assertEqual(0, self.gate("update", SCOPED_LIMITS + "distance\tweb/src/lib\t0.93\n")[0])
+        self.assertEqual(0, self.gate("check", SCOPED_LIMITS + "distance\tweb/src/lib\t0.93\n")[0])
+        code, said, _ = self.gate("check", SCOPED_LIMITS + "distance\tweb/src/lib\t0.97\n")
+        self.assertEqual(1, code, said)
+        self.assertIn("web/src/lib", said)
 
 
 class ToolchainTest(unittest.TestCase):
