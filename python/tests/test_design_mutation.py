@@ -1,0 +1,149 @@
+#!/usr/bin/env python3
+"""THE DESIGN RULE CORE FAILS CLOSED, proved by mutation (movies' design_check_mutation_test.py, lost when movies moved onto this
+library, restored): each mutant below is python/ratchets with ONE rule taken out, and the library's design tests (test_design_rules,
+test_design_languages, test_mobile_facts) must FAIL against every one -- a rule whose removal no test notices could silently stop
+holding a language. A mutant is applied by exact text; a mutant whose text is not in its file exactly once, or whose mutated file
+no longer compiles (a failure that is no test's verdict), fails this test too: the core changed, re-aim the mutant. The mutated
+copy is the whole checkout in a scratch directory, so the real tree is never touched.
+
+Not ported: the 12 mutants of node/js-quality/facts.js (state, network, storage, clock, optional boolean, imported calls,
+shadowed global, arm computation, function effects, adapter calls, decisions, references). Movies' JS extractor test caught
+them; this library has no test that runs facts.js (GlobalAdapterTest's docstring names the missing JsFactsTest), so they would all
+survive. They need that test first (node and npm), then their rows back from movies 881d6bf21b^:scripts/design-rules/."""
+from __future__ import annotations
+
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from concurrent.futures import ThreadPoolExecutor
+from typing import Dict, List, Tuple
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+DESIGN_TESTS = ("tests.test_design_rules", "tests.test_design_languages", "tests.test_mobile_facts")
+WIDTH = 3  # each run is ~15 s of git-heavy tests: three at a time keep the laptop usable
+# name -> (file under python/ratchets, exact text in it, what replaces it)
+MUTANTS: Dict[str, Tuple[str, str, str]] = {
+    'no suffix rule': ('naming.py', 'out.append(("suffix", key, 1))', 'pass'),
+    'no abbreviation rule': ('naming.py', 'out.append(("abbreviation", key, 1))', 'pass'),
+    'idioms refused too': ('rules_table.py', 'return set(self.abbreviations) - set(self.idioms)', 'return set(self.abbreviations)'),
+    "one file's names clash": ('naming.py', 'and len({p for _, p in orders.values()}) > 1', ''),
+    'effects make no collaborator': ('collaborators.py', 'return bool(any(m.effects.values()) or ', 'return bool('),
+    'no data guard': ('collaborators.py', ' or carries_logic(m, rules))', ')'),
+    'no closure over users': ('collaborators.py', '                found.add(user)\n', '                pass\n'),
+    'fan-out counts data': ('collaborators.py', 'return len(m.imports & collaborating)', 'return len(m.imports)'),
+    'no databag rule': ('collaborators.py', 'out += [("databag",', 'out += [] and [("databag",'),
+    'abstractness over every module (V1)': ('packages.py', 'members = inside & collaborating', 'members = inside'),
+    'no layer rule': ('packages.py', 'if there is not None and there.rank > here.rank:', 'if False:'),
+    'no unplaced rule': ('packages.py', 'out.append(("unplaced", source, 1))\n            continue', 'continue'),
+    'adapters ignored': ('design_lint.py', 'kind not in allowed', 'True'),
+    'files not injected': ('model.py', 'INJECTED_BY_USE = ("files", "storage", "network")', 'INJECTED_BY_USE = ("storage", "network")'),
+    'storage not injected': ('model.py', 'INJECTED_BY_USE = ("files", "storage", "network")', 'INJECTED_BY_USE = ("files", "network")'),
+    'network not injected': ('model.py', 'INJECTED_BY_USE = ("files", "storage", "network")', 'INJECTED_BY_USE = ("files", "storage")'),
+    'no use rows': ('design_lint.py', 'out += [("effect", f"{m.path}:{kind}", direct[kind])', 'out += [] and [("effect", f"{m.path}:{kind}", direct[kind])'),
+    'use rows count kinds': ('design_lint.py', 'f"{m.path}:{kind}", direct[kind])', 'f"{m.path}:{kind}", 1)'),
+    'python storage not read': ('python_facts.py', '    "storage": ("sqlite3.connect", "dbm.open", "shelve.open", "pymongo.MongoClient"),\n', ''),
+    'no state rule': ('design_lint.py', 'out.append(("state", m.path, len(m.state)))', 'pass'),
+    'a reference is an effect': ('python_facts.py', 'kind and (id(node) in called or kind == "env")', 'kind'),
+    'the main guard runs at import': ('python_facts.py', 'if isinstance(stmt, DEFINITIONS) or is_main_guard(stmt):', 'if isinstance(stmt, DEFINITIONS):'),
+    'a local shadows nothing': ('python_facts.py', 'visible = module - (local_names(fn) - declared)', 'visible = module'),
+    'an exemption admits any rise': ('reasons.py', '    if value > limit:', '    if False:'),
+    "an exemption's fall goes unrecorded": ('reasons.py', '    if value < limit:', '    if False:'),
+    'a loosened limit needs no trailer': ('exemptions.py', '(after is None or after > before)', 'False'),
+    'no reason lint': ('exemptions.py', 'out += [f"{kind} {key}: {p}" for p in reason(key, why)]', 'pass'),
+    'no optional-boolean rule': ('optional_booleans.py', 'return [(KIND, m.path, m.optional_booleans) for m in modules if m.optional_booleans]', 'return []'),
+    'swift optional boolean not read': ('optional_booleans.py', '|\\bOptional\\s*<\\s*Bool\\s*>', ''),
+    'kotlin optional boolean not read': ('optional_booleans.py', 'return len(KOTLIN_OPTIONAL_BOOLEAN.findall(code_of(text)))', 'return 0'),
+    'scala comments are code': ('optional_booleans.py', '    return SCALA_NOT_CODE.sub(" ", text)', '    return text'),
+    'python Optional[bool] not read': ('optional_booleans.py', '        return has_bool(subscript_members(node))', '        return False'),
+    'no mixed rule': ('design_lint.py', '        out += mixed_rows(m, rules, shared, reach, reaching_globals)\n', ''),
+    "an adapter's global call is no effect": ('design_lint.py', 'frozenset(shared[n] for n in f.global_calls if n in shared)', 'frozenset()'),
+    'a global call at load is no import-io': ('design_lint.py', 'sum(n for name, n in m.global_calls_at_load.items() if name in shared)', '0'),
+    "a head on an adapter's global dispatches": ('design_lint.py', 'resolved_global(call, shared, reaching_globals)', 'call'),
+    "other files' globals not followed": ('design_lint.py', ' + [(owner[n], n) for n in f.global_calls if n in owner]', ''),
+    'imported calls not followed': ('design_lint.py', '\n            + [(c.rsplit("#", 1)[0], c.rsplit("#", 1)[1]) for c in f.import_calls]', ''),
+    'a reaching global is no effect': ('design_lint.py', 'candidate.startswith(("effect:", "reach:"))', 'candidate.startswith("effect:")'),
+    'adapter calls are no effect': ('design_lint.py', ' or any(into_adapter(c, adapters) for c in f.calls)', ''),
+    "an adapter's trailing name not matched": ('design_lint.py', ' or a.endswith("." + p)', ''),
+    'adapter modules held too': ('design_lint.py', '    if is_adapter(m, rules):\n        return []', '    pass'),
+    'composition roots held': ('design_lint.py', 'f.name not in COMPOSITION_ROOTS and ', ''),
+    'mixed ignores the limit': ('design_lint.py', ' and decisions >= limit', ''),
+    'a fat arm dispatches': ('design_lint.py', 'all(sum(map(is_effect, arm)) <= 1 for arm in head.arms)', 'True'),
+    'IO between heads dispatches': ('design_lint.py', '\n                and not (index and any(map(is_effect, head.before))))', ')'),
+    "a local helper's IO decides": ('design_lint.py', 'return candidate[len("local:"):] in effectful_locals', 'return False'),
+    'same-file calls not followed': ('design_lint.py', '                found.add(caller)\n', '                pass\n'),
+    'a bare call skips enclosing defs': ('python_facts.py', 'return (*(f"{scope}.{head.id}" for scope in reversed(scopes)), head.id)', 'return (head.id,)'),
+    'self calls not resolved': ('python_facts.py', 'receiver = owner if head.value.id in ("self", "cls") and owner else head.value.id', 'receiver = head.value.id'),
+    'a bare call may name a method': ('python_facts.py', 'visit(child, f"{prefix}{child.name}.", scopes, prefix + child.name)', 'visit(child, f"{prefix}{child.name}.", (*scopes, prefix + child.name), prefix + child.name)'),
+    'a guarded case dispatches': ('python_facts.py', ' or any(c.guard is not None for c in cases)', ''),
+    "an arm's computation is straight": ('python_facts.py', '    return all(map(plain, body))', '    return True'),
+    'nested defs folded in': ('python_facts.py', 'if not isinstance(node, (*FUNCTIONS, ast.ClassDef)):', 'if True:'),
+    'boolean operators no decision': ('python_facts.py', '    return count + sum(len(n.values) - 1 for n in nodes if isinstance(n, ast.BoolOp))', '    return count'),
+    'python adapter calls not read': ('python_facts.py', 'return frozenset(name for name in found if name)', 'return frozenset()'),
+    'split credits any collaborator': ('splits.py', 'out = [f"{importer} gained {other}, no piece of {x}" for other in sorted(gained - set(pieces))]', 'out: List[str] = []'),
+    'split credits names x never held': ('splits.py', 'foreign = read_from(after, piece) - (moved & read_from(before, x))', 'foreign: Set[str] = set()'),
+    'split excuses any kind': ('splits.py', 'if kind != "fanout":', 'if False:'),
+    'split credits names the importer never read from x': ('splits.py', '- (moved & read_from(before, x))', '- moved'),
+    'split takes a piece it cannot find': ('splits.py', 'if x is None or None in pieces:', 'if x is None:'),
+    'split ignores the rise count': ('splits.py', 'if fanout[1] - fanout[0] > len(gained & set(pieces)):', 'if False:'),
+    'python references not read': ('python_facts.py', 'out.update((".".join(parts[:i]), parts[i]) for i in range(1, len(parts)))', 'pass'),
+}
+
+
+def scratch_copy(root: str) -> str:
+    """The checkout (no .git, no node_modules) copied into `root`; its python/ directory."""
+    shutil.copytree(ROOT, root, dirs_exist_ok=True, ignore=shutil.ignore_patterns(".git", "node_modules", "__pycache__", "jvm"))
+    return os.path.join(root, "python")
+
+
+def mutate(python_dir: str, file: str, old: str, new: str) -> None:
+    full = os.path.join(python_dir, "ratchets", file)
+    with open(full, encoding="utf-8") as handle:
+        text = handle.read()
+    if text.count(old) != 1:
+        raise AssertionError(f"mutant text not in {file} exactly once ({text.count(old)}x): {old!r}")
+    mutated = text.replace(old, new)
+    compile(mutated, full, "exec")  # a SyntaxError here is a stale mutant, not a kill
+    with open(full, "w", encoding="utf-8") as handle:
+        handle.write(mutated)
+
+
+def run_design_tests(python_dir: str) -> Tuple[int, str]:
+    """The design tests (-f: the first failure ends the run) against the copy's own ratchets package."""
+    env = {**os.environ, "PYTHONPATH": os.pathsep.join((".", "tests")), "PYTHONDONTWRITEBYTECODE": "1"}
+    done = subprocess.run([sys.executable, "-B", "-m", "unittest", "-f", *DESIGN_TESTS], cwd=python_dir, env=env,
+                          capture_output=True, text=True, timeout=600)
+    return done.returncode, done.stdout + done.stderr
+
+
+def mutant_run(name: str) -> Tuple[int, str]:
+    file, old, new = MUTANTS[name]
+    with tempfile.TemporaryDirectory() as root:
+        python_dir = scratch_copy(root)
+        mutate(python_dir, file, old, new)
+        return run_design_tests(python_dir)
+
+
+class DesignMutationTest(unittest.TestCase):
+    def test_the_design_tests_pass_against_the_unmutated_copy(self) -> None:
+        with tempfile.TemporaryDirectory() as root:
+            code, output = run_design_tests(scratch_copy(root))
+        self.assertEqual(0, code, output)
+        self.assertIn("OK", output.splitlines()[-1], output)
+
+    def test_the_design_tests_fail_against_every_mutant(self) -> None:
+        names: List[str] = list(MUTANTS)
+        with ThreadPoolExecutor(max_workers=WIDTH) as pool:
+            results = dict(zip(names, pool.map(mutant_run, names)))
+        survivors = [name for name, (code, _) in results.items() if code == 0]
+        self.assertEqual([], survivors, "mutants the design tests do not catch")
+        # a failure that is no test's verdict (the package no longer imports) kills nothing
+        unjudged = [name for name, (_, output) in results.items() if "FAIL:" not in output and "ERROR:" not in output]
+        self.assertEqual([], unjudged, "mutants whose run failed without a failing test")
+        print(f"design mutation: {len(results)} mutants, all killed", file=sys.stderr)
+
+
+if __name__ == "__main__":
+    unittest.main()
