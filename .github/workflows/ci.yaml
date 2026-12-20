@@ -2,6 +2,12 @@ name: ci
 on:
   push:
   pull_request:
+  workflow_dispatch:
+    inputs:
+      since:
+        description: "A commit known to have passed (40 hex), to judge from after a force push dropped every passed run's commit (ratchets.gate_base rule 1)"
+        required: false
+        default: ""
 permissions:
   contents: read
   actions: read
@@ -57,7 +63,8 @@ jobs:
       - name: gate base, then the ratchets over base..sha
         env:
           GITHUB_TOKEN: ${{ github.token }}
+          SINCE: ${{ inputs.since }}
         run: |
           set -euo pipefail
-          base=$(PYTHONPATH=python python3 -m ratchets.gate_base --after "$GITHUB_SHA" --branch "${GITHUB_REF_NAME}")
+          base=$(PYTHONPATH=python python3 -m ratchets.gate_base --after "$GITHUB_SHA" --branch "${GITHUB_REF_NAME}" ${SINCE:+--since "$SINCE"})
           bin/ratchets "${base}..${GITHUB_SHA}"
