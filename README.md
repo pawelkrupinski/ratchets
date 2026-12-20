@@ -194,6 +194,7 @@ A consumer compiles the library's `jvm/src/main/resources` into the same module 
 ## Changelog
 ### v0.7.1
 
+- BREAKING: none for a caller; the gate judges the range since the last green commit, so this section repeats v0.7.0's note (`QualityReport.main` gained `--collaborators`).
 - `repo-decisions` is opt-in: an effect-rules table with no `repository` row leaves the measure off (no rows, no floor) instead of refusing the run.
 
 ### v0.7.0
