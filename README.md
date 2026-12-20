@@ -15,7 +15,8 @@ here; `bin/check-private-names` enforces that.
 - `bin/` `test` (runs all suites), `ratchets` (the repository's own gates), `secret-scan`, `check-private-names`.
 
 The Python engine is in place (v0.1.0); `jvm/` and `sbt/` are still empty. The Python quality and design gates
-(below) and the repository holding itself to them are v0.1.1.
+(below) and the repository holding itself to them are v0.1.1. v0.2.0 injects every file, git, network and environment
+read (the repository's own design baseline is empty); see the changelog.
 
 ## Python package (`python/ratchets/`)
 
@@ -35,7 +36,10 @@ The Python engine is in place (v0.1.0); `jvm/` and `sbt/` are still empty. The P
   measure `design_measure`). Both read the tracked `.py` files under the registry's `python-roots` (`py_sources`), freeze
   what is past a limit in `quality-baseline` / `design-baseline`, and refuse a measure that read fewer files than its
   `floor` row (exit 2). A kept key is a dated row of `quality-exceptions` / `design-exemptions` (registered `table` rows).
-- Seams: `tool_git`, `tool_process`, `seams/tool_files`, `atomic`, `ps_table`.
+- Seams (the leaves, each an `adapter` row of the design rules; everything else receives them): `tool_git` (+ `GitRepo`, in-memory
+  fake), `tool_process`, `tool_http` (+ `FakeHttp`), `seams/tool_files` (`Files`, in-memory), `atomic`, `ps_table`. `checkout.Checkout`
+  bundles the three a gate reads of a checkout (`files`, `repo`, `registry`); `gate_run.main` and each CLI's `main` build them once
+  per run (the composition roots), nothing below fetches them again.
 
 ## Configuration (`ratchets.tsv`)
 
@@ -64,7 +68,7 @@ CLIs (run from the consumer's checkout root with `PYTHONPATH=vendor/ratchets/pyt
 Pin as a git submodule at a tag (`vX.Y.Z`):
 
     git submodule add https://github.com/pawelkrupinski/ratchets vendor/ratchets
-    git -C vendor/ratchets checkout v0.1.0 && git add vendor/ratchets
+    git -C vendor/ratchets checkout v0.2.0 && git add vendor/ratchets
 
 Python: run with `PYTHONPATH=vendor/ratchets/python`. sbt: point the quality subproject's source dirs at
 `vendor/ratchets/jvm/...` and `vendor/ratchets/sbt`. CI: `actions/checkout` with `submodules: true`.
@@ -81,5 +85,33 @@ library's own Python. CI's `ratchets` job runs it on every push from the last co
 - `bin/secret-scan` gitleaks over the working tree and history (`nix shell nixpkgs#gitleaks` if not installed);
   `bin/secret-scan-self-test` first proves it finds a credential planted at run time (CI runs this one).
 - `bin/check-private-names` refuses known private names and IP literals in tracked files.
+
+## Changelog
+
+### v0.2.0 (API changes; no consumer pins v0.1.x yet)
+
+Effects are injected: nothing but the leaf modules touches a file, git, the network or the environment.
+
+- `config.load(files, root, env)` (was `load(root=None, env=os.environ)`): reads through `Files`, the environment is the caller's
+  (`tool_process.environment()`), no per-process cache. A run loads once and hands the `Config` down.
+- New `checkout.Checkout(files, repo, registry)`. `baseline_ratchet.check|run(.., checkout)`, `update_saying_rises(spec, rows, files)`,
+  `unjustified_growth(.., repo)`, `file_text|baseline_rows|exception_text|read_baseline(.., files)`; `gate_run.judge(.., checkout)`;
+  a gate's `ratchet(git, checkout, command, ranges)`. `baseline_ratchet.checkout_repo` is gone.
+- `drift.check(expected, registry, ranges, files, repo)`, `drift.expected_text(spec, rows, files)`, `drift.unclassified(.., files)`
+  (a base git lacks is a `ValueError`, not `CalledProcessError`).
+- `freshness.check(files, git, measured, rules)`; mtimes are seconds (`Files.mtime`).
+- `gate_base.gate_base(after, branch, repo, passed_heads, ...)` over a `GitRepo`; `github_passed_heads(http, ...)` over the new
+  `tool_http.Http` (`UrllibHttp`, `FakeHttp`); `passed_heads_from(env, http, ...)`.
+- `trailers`: `repo` is required (no checkout default); `misplaced(message, keys, repo)`, `refusal(text, keys, repo)`,
+  `lint(ranges, repo, registry)`, `plumbing_only(paths, plumbing)`; `known_keys()` and `plumbing()` are gone (read `registry.trailers`
+  / `registry.plumbing`).
+- `exemptions`: `text_of|read|keys(files, table)` (no default table), `refusals(.., repo=)` (needed with ranges),
+  `problems(files, ranges, kinds, table, repo)`; `design_table` is gone (use the registry setting).
+- `tables.check(registry, files, repo, ...)`, `tables.measured_rows(paths, files)`; `rules_table.load(files, table)`,
+  `with_defaults(files, text)`; `imports.graph|resolve|in_library(.., library)`, `py_measure.measure(sources, library)`,
+  `design_measure.modules_of(trees, added, library)`; `scala_names.modules|support_trees(registry)`, `production(path, modules)`,
+  `scala_files|sources|support_sources(files, ..)`; `sleep_rule.check|problems(.., files, registry, repo)`;
+  `table_cli.main|measured_main` take `files`, `rows_main` also `repo`.
+- `tool_process` and `tool_git` are declared adapters (the process and git leaves); `tool_process.environment()` is new.
 
 License: MIT.
