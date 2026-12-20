@@ -865,14 +865,23 @@ object Coupling {
       FanOutKinds ++ DistanceKinds ++ DataKinds ++ ContractKinds + ContractSizeKind + ModulePairKind + CeFoundationKind
     val empty: Exemptions = Exemptions(Nil)
 
+    private def isDate(text: String): Boolean = text.matches("""\d{4}-\d{2}-\d{2}""")
+
     def matches(pattern: String, name: String): Boolean =
       (pattern.endsWith(".*") && name == pattern.dropRight(2)) ||
         name.matches(pattern.split("\\*", -1).map(java.util.regex.Pattern.quote).mkString(".*"))
 
-    /** The table's rows, `kind<TAB>pattern<TAB>limit|exempt|contract<TAB>owner<TAB>why[<TAB>added]` (`added` a date,
-      * YYYY-MM-DD); `#` and blank lines are comments. An unknown kind, a value that is neither `exempt` nor a number
-      * (for an exempting kind), a member of a contract no `contract` row has users for (or the reverse), or a row
-      * without its owner or why is an error.
+    /** The table's rows, in either of two shapes; `#` and blank lines are comments:
+      *
+      *   - THE ONE EXCEPTION MODEL (python/ratchets/exemptions.py, every other exception table):
+      *     `kind<TAB>pattern<TAB>added<TAB>why<TAB>limit|exempt|contract`, `added` a date (YYYY-MM-DD) -- a row whose third
+      *     column is a date; it names no owner (no measure reads one);
+      *   - the older coupling shape, `kind<TAB>pattern<TAB>limit|exempt|contract<TAB>owner<TAB>why[<TAB>added]`, kept for
+      *     the tables written in it until they are rewritten in the model's.
+      *
+      * An unknown kind, a value that is neither `exempt` nor a number (for an exempting kind), a member of a contract no
+      * `contract` row has users for (or the reverse), or a row without its why (or, in the older shape, its owner) is an
+      * error.
       */
     def parse(lines: Seq[String]): Exemptions = {
       val rows = lines.zipWithIndex.flatMap { case (line, index) =>
@@ -881,10 +890,14 @@ object Coupling {
         if (line.trim.isEmpty || line.startsWith("#")) None
         else {
           val cols: Array[String] = line.split("\t", -1)
-          if (cols.length != 5 && cols.length != 6)
-            bad("not `kind<TAB>pattern<TAB>limit|exempt<TAB>owner<TAB>why[<TAB>added]`")
-          val row = Exemption(cols(0), cols(1), cols(2), cols(3), cols(4), if (cols.length == 6) cols(5) else "")
-          if (cols.length == 6 && !row.added.matches("""\d{4}-\d{2}-\d{2}"""))
+          val model = cols.length == 5 && isDate(cols(2))
+          if (!model && cols.length != 5 && cols.length != 6)
+            bad(
+              "not `kind<TAB>pattern<TAB>added<TAB>why<TAB>limit|exempt` (nor `kind<TAB>pattern<TAB>limit|exempt<TAB>owner<TAB>why[<TAB>added]`)")
+          val row =
+            if (model) Exemption(cols(0), cols(1), cols(4), owner = "", why = cols(3), added = cols(2))
+            else Exemption(cols(0), cols(1), cols(2), cols(3), cols(4), if (cols.length == 6) cols(5) else "")
+          if (!model && cols.length == 6 && !isDate(row.added))
             bad(s"`${row.added}` is no date (YYYY-MM-DD)")
           if (SingleKinds(row.kind) && row.pattern.contains("*"))
             bad(s"a `${row.kind}` row names one ${row.kind}, no `*`")
@@ -896,7 +909,7 @@ object Coupling {
           if (ContractKinds(row.kind) && row.value.trim.isEmpty) bad("a contract row names its contract")
           if (row.kind == ContractSizeKind && !(row.value.nonEmpty && row.value.forall(_.isDigit)))
             bad("a `contract-size` row is a number")
-          if (row.owner.trim.isEmpty || row.why.trim.isEmpty) bad(s"${row.pattern} has no owner or no why")
+          if (row.why.trim.isEmpty || !model && row.owner.trim.isEmpty) bad(s"${row.pattern} has no owner or no why")
           Some(row)
         }
       }

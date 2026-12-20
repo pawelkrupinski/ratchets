@@ -763,6 +763,30 @@ class CouplingSpec extends AnyFlatSpec with Matchers {
         packages)
       .map { case (k, v) => k.stripPrefix(s"$infrastructure.").stripPrefix("helpers.") -> v }
 
+  "the exemption table" should "read the one exception model's shape as the older one, a row for a row" in {
+    val model = Coupling.Exemptions.parse(
+      Seq(
+        "class\tservices.Orchestrator\t2026-11-20\tpipeline root: sequences the stages\t12",
+        "package\tservices.metrics\t2026-11-20\tmetric bundles: concrete series, none swapped\texempt",
+        "root\tmodules.*\t2026-11-18\tcomposition root: every wiring\texempt"))
+    val older = Coupling.Exemptions.parse(
+      Seq(
+        "class\tservices.Orchestrator\t12\tcoupling\tpipeline root: sequences the stages\t2026-11-20",
+        "package\tservices.metrics\texempt\tcoupling\tmetric bundles: concrete series, none swapped\t2026-11-20",
+        "root\tmodules.*\texempt\tcoupling\tcomposition root: every wiring\t2026-11-18"))
+    model.rows.map(r => (r.kind, r.pattern, r.value, r.why, r.added)) shouldBe
+      older.rows.map(r => (r.kind, r.pattern, r.value, r.why, r.added))
+    model.fanOutLimit("services.Orchestrator", 9) shouldBe Some(12)
+    model.distanceLimit("services.metrics", 20) shouldBe None
+    model.isRoot("modules.AppLoader") shouldBe true
+  }
+
+  it should "refuse a model row without its why or with a value neither a limit nor `exempt`" in {
+    an[IllegalArgumentException] should be thrownBy Coupling.Exemptions.parse(Seq("class\ta.B\t2026-11-20\t \t12"))
+    an[IllegalArgumentException] should be thrownBy Coupling.Exemptions.parse(Seq("class\ta.B\t2026-11-20\twhy it is\tmany"))
+    an[IllegalArgumentException] should be thrownBy Coupling.Exemptions.parse(Seq("class\ta.B\t2026-11-20\twhy it is"))
+  }
+
   "an infrastructure package (the layer table's `infrastructure` row)" should "hold no collaborator, while a field of one of its types is state" in {
     val judged = infrastructureReasons(Set(helpers))
     judged.keySet shouldBe Set("Holder")
