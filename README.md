@@ -201,6 +201,13 @@ A consumer compiles the library's `jvm/src/main/resources` into the same module 
   `gate_run.judge(scanned: int -> Mapping)`, which shipped without an announcement. No compatibility shim: `judge` has one caller
   outside the library (agentctl's types gate), already adapted.
 
+### v0.6.2
+
+- Python design measure: constructing or raising an exception class (`subprocess.CalledProcessError(...)`, a name ending in
+  `Error`, `Exception` or `Expired`) is no effect; only a call that runs a process counts. Ported from the movies fork's
+  a3550861b43 (2026-12-20), which came after v0.6.0's parity measurement. A consumer whose Python builds such an exception sees
+  its `effect` row fall (the exemption row for it is struck).
+
 ### v0.6.1
 
 - v0.6.0 did not compile under core's flags: `DataTables` matched scalameta's `Parsed` on two cases, which
