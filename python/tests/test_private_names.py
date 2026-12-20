@@ -1,4 +1,4 @@
-import os, pathlib, subprocess, tempfile, unittest
+import os, pathlib, subprocess, sys, tempfile, unittest
 
 SCRIPT = pathlib.Path(__file__).resolve().parents[2] / "bin" / "check-private-names"
 # A made-up consumer: the real list is never in this repository.
@@ -17,7 +17,56 @@ def run_in(files, names=NAMES, env=None, flag=True):
         environment = {"PATH": os.environ["PATH"], "HOME": home, **(env or {})}
         return subprocess.run(command, capture_output=True, text=True, env=environment)
 
+def run_plain(directory, names=NAMES, git=True):
+    """The script over `directory` as it is (no git init), the list in a file of its own."""
+    with tempfile.TemporaryDirectory() as home:
+        (pathlib.Path(home) / "n.txt").write_text(names)
+        environment = {"PATH": os.environ["PATH"] if git else "/nonexistent", "HOME": home}
+        return subprocess.run([sys.executable, str(SCRIPT), "--root", str(directory), "--names", str(pathlib.Path(home) / "n.txt")],
+                              capture_output=True, text=True, env=environment)
+
+def assert_one_line_reason(case, result):
+    case.assertEqual(2, result.returncode, result.stderr)
+    case.assertNotIn("Traceback", result.stderr)
+    case.assertEqual(1, len(result.stderr.strip().splitlines()), result.stderr)
+    case.assertNotIn("acme" + "corp", result.stdout + result.stderr)
+
 class PrivateNames(unittest.TestCase):
+    def test_outside_a_git_repository_is_could_not_check(self):
+        with tempfile.TemporaryDirectory() as d:
+            (pathlib.Path(d) / "a.txt").write_text("host: acme" + "corp\n")
+            assert_one_line_reason(self, run_plain(d))
+    def test_a_missing_root_is_could_not_check(self):
+        assert_one_line_reason(self, run_plain("/nonexistent-root-dir"))
+    def test_no_git_binary_is_could_not_check(self):
+        with tempfile.TemporaryDirectory() as d:
+            subprocess.run(["git", "init", "-q", d], check=True)
+            (pathlib.Path(d) / "a.txt").write_text("x\n")
+            assert_one_line_reason(self, run_plain(d, git=False))
+    def test_an_unreadable_tracked_file_is_could_not_check(self):
+        with tempfile.TemporaryDirectory() as d:
+            subprocess.run(["git", "init", "-q", d], check=True)
+            locked = pathlib.Path(d) / "locked.txt"
+            locked.write_text("host: acme" + "corp\n")
+            locked.chmod(0)
+            try:
+                assert_one_line_reason(self, run_plain(d))
+            finally:
+                locked.chmod(0o600)
+    def test_an_invalid_pattern_is_could_not_check_and_not_echoed(self):
+        result = run_in({"a.txt": "x\n"}, names="acme" + "corp(\n")
+        assert_one_line_reason(self, result)
+        self.assertNotIn("acme", result.stderr)
+    def test_an_unreadable_list_is_could_not_check(self):
+        with tempfile.TemporaryDirectory() as d, tempfile.TemporaryDirectory() as home:
+            subprocess.run(["git", "init", "-q", d], check=True)
+            (pathlib.Path(d) / "a.txt").write_text("x\n")
+            names = pathlib.Path(home) / "n.txt"
+            names.write_bytes(b"\xff\xfe acme" + b"corp\n")
+            result = subprocess.run([sys.executable, str(SCRIPT), "--root", d, "--names", str(names)], capture_output=True, text=True,
+                                    env={"PATH": os.environ["PATH"], "HOME": home})
+            assert_one_line_reason(self, result)
+
     def test_clean_file_passes(self):
         self.assertEqual(0, run_in({"a.txt": "nothing private, 127.0.0.1 ok\n"}).returncode)
     def test_private_name_refused_and_never_printed(self):
