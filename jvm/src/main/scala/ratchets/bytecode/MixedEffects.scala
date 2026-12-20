@@ -213,7 +213,8 @@ object MixedEffects {
       taskArmers: Set[String] = Set.empty,
       routeBuilderPrefixes: Seq[String] = Nil,
       knowledge: Knowledge = Knowledge.Base,
-      adapterShapes: Set[AdapterShape] = Set.empty) {
+      adapterShapes: Set[AdapterShape] = Set.empty,
+      siteRules: Set[SiteRule] = Set.empty) {
 
     /** What counts as IO here: the JDK's and the enabled profiles' calls. */
     lazy val judge: Judge = new Judge(knowledge)
@@ -241,6 +242,22 @@ object MixedEffects {
     case PortWithIo extends AdapterShape("port-with-io")
   }
 
+  /** How precisely the effect sites follow a call (the effect rules' `site-rule` rows; none by default, the sites as the
+    * library read them before 2026-12-20). Each one only takes away a site that is not the unit of work's IO, or marks a
+    * task's body as one:
+    *   - `TypedThunks` (`typed-thunks`): a `Function0` applied on a field evaluates only the constructor thunks whose
+    *     result is that field's type (an applied `interval`, never the `run` thunk handed beside it);
+    *   - `BridgedTaskBodies` (`bridged-task-bodies`): the lambda an `$anonfun$adapted$N` boxing bridge handed as a task
+    *     runs is the task's body too;
+    *   - `BuiltLambdas` (`built-lambdas`): a bare lambda a method builds is that method's code, never a constructor's whose
+    *     lines span it.
+    */
+  enum SiteRule(val name: String) {
+    case TypedThunks extends SiteRule("typed-thunks")
+    case BridgedTaskBodies extends SiteRule("bridged-task-bodies")
+    case BuiltLambdas extends SiteRule("built-lambdas")
+  }
+
   /** The lifecycle methods: a trait declaring only these (a `Stoppable`) is no port, it says nothing about what its
     * implementation does.
     */
@@ -252,14 +269,15 @@ object MixedEffects {
   object Rules {
 
     /** The table's `adapter<TAB><glob><TAB><why>`, `repository` (the repository layer: an adapter too),
-      * `root<TAB><glob><TAB><why>` and `adapter-by-shape<TAB><shape><TAB><why>` ([[AdapterShape]]) rows; a row without its
+      * `root<TAB><glob><TAB><why>`, `adapter-by-shape<TAB><shape><TAB><why>` ([[AdapterShape]]) and
+      * `site-rule<TAB><rule><TAB><why>` ([[SiteRule]]) rows; a row without its
       * why is refused, as is a table naming no adapter (an empty table would count every repository as mixed) and an
       * unknown shape.
       */
     def parse(lines: Seq[String]): Rules = {
       val rows = lines.filterNot(l => l.trim.isEmpty || l.startsWith("#")).map(_.split("\t", -1).toSeq)
       val bad = rows.filter(r =>
-        Set("adapter", "repository", "root", "task-armer", "route-builder", "adapter-by-shape")(r.head) &&
+        Set("adapter", "repository", "root", "task-armer", "route-builder", "adapter-by-shape", "site-rule")(r.head) &&
           (r.size < 3 || r(2).trim.length < 20))
       if (bad.nonEmpty)
         throw new IllegalArgumentException(s"effect-rules.tsv: rows without a reason: ${bad.map(_.mkString(" "))}")
@@ -272,6 +290,11 @@ object MixedEffects {
           AdapterShape.values
             .find(_.name == r(1))
             .getOrElse(throw new IllegalArgumentException(s"effect-rules.tsv: no adapter shape `${r(1)}`"))
+        }.toSet,
+        siteRules = rows.collect { case r if r.head == "site-rule" =>
+          SiteRule.values
+            .find(_.name == r(1))
+            .getOrElse(throw new IllegalArgumentException(s"effect-rules.tsv: no site rule `${r(1)}`"))
         }.toSet
       )
       if (rules.adapters.isEmpty) throw new IllegalArgumentException("effect-rules.tsv names no adapter")
@@ -290,13 +313,14 @@ object MixedEffects {
       (c.shape.superName +: c.shape.interfaces).filter(classes.contains)
 
     /** Every task's body (`owner#name`): a lambda built as a `Runnable` or `Callable` or handed to a task armer of the rules
-      * ([[arms]]), the `run` or `call` of a class implementing one, and the lambda an `$anonfun$adapted$N` boxing bridge
-      * among them runs (the bridge only casts the erased arguments: the body is the `$anonfun$M` it calls).
+      * ([[arms]]), the `run` or `call` of a class implementing one, and (`site-rule bridged-task-bodies`) the lambda an
+      * `$anonfun$adapted$N` boxing bridge among them runs (the bridge only casts the erased arguments: the body is the
+      * `$anonfun$M` it calls).
       */
     val taskBodies: Set[String] = classes.flatMap { case (owner, c) =>
       c.shape.methods
         .flatMap(m => m.tasks ++ m.handedTo.collect { case (lambda, callee) if arms(callee) => lambda })
-        .flatMap(t => s"$owner#$t" +: bridgedTo(owner, t)) ++
+        .flatMap(t => s"$owner#$t" +: (if (rules.siteRules(SiteRule.BridgedTaskBodies)) bridgedTo(owner, t) else Nil)) ++
         c.shape.interfaces.collect {
           case "java.lang.Runnable"            => s"$owner#run"
           case "java.util.concurrent.Callable" => s"$owner#call"
@@ -428,13 +452,14 @@ object MixedEffects {
     private def applies(owner: String, name: String): Boolean =
       methods(owner)(name).exists(_.calls.exists(c => c == "scala.Function0#apply" || c == "scala.Function0#apply()"))
 
-    /** The thunks a `scala.Function0#apply` call of `owner`'s method `m` on `line` may evaluate: those of [[evaluators]]
-      * whose result is the type of the field it applies (`this.interval`, a `=> FiniteDuration`: never the
+    /** The thunks a `scala.Function0#apply` call of `owner`'s method `m` on `line` may evaluate: every one of
+      * [[evaluators]], or (`site-rule typed-thunks`) those whose result is the type of the field it applies (`this.interval`, a `=> FiniteDuration`: never the
       * `() => Enqueued` handed beside it, which the method only keeps). Every one when the applied field, its type or a
       * thunk's result is not resolved.
       */
     def evaluatedAt(owner: String, m: ClassReferences.Method, call: String, line: Int): Seq[String] = {
       val all = evaluators.getOrElse(s"$owner#${m.name}", Nil)
+      if (!rules.siteRules(SiteRule.TypedThunks)) return all
       val applied = m.operands.get((call, line)).collect { case AppliedField(name) => name }
       val results = applied
         .flatMap(f => classes(owner).shape.fields.find(x => x.name == f || x.name.endsWith("$$" + f)))
@@ -503,9 +528,9 @@ object MixedEffects {
     private val buildersMemo = scala.collection.mutable.Map.empty[String, Map[String, Set[String]]]
 
     /** A method's lambdas and the by-name or local bodies the compiler lifted into its class (`run$$anonfun$1`, and a
-      * bare `$anonfun$1` it builds -- or, when no method names it, one on its lines: a constructor's lines span the
-      * members initialised after a method, never making that method's lambdas its own): its own code, but the thunks it
-      * hands to production code.
+      * bare `$anonfun$1` on its lines -- with `site-rule built-lambdas`, one it builds, or, when no method names it, one on
+      * its lines: a constructor's lines span the members initialised after a method, never making that method's lambdas
+      * its own): its own code, but the thunks it hands to production code.
       */
     def lifted(owner: String, method: ClassReferences.Method): Seq[String] = {
       val handedOn = deferredIn(owner)
@@ -513,8 +538,9 @@ object MixedEffects {
       val (first, last) = method.lines
       // a default argument's getter only builds its lambda: it runs nothing
       if (method.name.contains("$default$")) return Nil
-      val builders = bareBuilders(owner)
-      def builtHere(lambda: String): Boolean = builders.get(lambda).filter(_.nonEmpty).fold(true)(_.contains(method.name))
+      lazy val builders = bareBuilders(owner)
+      def builtHere(lambda: String): Boolean = !rules.siteRules(SiteRule.BuiltLambdas) ||
+        builders.get(lambda).filter(_.nonEmpty).fold(true)(_.contains(method.name))
       methods(owner).values.flatten.toSeq
         .filter { m =>
           isLambda(m.name) && m.name != method.name && (m.name.startsWith(method.name + "$$anonfun$") ||

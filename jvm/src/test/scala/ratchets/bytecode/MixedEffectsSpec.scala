@@ -252,6 +252,16 @@ class MixedEffectsSpec extends AnyWordSpec with Matchers {
       read.isRoot("mds/src/main/scala/org/example/mds/Main.scala") shouldBe true
     }
 
+    "read the site rules it names, none by default, and refuse an unknown one" in {
+      val adapter = "adapter\t**/repo/**\tthe repositories, Quill statements"
+      MixedEffects.Rules.parse(Seq(adapter)).siteRules shouldBe empty
+      MixedEffects.Rules
+        .parse(Seq(adapter, "site-rule\ttyped-thunks\ta field's thunk is the one of its type, never the one beside it"))
+        .siteRules shouldBe Set(MixedEffects.SiteRule.TypedThunks)
+      an[IllegalArgumentException] should be thrownBy MixedEffects.Rules.parse(
+        Seq(adapter, "site-rule\tevery-thunk\ta rule the library does not know of at all"))
+    }
+
     "refuse a row without its reason, and a table naming no adapter" in {
       an[IllegalArgumentException] should be thrownBy MixedEffects.Rules.parse(Seq("adapter\t**/repo/**\tshort"))
       an[IllegalArgumentException] should be thrownBy MixedEffects.Rules.parse(

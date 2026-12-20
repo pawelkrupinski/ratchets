@@ -21,17 +21,22 @@ class FalsePositivesSpec extends AnyWordSpec with Matchers {
     adapters = Seq("**/no-adapter/**"),
     roots = Nil,
     taskArmers = Set(s"$fixture.ChangeFeed#watch"),
-    knowledge = TestRules.knowledge)
+    knowledge = TestRules.knowledge,
+    siteRules = MixedEffects.SiteRule.values.toSet)
   // through the effect sites file's rows, as `sbt effectSites` hands them to the quality report
-  private lazy val sites =
+  private def sitesUnder(rules: MixedEffects.Rules): Seq[MixedMethods.Site] =
     MixedMethods.sites(MixedEffects.sites(Seq(MixedEffects.Source(path, CouplingFixtures.compiled(fixture))), rules).map(_.row))
   private lazy val measured = QualityReport.measure(Seq(QualityReport.SourceFile(path, source)))
 
-  /** Each kind's rows over the fixture, by key. */
-  private lazy val counted: Map[String, Set[String]] = Map(
-    "mixed" -> MixedMethods.of(measured, sites, threshold = 3).map(_.key).toSet,
-    "clock-reads" -> MixedMethods.clockReads(measured, sites, MixedMethods.rereadLines(path, source)).map(_._1).toSet
-  )
+  /** Each kind's rows over the fixture under `rules`, by key. */
+  private def countedUnder(rules: MixedEffects.Rules): Map[String, Set[String]] = {
+    val sites = sitesUnder(rules)
+    Map(
+      "mixed" -> MixedMethods.of(measured, sites, threshold = 3).map(_.key).toSet,
+      "clock-reads" -> MixedMethods.clockReads(measured, sites, MixedMethods.rereadLines(path, source)).map(_._1).toSet
+    )
+  }
+  private lazy val counted = countedUnder(rules)
 
   /** A marker ends a def line: `def f(...): T = { // must count: mixed`. */
   private val Marker = "^\\s+def .*// must (not )?count: (\\S+)$".r
@@ -59,6 +64,15 @@ class FalsePositivesSpec extends AnyWordSpec with Matchers {
           s"$key ${if (must) "must count" else "must not count"} as $kind"
       }
       wrong shouldBe empty
+    }
+  }
+
+  "the site rules" should {
+    "be the default's sites when the rules name none: the three shapes they take away still count" in {
+      val byDefault = countedUnder(rules.copy(siteRules = Set.empty))
+      val key = (name: String) => s"$path:$name"
+      Seq("Kept.armed", "Watching.watched").filterNot(byDefault("clock-reads").map(_.stripPrefix(s"$path:")).contains) shouldBe empty
+      byDefault("mixed") should contain(key("Built.later"))
     }
   }
 }

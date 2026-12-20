@@ -225,12 +225,14 @@ A consumer compiles the library's `jvm/src/main/resources` into the same module 
 ### v0.8.1
 
 - The `mixed` and `clock-reads` measures take five shapes the way the movies fork learned to on 2026-12-20, each a false
-  positive the library still counted (jvm/src/test/.../falsepositivefixture, a pair per shape): a `Function0` applied on a
-  field evaluates only the constructor thunks of that field's result type; a task armer's member called on a production
-  subtype of its owner is that member, and a task's body is found behind an `$anonfun$adapted$` bridge; `// reread: <why>`
-  leaves out a clock read as it leaves out a repeat read; a match on a constructor val typed by the source's own data enum
-  is dispatch; a bare lambda a method builds is that method's code, never a constructor's whose lines span it. Rows only
-  fall; a consumer without task armers, reread markers on clock reads or such matches sees none move.
+  positive the library still counted (jvm/src/test/.../falsepositivefixture, a pair per shape). Always on (rows only fall;
+  a consumer without task armers, reread markers on clock reads or such matches sees none move): a task armer's member
+  called on a production subtype of its owner is that member; `// reread: <why>` leaves out a clock read as it leaves out a
+  repeat read; a match on a constructor val typed by the source's own data enum is dispatch. Opt-in, because they move
+  the effect sites file even where no row moves: effect-rules `site-rule<TAB><rule><TAB>why` rows, `typed-thunks` (a
+  `Function0` applied on a field evaluates only the constructor thunks of that field's result type),
+  `bridged-task-bodies` (a task's body is found behind an `$anonfun$adapted$` bridge) and `built-lambdas` (a bare lambda
+  a method builds is that method's code, never a constructor's whose lines span it).
 
 ### v0.8.0
 
@@ -289,6 +291,8 @@ A consumer compiles the library's `jvm/src/main/resources` into the same module 
 - Profiles `mongo-scala-driver`, `play`, `play-ws`, `akka`; `driver-run` owner globs and left-out method names.
 - Effect rules: `adapter-by-shape<TAB>port-with-io<TAB>why` makes a top-level type implementing a production port and doing IO
   itself an adapter wherever its source is (beside the `adapter` globs).
+- Effect rules: `site-rule<TAB>typed-thunks|bridged-task-bodies|built-lambdas<TAB>why` (v0.8.1, none by default) make the
+  effect sites follow a call more precisely (MixedEffects.SiteRule).
 - Opt-in `construction-io` measure: `EffectSites` writes the construction sites to an optional third file, and QualityReport's
   `--construction <file>` adds a row a type whose body (constructor, static initialiser, trait body) reaches IO.
 - Opt-in data tables: `quality/baselines/quality-data-tables.tsv` (`table<TAB><path>:<Owner.member><TAB><added><TAB><why>`, the one
