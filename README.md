@@ -13,7 +13,7 @@ here; `bin/check-private-names` enforces that.
 - `sbt/` one small source file, `RatchetsExport.scala`, that exports each module's class directories and Zinc record for the
   measures (sbt 1 and 2; below).
 - `defaults/` shared default limits (`design-rules.defaults.tsv`).
-- `bin/` `test` (runs all suites), `ratchets` (the repository's own gates), `parity` (the consumer parity harness), `secret-scan`, `check-private-names`.
+- `bin/` `test` (runs all suites), `ratchets` (the repository's own gates, with `api_guard`), `parity` (the consumer parity harness), `secret-scan`, `check-private-names`.
 - `parity/` each consumer's `expected-diff.<consumer>.tsv` for the release; `consumers/` the workflows the consumers add (below).
 
 The Python engine is in place (v0.1.0); `jvm/` holds the Scala measures (v0.4.0), `sbt/` the export (v0.2.1). The Python quality and design gates
@@ -192,6 +192,14 @@ A consumer compiles the library's `jvm/src/main/resources` into the same module 
 `EffectSites` reads `--measure-rules` too, for its profiles.
 
 ## Changelog
+
+### Unreleased
+
+- `api_guard` (`api-snapshot.txt`, checked by `bin/ratchets`): a snapshot of the public Python API (module functions, classes and
+  signatures) and of the JVM entry points and their flags. A line of the base commit's snapshot that is gone or changed needs a newer
+  version whose breaking part moved (the minor while 0.x) and a `BREAKING:` line in its section here. It would have refused v0.6.0's
+  `gate_run.judge(scanned: int -> Mapping)`, which shipped without an announcement. No compatibility shim: `judge` has one caller
+  outside the library (agentctl's types gate), already adapted.
 
 ### v0.6.1
 
