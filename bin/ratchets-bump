@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# Bump every repository that pins this library to one release (the latest, or TAG), one command. See python/ratchets/bump_cli.py.
+set -euo pipefail
+here="$(cd "$(dirname "$0")/.." && pwd)"
+PYTHONPATH="$here/python${PYTHONPATH:+:$PYTHONPATH}" exec python3 -B -m ratchets.bump_cli "$@"

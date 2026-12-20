@@ -221,7 +221,28 @@ A consumer compiles the library's `jvm/src/main/resources` into the same module 
 `unmanagedResourceDirectories` entry). The row kinds a profile file may hold are in `ratchets.config.Knowledge`.
 `EffectSites` reads `--measure-rules` too, for its profiles.
 
+## Bumping every consumer (`bin/ratchets-bump`)
+
+One command moves every repository that pins the library to a release: `bin/ratchets-bump [TAG] [--consumers FILE] [--repo NAME ...]
+[--land]`. No TAG is the latest release (the highest `vX.Y.Z` of the library's origin; other tags are ignored; the chosen tag is
+printed), a TAG is that version; every consumer of the table is covered unless `--repo` narrows it. The tag must exist and the
+library's CI for its commit must be green. Per consumer (two at once, each bounded): a worktree from origin/main, the pin moved,
+the consumer's parity steps (any difference stops that consumer with the output), its checks, one commit; only `--land` runs its
+`land` rows. A summary table; exit 0 done, 1 a consumer stopped or the tag was refused, 2 could not tell.
+
+The consumers are rows of a LOCAL table (default `~/.config/ratchets/consumers.tsv`), never in this repository:
+`consumers/ratchets-bump.example.tsv` is a commented example with placeholder names, `python/ratchets/bump_table.py` documents
+every row. The table's `root` rows name the directories scanned for repositories pinning the library (a `vendor/ratchets` path, a
+`VENDORED.tsv`, a `.gitmodules` naming the library): a repository that pins it with no row, or a scan that finds none, refuses the
+run (exit 2), so no consumer is silently left behind.
+
 ## Changelog
+### v0.9.0
+
+- `bin/ratchets-bump` (above): one command moving every consumer to the latest release or a given one, judged by each consumer's
+  own parity, checks and landing, from a local consumer table. New modules `release_tags`, `bump_table`, `bump_plan`, `bump_run`,
+  `bump_cli`; an addition to the API, no break.
+
 ### v0.8.1
 
 - The `mixed` and `clock-reads` measures take five shapes the way a consumer's fork learned to on 2026-12-20, each a false

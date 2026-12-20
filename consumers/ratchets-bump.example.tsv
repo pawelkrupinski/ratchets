@@ -1,0 +1,29 @@
+# The consumer table of bin/ratchets-bump: a LOCAL file (default ~/.config/ratchets/consumers.tsv), never committed to a public
+# repository. One row per fact: name <TAB> key <TAB> value. python/ratchets/bump_table.py documents every key. Placeholder names.
+#
+# The directories scanned for repositories pinning the library (a repository with no row below is refused, exit 2):
+*	root	~/work
+#
+# alpha pins the library as a git submodule; its parity contract reads the pinned release from the index, so the move is staged
+# only after the parity steps.
+alpha	repo	~/work/alpha
+alpha	pin	submodule vendor/ratchets
+alpha	worktree	command bin/new-worktree ratchets-{tag}
+alpha	before	bin/measure-rows pinned {run}/before
+alpha	parity	bin/measure-rows candidate {run}/after
+alpha	parity	vendor/ratchets/bin/parity rows --before {run}/before --after {run}/after --expected vendor/ratchets/parity/expected-diff.alpha.tsv
+alpha	check	bin/ci/ratchets
+alpha	land	git fetch --quiet origin && git rebase origin/main && git push origin HEAD:main
+#
+# beta vendors the library's tree byte for byte: a command syncs it, another prints the release it holds.
+beta	repo	~/work/beta
+beta	pin	command scripts/ratchets-library sync {tag} --library {library}
+beta	current	git show origin/main:vendor/ratchets/VENDORED.tsv | awk -F'\t' '$1=="tag"{print $2}'
+beta	paths	vendor/ratchets
+beta	worktree	plain ~/work/worktrees
+beta	parity	scripts/library-parity-check
+beta	check	scripts/ratchets-library check --library {library}
+beta	subject	Sync the vendored ratchets library to {tag}
+beta	trailer	Co-Authored-By: Some Author <author@example.invalid>
+beta	land	scripts/land-this-branch
+beta	timeout	3600

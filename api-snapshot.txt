@@ -75,6 +75,49 @@ py baseline_ratchet.update(spec: 'Spec', current: 'Rows', files: 'Files') -> 'No
 py baseline_ratchet.update_saying_rises(spec: 'Spec', measured: 'Rows', files: 'Files') -> 'bool'
 py baseline_ratchet.vacuous(spec: 'Spec', current: 'Rows', checkout: 'Checkout') -> 'Optional[str]'
 py baseline_ratchet.violations(spec: 'Spec', current: 'Rows', baseline: 'Rows', renames: 'Follows') -> 'List[str]'
+py bump_cli.Library()
+py bump_cli.Library.ci(self, commit: 'str') -> 'Tuple[str, str]'
+py bump_cli.Library.parse_runs(text: 'str') -> 'Optional[List[dict]]'
+py bump_cli.Library.releases(self) -> 'Mapping[str, str]'
+py bump_cli.Scan()
+py bump_cli.Scan.checkouts(self, roots: 'Sequence[str]') -> 'List[str]'
+py bump_cli.Scan.pinning(self, roots: 'Sequence[str]') -> 'List[str]'
+py bump_cli.Scan.pins(self, repo: 'str') -> 'bool'
+py bump_cli.bump_all(table: 'Table', runner: 'Runner', files: 'Files', env: 'Mapping[str, str]', requested: 'Optional[str]', only: 'Sequence[str]', land: 'bool', *, now: 'Callable[[], float]', say: 'Callable[[str], None]', library_url: 'str', runs_root: 'str') -> 'int'
+py bump_cli.main(argv: 'Sequence[str]') -> 'int'
+py bump_cli.parser() -> 'argparse.ArgumentParser'
+py bump_cli.resolve_tag(requested: 'Optional[str]', commits: 'Mapping[str, str]') -> 'Tuple[Optional[str], str]'
+py bump_plan.Row()
+py bump_plan.commit_message(consumer: 'Consumer', tag: 'str', pin: 'str') -> 'str'
+py bump_plan.coverage_problems(found: 'List[str]', rows: 'List[str]') -> 'List[str]'
+py bump_plan.current_pin(consumer: 'Consumer', output: 'str', commits: 'Mapping[str, str]') -> 'Optional[str]'
+py bump_plan.exit_code(rows: 'List[Row]') -> 'int'
+py bump_plan.fill(text: 'str', tag: 'str', run: 'str', tree: 'str' = '') -> 'str'
+py bump_plan.land_hint(consumer: 'Consumer', tree: 'str') -> 'str'
+py bump_plan.pin_script(consumer: 'Consumer') -> 'str'
+py bump_plan.pins_library(tree_paths: 'str', gitmodules: 'str', library: 'str', submodule_path: 'str' = 'vendor/ratchets') -> 'bool'
+py bump_plan.read_pin_command(consumer: 'Consumer') -> 'str'
+py bump_plan.table(rows: 'List[Row]') -> 'List[str]'
+py bump_plan.tail(text: 'str', lines: 'int' = 15) -> 'str'
+py bump_plan.worktree_script(consumer: 'Consumer', tag: 'str') -> 'str'
+py bump_run.Bump()
+py bump_run.Bump.command(self, script: 'str', cwd: 'str', seconds: 'float', text: 'Optional[str]' = None) -> 'Command'
+py bump_run.Bump.commit_and_land(self) -> 'Row'
+py bump_run.Bump.go(self) -> 'Row'
+py bump_run.Bump.pin_steps(self) -> 'List[str]'
+py bump_run.Bump.read_pin(self) -> "'str | Row'"
+py bump_run.Bump.start(self) -> 'Optional[Row]'
+py bump_run.Bump.steps(self, scripts: 'Sequence[str]') -> 'Optional[Failure]'
+py bump_run.Bump.stopped(self, failure: 'Failure', parity: 'str', checks: 'str' = '-') -> 'Row'
+py bump_run.Failure()
+py bump_table.Consumer()
+py bump_table.Table()
+py bump_table.consumer_of(name: 'str', facts: 'Dict[str, List[str]]', home: 'str') -> 'Consumer'
+py bump_table.expand(path: 'str', home: 'str') -> 'str'
+py bump_table.kind_and_value(name: 'str', key: 'str', text: 'Optional[str]', kinds: 'Tuple[str, ...]') -> 'Tuple[str, str]'
+py bump_table.one(name: 'str', facts: 'Dict[str, List[str]]', key: 'str') -> 'Optional[str]'
+py bump_table.parse_table(text: 'str', home: 'str') -> 'Table'
+py bump_table.read_rows(text: 'str') -> 'Dict[str, Dict[str, List[str]]]'
 py checkout.Checkout()
 py clone_groups.Copy()
 py clone_groups.Group()
@@ -543,6 +586,11 @@ py reasons.key_names(key: 'str') -> 'Set[str]'
 py reasons.limit_verdict(limit: 'Optional[float]', value: 'Optional[float]') -> 'str'
 py reasons.reason_problems(pattern: 'str', why: 'str') -> 'List[str]'
 py reasons.table_limits(text: 'str') -> 'Dict[Tuple[str, str], Optional[float]]'
+py release_tags.judge_ci(runs: 'List[Dict[str, str]]') -> 'Tuple[str, str]'
+py release_tags.latest_release(commits: 'Mapping[str, str]') -> 'Optional[str]'
+py release_tags.release_commits(ls_remote: 'str') -> 'Dict[str, str]'
+py release_tags.tag_of_commit(commits: 'Mapping[str, str]', commit: 'str') -> 'Optional[str]'
+py release_tags.version_of(tag: 'str') -> 'Tuple[int, int, int]'
 py renames.Follows(Protocol)
 py renames.Follows.follow(self, path: 'str') -> 'Optional[str]'
 py renames.moved_family(key: 'str', old: 'Rows', new: 'Rows', follows: "'Follows'") -> 'bool'
