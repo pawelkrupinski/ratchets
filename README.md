@@ -193,7 +193,13 @@ A consumer compiles the library's `jvm/src/main/resources` into the same module 
 
 ## Changelog
 
-### v0.6.0 (unreleased)
+### v0.6.1
+
+- v0.6.0 did not compile under core's flags: `DataTables` matched scalameta's `Parsed` on two cases, which
+  `-Ycheck-all-patmat -Werror` refuses. It now parses through `MethodMeasures.parse`. The library's main sources now
+  compile under the strictest consumer's flags (core's sbt-tpolecat set and `-Werror`), so a warning fails here first.
+
+### v0.6.0
 
 - Settings ported from the movies fork, each off by default (a consumer without the row measures as before):
   `infrastructure<TAB><package><TAB><why>` rows of the layer table (a repository's own shared helpers judged as the JDK's
