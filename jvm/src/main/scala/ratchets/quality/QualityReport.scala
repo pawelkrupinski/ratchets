@@ -9,7 +9,7 @@ import java.util.concurrent.Executors
 import scala.jdk.CollectionConverters.*
 
 /** The code-quality measures (bin/quality-report; ci.yml's unit row as `sbt qualityRows`): every production source
-  * (every `.scala` under `<module>/src/main/scala` of a top-level module, but the ones in `ExcludedModules`) read as
+  * (every `.scala` under `<module>/src/main/scala` of a top-level module, but the `excluded-module` rows') read as
   * text, and the rows bin/quality_ratchet.py holds to quality/baselines/ written out, `kind<TAB>key<TAB>value`. A
   * method's key is `<path>:<Owner.method>` (a second method of one name in one owner `#2`, and so on, in source order),
   * never a line number, so an edit elsewhere in the file leaves the key alone:
@@ -55,21 +55,13 @@ import scala.jdk.CollectionConverters.*
   */
 object QualityReport {
 
-  /** Top-level modules with a `src/main/scala` that are not production code, each with why. Every other module's
-    * `src/main/scala` is measured, so a new module is covered without editing anything here.
-    */
-  val ExcludedModules: Map[String, String] = Map(
-    "testkit" -> "test support compiled as main code so other modules' tests can depend on it",
-    "quality" -> "this measuring tool; it ships nowhere"
-  )
-
   /** Each measured kind of a method, and its limit (the playbook's first limits, 2026-11-20; cognitive lowered 15 -> 10
-    * on 2026-12-10, to consumer-a's).
+    * on 2026-12-10, to the earlier tool's).
     */
   val MethodLimits: Seq[(String, Int)] =
     Seq("cognitive" -> 10, "cyclomatic" -> 10, "inner-defs" -> 2, "method-lines" -> 50)
 
-  /** Each measured kind of a source, and its limit (lowered 800 -> 500 on 2026-12-10, to consumer-a's). */
+  /** Each measured kind of a source, and its limit (lowered 800 -> 500 on 2026-12-10, to the earlier tool's). */
   val FileLimits: Seq[(String, Int)] = Seq("file-lines" -> 500)
 
   /** A production source: its path from the repository root, and its text. */
@@ -99,8 +91,8 @@ object QualityReport {
     val started = System.nanoTime
     val root = Paths.get(options("--root"))
     val rules = measureRules(root)
-    val sources = productionSources(root)
-    val testSources = TestClones.testSources(root)
+    val sources = productionSources(root, rules)
+    val testSources = TestClones.testSources(root, rules)
     // CPD is one thread a run and the measure's longest part: the production and the test runs go beside the (parallel) parse
     val cpd = Executors.newFixedThreadPool(3)
     val (measurement, groups, (testGroups, testCloneMillis), (families, familiesUnread)) =
@@ -111,13 +103,13 @@ object QualityReport {
           (TestClones.groups(testSources.map(s => s.path -> s.text)), (System.nanoTime - testStarted) / 1000000)
         }
         // the families' test sources are read beside the production parse, whose trees they then reuse
-        val familyTests = cpd.submit(() => Families.testRead(testSources))
-        val all = measureAll(sources, rules.root)
+        val familyTests = cpd.submit(() => Families.testRead(testSources, rules.knowledge.sql))
+        val all = measureAll(sources, rules)
         (
           all,
           clones.get,
           testClones.get,
-          Families.measureWith(Families.productionRead(sources, all.trees) ++ familyTests.get))
+          Families.measureWith(Families.productionRead(sources, all.trees, rules.knowledge.sql) ++ familyTests.get))
       } finally cpd.shutdown()
     if (familiesUnread.nonEmpty)
       throw new IllegalStateException(
@@ -181,7 +173,7 @@ object QualityReport {
   }
 
   /** Every production Scala source under `root`, sorted by path. */
-  def productionSources(root: Path): Seq[SourceFile] = {
+  def productionSources(root: Path, rules: MeasureRules): Seq[SourceFile] = {
     val modules = Files.list(root)
     val mains =
       try
@@ -190,7 +182,7 @@ object QualityReport {
           .filter(Files.isDirectory(_))
       finally modules.close()
     mains
-      .filterNot(main => ExcludedModules.contains(root.relativize(main).getName(0).toString))
+      .filterNot(main => rules.excludedModules.contains(root.relativize(main).getName(0).toString))
       .flatMap(scalaFiles)
       .map(read(root, _))
       .sortBy(_.path)
@@ -245,10 +237,11 @@ object QualityReport {
   /** Each source's methods, keyed; a source scalameta cannot parse fails the measure, naming it (a source left out
     * would be a hole in the ratchet).
     */
-  def measure(sources: Seq[SourceFile]): Map[String, Seq[Measured]] = measureAll(sources).methods
+  def measure(sources: Seq[SourceFile], rules: MeasureRules = MeasureRules.Empty): Map[String, Seq[Measured]] =
+    measureAll(sources, rules).methods
 
   /** Every source parsed once, and measured; the partial calls read against the names all of the sources declare. */
-  def measureAll(sources: Seq[SourceFile], rootPackage: String = ""): Measurement = {
+  def measureAll(sources: Seq[SourceFile], rules: MeasureRules = MeasureRules.Empty): Measurement = {
     val parsed = inParallel(sources)(s => s.path -> MethodMeasures.parse(s.path, s.text))
     val errors = parsed.collect { case (_, Left(error)) => error }
     if (errors.nonEmpty)
@@ -257,10 +250,10 @@ object QualityReport {
     val declared = PartialCalls.declaredNames(trees.map(_._2))
     val measured = inParallel(trees) { (path, tree) =>
       path -> (
-        keyed(path, MethodMeasures.methods(tree)),
+        keyed(path, MethodMeasures.methods(tree, rules.knowledge.sql)),
         keyedConstructors(path, Safety.constructors(tree)),
-        PartialCalls.of(tree, declared, rootPackage),
-        TypedIds.of(path, tree),
+        PartialCalls.of(tree, declared, rules),
+        TypedIds.of(path, tree, rules),
         JsonCursors.of(tree)
       )
     }

@@ -1,5 +1,6 @@
 package ratchets.bytecode
 
+import ratchets.TestRules
 import java.nio.file.Files
 
 import scala.jdk.CollectionConverters.*
@@ -24,7 +25,8 @@ class MixedEffectsSpec extends AnyWordSpec with Matchers {
   private val rules = MixedEffects.Rules(
     adapters = Seq("**/repo/**"),
     roots = Seq("**/Main.scala"),
-    routeBuilderPrefixes = Seq(s"$fixture."))
+    routeBuilderPrefixes = Seq(s"$fixture."),
+    knowledge = TestRules.knowledge)
 
   /** The fixture's lines marked `// site: <what>`, by what. */
   private lazy val marked: Map[String, Int] = {
@@ -68,7 +70,7 @@ class MixedEffectsSpec extends AnyWordSpec with Matchers {
       tasks("interpreter's read") shouldBe Seq("")
       tasks("routes built elsewhere") shouldBe Seq("serving")
       MixedEffects.isRouteBuilder("org.example.api.requestauth.EndpointInterpreter#toRoute1", Seq("org.example.")) shouldBe true
-      MixedEffects.isRouteBuilder("sttp.tapir.server.ServerEndpoint$#serverLogic", Seq("org.example.")) shouldBe true
+      MixedEffects.isRouteBuilder("sttp.tapir.server.ServerEndpoint$#serverLogic", rules.routeBuilders) shouldBe true
       MixedEffects.isRouteBuilder("org.example.api.Views#getRoutes", Seq("org.example.")) shouldBe false
       MixedEffects.isRouteBuilder("org.other.Lib#toRoute", Seq("org.example.")) shouldBe false
     }
@@ -142,12 +144,12 @@ class MixedEffectsSpec extends AnyWordSpec with Matchers {
     }
 
     "classify each call it names" in {
-      MixedEffects.touchOf("java.time.Instant#now()") shouldBe Some("clock")
-      MixedEffects.touchOf("java.time.Instant#now") shouldBe None
-      MixedEffects.touchOf("java.time.Clock#systemUTC") shouldBe Some("clock")
-      MixedEffects.touchOf("java.lang.ProcessBuilder#<init>") shouldBe Some("process")
-      MixedEffects.touchOf("java.lang.System#getenv") shouldBe Some("environment")
-      MixedEffects.touchOf("java.lang.System#nanoTime") shouldBe None
+      rules.judge.touchOf("java.time.Instant#now()") shouldBe Some("clock")
+      rules.judge.touchOf("java.time.Instant#now") shouldBe None
+      rules.judge.touchOf("java.time.Clock#systemUTC") shouldBe Some("clock")
+      rules.judge.touchOf("java.lang.ProcessBuilder#<init>") shouldBe Some("process")
+      rules.judge.touchOf("java.lang.System#getenv") shouldBe Some("environment")
+      rules.judge.touchOf("java.lang.System#nanoTime") shouldBe None
     }
   }
 
@@ -174,16 +176,16 @@ class MixedEffectsSpec extends AnyWordSpec with Matchers {
 
   "a driver call" should {
     "be IO when it runs a request, and a value when it builds one" in {
-      MixedEffects.isIo("io.getquill.context.ContextOperation$Single#execute") shouldBe true
-      MixedEffects.isIo("io.getquill.context.QueryExecution#apply") shouldBe false
+      rules.judge.isIo("io.getquill.context.ContextOperation$Single#execute") shouldBe true
+      rules.judge.isIo("io.getquill.context.QueryExecution#apply") shouldBe false
       // a DynamicQuery's `ctx.run` (QuillOrdersRepo.getOpenOrders): no site yet, but an adapter running one does IO
       // of its own, so its clock read is its own stamp (lane r-rd: it counted as its callers' second read)
-      MixedEffects.isIo("io.getquill.context.RunDynamicExecution$#apply") shouldBe false
-      MixedEffects.runsDynamicQuery("io.getquill.context.RunDynamicExecution$#apply") shouldBe true
-      MixedEffects.isIo("sttp.client3.SttpBackend#send") shouldBe true
-      MixedEffects.isIo("sttp.client3.RequestT#header") shouldBe false
-      MixedEffects.isIo("org.slf4j.Logger#info") shouldBe false
-      MixedEffects.isIo("java.util.concurrent.Executor#execute") shouldBe false
+      rules.judge.isIo("io.getquill.context.RunDynamicExecution$#apply") shouldBe false
+      rules.judge.runsDynamicQuery("io.getquill.context.RunDynamicExecution$#apply") shouldBe true
+      rules.judge.isIo("sttp.client3.SttpBackend#send") shouldBe true
+      rules.judge.isIo("sttp.client3.RequestT#header") shouldBe false
+      rules.judge.isIo("org.slf4j.Logger#info") shouldBe false
+      rules.judge.isIo("java.util.concurrent.Executor#execute") shouldBe false
     }
   }
 }

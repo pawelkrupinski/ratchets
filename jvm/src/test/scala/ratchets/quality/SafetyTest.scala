@@ -1,5 +1,6 @@
 package ratchets.quality
 
+import ratchets.TestRules
 import scala.meta.*
 
 import org.scalatest.matchers.should.Matchers
@@ -11,7 +12,7 @@ class SafetyTest extends AnyWordSpec with Matchers {
   private def tree(source: String): Source = MethodMeasures.parse("Example.scala", source).fold(fail(_), identity)
 
   private def method(source: String, name: String): MethodMeasures.Method =
-    MethodMeasures.methods(tree(source)).find(_.name == name).getOrElse(fail(s"no method $name"))
+    MethodMeasures.methods(tree(source), TestRules.knowledge.sql).find(_.name == name).getOrElse(fail(s"no method $name"))
 
   private def swallowed(body: String): Seq[String] =
     method(s"object Example {\n  def f(): Any = {\n$body\n  }\n}", "f").swallowed.map(_.what)

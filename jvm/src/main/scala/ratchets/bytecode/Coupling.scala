@@ -1,5 +1,7 @@
 package ratchets.bytecode
 
+import ratchets.config.Knowledge
+
 /** COUPLING, MEASURED FROM THE COMPILER'S RECORD (`sbt couplingReport`, bin/coupling-report): the production code's
   * class graph -- every top-level class of a module's `src/main`, and the class->class dependencies Zinc records
   * between them (a name used, a type inferred, a parent, an implicit; `project/CouplingAnalysis.scala` reads them) --
@@ -184,12 +186,12 @@ object Coupling {
     * in it that are no named type of their own -- a nested type is judged by itself) is one of:
     *
     *   - a class holding STATE: a field some method other than a constructor writes (a `var`, a hand-rolled cache; a
-    *     lazy val's own machinery aside), or a field of a mutable or effectful library type ([[StatefulTypes]]: a
+    *     lazy val's own machinery aside), or a field of a mutable or effectful library type (a `stateful` row of a [[Knowledge]] profile: a
     *     mutable collection, a cache, an atomic, a clock, a stream, a logger, a client) -- an in-memory repo's buffer,
     *     a Quill repo's context; a trait val's setter (`$_setter_$`) is initialisation, no write;
     *   - a class carrying BEHAVIOUR: an instance field of a function type (a callback a service was handed);
-    *   - a class that LOGS: it extends scala-logging's `LazyLogging` or `StrictLogging` ([[CollaboratorParents]]);
-    *   - a class doing IO or reading the world: a method body calling one of [[EffectCalls]] (the clock, the
+    *   - a class that LOGS: it extends a logger mixin (a `parent` row of a profile);
+    *   - a class doing IO or reading the world: a method body calling an `effect-call` of a profile (the clock, the
     *     environment, files, the network, a database, randomness, threads, logging, metrics);
     *   - a trait or abstract class with no production implementation (an interface: `PaymentLinkRepo` is implemented,
     *     by classes that hold a database, so it is one anyway; one a lambda implements, a type class's `x => ...`
@@ -213,226 +215,35 @@ object Coupling {
     private def any(prefixes: Seq[String])(name: String): Boolean =
       prefixes.exists(p => name == p || name.startsWith(p))
 
-    /** Library types whose instance is state or a door to the world: a field of one is state. a consumer's idioms: a Quill
-      * context or a JDBC/Hikari data source (the database), ZIO's mutable cells and runtimes (`Ref`, `Queue`, `Hub`,
-      * `Promise`, `Semaphore`, `Fiber`, `Runtime`), an sttp client backend (`sttp.client3.`: Tapir's endpoint
-      * definitions under `sttp.tapir.` are DATA, values describing a contract), a Pekko actor system, materializer or
-      * HTTP extension, a scala-logging or SLF4J logger, Prometheus/Micrometer metrics, a web3j/Tron/bitcoin-s RPC
-      * client, the AWS SDK, Auth0, Quartz, Flyway, Sentry, mail. An effect description (`zio.ZIO`, `zio.ZLayer`), a
-      * circe codec, a PureConfig reader and a Tapir endpoint are values: a field of one is data.
+    /** Library types whose instance is state or a door to the world: a field of one is state. The JDK's and Scala's are
+      * the `jdk` profile's `stateful` rows ([[Knowledge]]), a framework's are its profile's: a database context, an
+      * effect system's mutable cells, an HTTP client backend, a logger, metrics, an RPC client. A value of a library
+      * (an effect description, a codec, a configuration reader, an endpoint definition) is data: no profile lists it.
       */
-    val StatefulTypes: Seq[String] = Seq(
-      "scala.collection.mutable.",
-      "scala.collection.Iterator",
-      "scala.collection.concurrent.",
-      "java.util.concurrent.",
-      "java.util.ArrayList",
-      "java.util.LinkedList",
-      "java.util.HashMap",
-      "java.util.LinkedHashMap",
-      "java.util.TreeMap",
-      "java.util.HashSet",
-      "java.util.LinkedHashSet",
-      "java.util.TreeSet",
-      "java.util.ArrayDeque",
-      "java.util.Map",
-      "java.util.List",
-      "java.util.Set",
-      "java.util.Collection",
-      "java.util.Deque",
-      "java.util.Queue",
-      "java.util.Iterator",
-      "java.util.Random",
-      "java.util.Timer",
-      "java.lang.ThreadLocal",
-      "java.lang.Thread",
-      "java.lang.StringBuilder",
-      "java.lang.Process",
-      "java.time.Clock",
-      "java.time.InstantSource",
-      "scala.util.Random",
-      "scala.concurrent.Future",
-      "scala.concurrent.Promise",
-      "scala.concurrent.ExecutionContext",
-      "java.io.InputStream",
-      "java.io.OutputStream",
-      "java.io.Reader",
-      "java.io.Writer",
-      "java.io.PrintStream",
-      "java.io.BufferedReader",
-      "java.io.RandomAccessFile",
-      "java.nio.channels.",
-      "java.net.http.",
-      "java.net.Socket",
-      "java.net.ServerSocket",
-      "java.net.URLConnection",
-      "java.net.HttpURLConnection",
-      "java.sql.",
-      "javax.sql.",
-      "com.zaxxer.hikari.",
-      "io.getquill.context.",
-      "io.getquill.jdbczio.",
-      "io.getquill.PostgresZioJdbcContext",
-      "io.getquill.PostgresJdbcContext",
-      "io.getquill.JdbcContext",
-      "zio.Ref",
-      "zio.Queue",
-      "zio.Hub",
-      "zio.Promise",
-      "zio.Semaphore",
-      "zio.Fiber",
-      "zio.Runtime",
-      "zio.Scope",
-      "zio.stream.SubscriptionRef",
-      "com.github.benmanes.caffeine.",
-      "io.prometheus.",
-      "io.micrometer.",
-      "org.slf4j.Logger",
-      "com.typesafe.scalalogging.Logger",
-      "ch.qos.logback.",
-      "sttp.client3.",
-      "sttp.client4.",
-      "org.apache.pekko.actor.",
-      "org.apache.pekko.stream.Materializer",
-      "org.apache.pekko.http.scaladsl.HttpExt",
-      "org.apache.pekko.stream.scaladsl.SourceQueue",
-      "org.apache.pekko.stream.KillSwitch",
-      "org.apache.pekko.stream.UniqueKillSwitch",
-      "org.web3j.protocol.",
-      "org.tron.trident.core.",
-      "io.grpc.",
-      "org.bitcoins.rpc.",
-      "software.amazon.awssdk.",
-      "com.auth0.client.",
-      "com.auth0.jwk.",
-      "org.quartz.",
-      "org.flywaydb.",
-      "io.sentry.",
-      "org.apache.commons.mail.",
-      "javax.mail.",
-      "jakarta.mail.",
-      "info.bitrich.xchangestream.",
-      "org.knowm.xchange.Exchange",
-      "io.github.resilience4j."
-    )
 
-    /** Library types under a [[StatefulTypes]] prefix that are values: a duration, a time unit. */
+    /** Library types under a `stateful` prefix that are values: a duration, a time unit. */
     val ValueTypes: Seq[String] = Seq("scala.concurrent.duration.", "java.util.concurrent.TimeUnit")
 
-    private def stateful(name: String): Boolean = any(StatefulTypes)(name) && !any(ValueTypes)(name)
+    private def stateful(knowledge: Knowledge)(name: String): Boolean =
+      any(knowledge.statefulTypes)(name) && !any(ValueTypes)(name)
 
     /** Library types whose instance is a function: an instance field of one is behaviour. */
     val FunctionTypes: Seq[String] =
       (0 to 22).map(n => s"scala.Function$n") ++ Seq("scala.PartialFunction", "java.util.function.")
 
-    /** Library traits a class takes state or the world from by extending them: scala-logging's `LazyLogging` and
-      * `StrictLogging` hand the class a logger (a consumer's house style for logging: GUIDELINES.md, Scala style).
-      */
-    val CollaboratorParents: Seq[String] = Seq(
-      "com.typesafe.scalalogging.LazyLogging",
-      "com.typesafe.scalalogging.StrictLogging",
-      "com.typesafe.scalalogging.LoggerTakingImplicit")
+    // The traits a class takes state or the world from by extending them (a logger mixin) are the profiles' `parent` rows.
 
-    /** The calls that reach the world on their own (`owner#method`; a prefix ending in `.` or `#` names a package or
-      * every method of a class): the static entry points -- the system clock, the environment, files, the network, a
-      * database, randomness, threads, logging, metrics. A cache's get is none: a cache is state, its holder's. A call
-      * on a handle the caller was given (`clock.instant()` on an injected `Clock`, `random.nextInt`) is none: the
-      * handle's holder holds that state, and counts it. A classpath resource read (`getResourceAsStream`,
-      * `Source.fromResource`) is none either: a table shipped with the code is a constant. a consumer's: ZIO's own clock,
-      * randomness, console and system (`zio.Clock`, `zio.Random`, `zio.Console`, `zio.System`) and running an effect
-      * (`zio.Runtime`, `zio.Unsafe`), opening a database connection (JDBC's `DriverManager`, a Hikari pool, a Quill
-      * context built), a Pekko actor system started, and the logging and metrics libraries. Building a ZIO effect
-      * (`ZIO.succeed`, `ZIO.attempt`) is none: a description, run by its caller. Nor is minting a random id
-      * (`UUID.randomUUID`): a consumer's ids mint themselves in their companions (`PaymentLinkId.random()`, `ApiError`'s
-      * `errorId`), and counting that made ~250 ids, errors and the codecs reading them collaborators (measured
-      * 2026-11-20): a fresh id is a value, not a door to the world worth a seam.
-      */
-    val EffectCalls: Seq[String] = Seq(
-      "java.lang.System#currentTimeMillis",
-      "java.lang.System#nanoTime",
-      "java.lang.System#getenv",
-      "java.lang.System#getProperty",
-      "java.lang.System#getProperties",
-      "java.lang.System#setProperty",
-      "java.lang.System#exit",
-      "java.lang.Runtime#",
-      "java.lang.ProcessBuilder#",
-      "java.lang.Thread#sleep",
-      "java.lang.Thread#start",
-      "java.time.Instant#now()",
-      "java.time.LocalDate#now()",
-      "java.time.LocalDateTime#now()",
-      "java.time.LocalTime#now()",
-      "java.time.ZonedDateTime#now()",
-      "java.time.OffsetDateTime#now()",
-      "java.time.Year#now()",
-      "java.time.YearMonth#now()",
-      "java.time.Clock#system",
-      "java.util.Random#<init>",
-      "scala.util.Random$#",
-      "java.util.concurrent.Executors#",
-      "java.util.concurrent.CompletableFuture#supplyAsync",
-      "java.util.concurrent.CompletableFuture#runAsync",
-      "java.util.concurrent.ThreadLocalRandom#",
-      "java.util.concurrent.TimeUnit#sleep",
-      "java.nio.file.Files#",
-      "java.io.File#exists",
-      "java.io.File#isFile",
-      "java.io.File#isDirectory",
-      "java.io.File#list",
-      "java.io.File#listFiles",
-      "java.io.File#delete",
-      "java.io.File#mkdir",
-      "java.io.File#mkdirs",
-      "java.io.File#length",
-      "java.io.File#lastModified",
-      "java.io.File#createNewFile",
-      "java.io.File#renameTo",
-      "java.io.FileInputStream#",
-      "java.io.FileOutputStream#",
-      "java.io.FileReader#",
-      "java.io.FileWriter#",
-      "java.io.RandomAccessFile#",
-      "java.io.PrintStream#print",
-      "scala.Predef$#print",
-      "scala.Console$#print",
-      "scala.io.Source$#fromFile",
-      "scala.io.Source$#fromURL",
-      "scala.io.StdIn",
-      "java.net.http.",
-      "java.net.URL#open",
-      "java.net.Socket",
-      "java.net.InetAddress#getByName",
-      "java.net.InetAddress#getAllByName",
-      "java.net.InetAddress#getLocalHost",
-      "java.net.InetAddress#getHostName",
-      "java.net.InetAddress#getCanonicalHostName",
-      "java.net.InetAddress#isReachable",
-      "java.sql.DriverManager#",
-      "com.zaxxer.hikari.",
-      "io.prometheus.",
-      "io.micrometer.",
-      "org.slf4j.",
-      "com.typesafe.scalalogging.",
-      "sttp.client3.SttpBackend#send",
-      "sttp.client3.RequestT#send",
-      "sttp.client3.HttpURLConnectionBackend",
-      "sttp.client3.TryHttpURLConnectionBackend",
-      "sttp.client3.HttpClient",
-      "sttp.client3.pekkohttp.",
-      "scala.concurrent.Future$#apply",
-      "scala.concurrent.Await",
-      "scala.concurrent.package$#blocking",
-      "zio.Clock",
-      "zio.Random",
-      "zio.Console",
-      "zio.System",
-      "zio.Runtime",
-      "zio.Unsafe",
-      "org.apache.pekko.actor.ActorSystem",
-      "org.apache.pekko.http.scaladsl.Http",
-      "io.sentry.Sentry#"
-    )
+    // The calls that reach the world on their own (`owner#method`; a prefix ending in `.` or `#` names a package or
+    // every method of a class): the static entry points -- the system clock, the environment, files, the network, a
+    // database, randomness, threads, logging, metrics. They are the profiles' `effect-call` rows: the JDK's, and each
+    // framework's (an effect system's own clock, randomness, console and running an effect; opening a database
+    // connection; an actor system started; the logging and metrics libraries). A cache's get is none: a cache is state,
+    // its holder's. A call on a handle the caller was given (`clock.instant()` on an injected `Clock`, `random.nextInt`)
+    // is none: the handle's holder holds that state, and counts it. A classpath resource read (`getResourceAsStream`,
+    // `Source.fromResource`) is none either: a table shipped with the code is a constant. Building an effect description
+    // is none: a description, run by its caller. Nor is minting a random id (`UUID.randomUUID`): ids mint themselves in
+    // their companions, and counting that made every id, error and the codecs reading them collaborators (measured
+    // 2026-11-20): a fresh id is a value, not a door to the world worth a seam.
 
     private val ImplementedBy = "implemented by"
 
@@ -447,7 +258,7 @@ object Coupling {
     private def isAbstractType(c: ClassReferences.Compiled): Boolean = c.shape.isInterface || c.shape.isAbstract
 
     /** The calls of a class that can reach the world when it is used: an object's initialisation runs once, at load, so
-      * what it computes there is a constant (a consumer's OpenAPI examples, `val example = ...(Instant.now(), ...)`), and a
+      * what it computes there is a constant (an OpenAPI example, `val example = ...(Instant.now(), ...)`), and a
       * trait's vals are its implementation's (`HttpParams`' Tapir query examples, mixed into the endpoint objects): the
       * calls an object or a trait makes only while it initialises are none. A class's constructor runs per instance:
       * its calls count.
@@ -464,18 +275,21 @@ object Coupling {
     /** Why ONE class file makes its type a collaborator by itself, none when it does not. `all`: every production class
       * by binary name.
       */
-    def ownReason(c: ClassReferences.Compiled, all: Map[String, ClassReferences.Compiled]): Option[String] = {
+    def ownReason(
+        c: ClassReferences.Compiled,
+        all: Map[String, ClassReferences.Compiled],
+        knowledge: Knowledge): Option[String] = {
       val s = c.shape
       // a field holding an object (an `export`ed object's alias) is a read of that object, judged as one, no state
       def holdsObject(f: ClassReferences.Field): Boolean =
         f.types.nonEmpty && f.types.forall(t => all.get(t).exists(isModule))
       val fields = s.fields.filterNot(f => lazyMachinery(f.name) || f.name == "MODULE$" || holdsObject(f))
-      val state = fields.find(f => s.rewritten(f.name) || f.types.exists(stateful))
-      val effect = worldCalls(c).toSeq.sorted.find(any(EffectCalls))
+      val state = fields.find(f => s.rewritten(f.name) || f.types.exists(stateful(knowledge)))
+      val effect = worldCalls(c).toSeq.sorted.find(any(knowledge.effectCalls))
       // an anonymous class's fields are what its enclosing code captured: that code is judged itself
       val function =
         if (isModule(c) || isAnonymous(c)) None else fields.find(f => !f.isStatic && f.types.exists(any(FunctionTypes)))
-      val parent = (s.superName +: s.interfaces).sorted.find(any(CollaboratorParents))
+      val parent = (s.superName +: s.interfaces).sorted.find(any(knowledge.collaboratorParents))
       state
         .map(f => s"state: ${c.name}.${f.name}")
         .orElse(parent.map(p => s"logs: ${c.name} extends $p"))
@@ -486,7 +300,10 @@ object Coupling {
     /** Every production type's verdict: its name -> why it is a collaborator, absent for a DATA type. `compiled`: every
       * production class file; `topOf`: a binary name's top-level production type (None: a library class).
       */
-    def classify(compiled: Seq[ClassReferences.Compiled], topOf: String => Option[String]): Map[String, String] = {
+    def classify(
+        compiled: Seq[ClassReferences.Compiled],
+        topOf: String => Option[String],
+        knowledge: Knowledge): Map[String, String] = {
       val all: Map[String, ClassReferences.Compiled] = compiled.map(c => c.name -> c).toMap
       val byTop: Map[String, Seq[ClassReferences.Compiled]] =
         compiled.flatMap(c => topOf(c.name).map(_ -> c)).groupBy(_._1).map { case (k, v) =>
@@ -497,12 +314,12 @@ object Coupling {
         .flatMap(c => (c.shape.superName +: c.shape.interfaces).filter(all.contains).map(_ -> c))
         .groupBy(_._1)
         .map { case (k, v) => k -> v.map(_._2).sortBy(_.name) }
-      // the interfaces a lambda implements (a type class's `x => ...` instances, a consumer's `JsonBodyExample`): implemented,
+      // the interfaces a lambda implements (a type class's `x => ...` instances, a `JsonBodyExample`): implemented,
       // by a function value -- data, which captures nothing a class does not count itself
       val lambdaImplemented: Set[String] = compiled.flatMap(_.shape.lambdas).toSet
       val reason = scala.collection.mutable.Map.empty[String, String]
       byTop.foreach { case (top, classes) =>
-        classes.iterator.flatMap(c => ownReason(c, all)).toSeq.headOption.foreach(r => reason(top) = r)
+        classes.iterator.flatMap(c => ownReason(c, all, knowledge)).toSeq.headOption.foreach(r => reason(top) = r)
         classes.filter(isAbstractType).foreach { a =>
           if (!reason.contains(top) && implementations.getOrElse(a.name, Nil).isEmpty && !lambdaImplemented(a.name))
             reason(top) = s"an interface: ${a.name} has no implementation"
@@ -514,7 +331,7 @@ object Coupling {
       val effectful = scala.collection.mutable.Map.empty[String, String] // a type -> the effect call it reaches
       byTop.foreach { case (top, classes) =>
         classes.iterator
-          .flatMap(c => worldCalls(c).toSeq.sorted.find(any(EffectCalls)))
+          .flatMap(c => worldCalls(c).toSeq.sorted.find(any(knowledge.effectCalls)))
           .toSeq
           .headOption
           .foreach(call => effectful(top) = call)
@@ -1194,7 +1011,7 @@ object Coupling {
     "#   logic-fanout, datafanout, databag <class>, collaborator-distance <package>: THE DATA RULES (the ratchets library's DataCoupling),",
     "#                frozen the same way: the fan-out counting the data types that hold logic too, the data types a",
     "#                collaborator uses, the types a data type uses, D over the collaborators alone (hundredths)",
-    "# A row added or raised lands only in a commit carrying `Coupling: <why>` (GUIDELINES.md, Coupling ratchet); a fall is",
+    "# A row added or raised lands only in a commit carrying `Coupling: <why>` (the Coupling ratchet); a fall is",
     "# recorded by --update with no trailer. Module-edge weights are information: only the pair is held."
   )
 

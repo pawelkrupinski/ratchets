@@ -3,7 +3,7 @@ package ratchets.quality
 import scala.meta.*
 import scala.meta.transversers.XtensionCollectionLikeUI
 
-/** THE JSON CURSOR WALKS (a consumer's lane J1, 2026-12-13; Paweł: "don't use raw json parsing like that whenever
+/** THE JSON CURSOR WALKS (2026-12-13; Paweł: "don't use raw json parsing like that whenever
   * possible, try to map the content to case class using circe mechanisms"): a hand-written walk of circe's cursor
   * instead of a decoder derived for a case class. Read from a source's scalameta tree, per source, one finding for
   * each:

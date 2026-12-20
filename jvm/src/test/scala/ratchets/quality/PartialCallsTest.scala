@@ -1,5 +1,6 @@
 package ratchets.quality
 
+import ratchets.TestRules
 import org.scalatest.matchers.should.Matchers
 import org.scalatest.wordspec.AnyWordSpec
 
@@ -12,7 +13,7 @@ class PartialCallsTest extends AnyWordSpec with Matchers {
   private def calls(body: String, declared: Set[String] = Set.empty, header: String = ""): Seq[String] =
     MethodMeasures
       .parse("Example.scala", s"$header\nobject Example {\n$body\n}")
-      .fold(fail(_), tree => PartialCalls.of(tree, declared ++ PartialCalls.declaredNames(Seq(tree)), "org.example").map(_.what))
+      .fold(fail(_), tree => PartialCalls.of(tree, declared ++ PartialCalls.declaredNames(Seq(tree)), TestRules.Everything).map(_.what))
 
   "an Option's get" should {
     "count; the same selection on a Tapir endpoint or an sttp request does not" in {

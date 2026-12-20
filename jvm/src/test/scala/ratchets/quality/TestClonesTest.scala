@@ -1,5 +1,6 @@
 package ratchets.quality
 
+import ratchets.TestRules
 import ratchets.quality.CloneSources.{block, source}
 import org.scalatest.matchers.should.Matchers
 import org.scalatest.wordspec.AnyWordSpec
@@ -27,7 +28,7 @@ class TestClonesTest extends AnyWordSpec with Matchers {
         "api/src/main/scala/a/Production.scala",
         "api/src/test/resources/a/data.json"
       ).foreach(write)
-      TestClones.testSources(root).map(_.path) shouldBe
+      TestClones.testSources(root, TestRules.Everything).map(_.path) shouldBe
         Seq(
           "api/src/test/scala/a/OneTest.scala",
           "api_it/src/test/scala/a/TwoTest.scala",

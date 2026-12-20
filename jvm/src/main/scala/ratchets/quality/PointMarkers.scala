@@ -3,7 +3,7 @@ package ratchets.quality
 import scala.meta.*
 import scala.meta.transversers.XtensionCollectionLikeUI
 
-/** WHERE THE POINT MARKER MAY STAND (lane qm1, Paweł 2026-12-15). `thePoint { ... }`
+/** WHERE THE POINT MARKER MAY STAND (Paweł, 2026-12-15). `thePoint { ... }`
   * (org.example.testkit.ThePoint) marks the assertions a test exists to make, and the family measure
   * ([[Families.pointBlocks]]) skips them, so it is held to the shape that makes it mean that:
   *

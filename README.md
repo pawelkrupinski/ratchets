@@ -121,8 +121,8 @@ with the library (after):
   linted like an exemption's). A row no difference matches is stale and fails.
 - Exit 0 identical, 1 a difference (printed), 2 could not compare.
 
-The consumer workflows are in `consumers/`: `core-library-parity.yaml` belongs in the private core repository (its sources must
-not be printed in this public repository's logs), `movies-library-parity.yaml` in movies. Each swaps `vendor/ratchets` to a
+The consumer workflows are in `consumers/`: one belongs in a private consumer repository (its sources must not be printed in this
+public repository's logs), one in a public consumer. Each swaps `vendor/ratchets` to a
 tag (the newest by default, nightly and on dispatch) and runs the three comparisons through the consumer's
 `bin/library-parity` contract, written in the file's header.
 
@@ -152,10 +152,35 @@ exemption slack, dead code, the move simulation) and `ratchets.config` (the rows
 
 `DIR` holds `<module>.tsv` and `<module>.test.tsv` (the export above), `coupling-modules.tsv` (`module<TAB>deps,comma`),
 `dead-code-modules.tsv` (`module<TAB>production|support`) and `library-jars.txt`. What was constants in the consumer's code is a
-row: `measure-rules.tsv` (`root-package`, `controller-type`, `route-interpreter`, `no-auth-route-interpreter`) and the
-`task-armer` and `route-builder` rows of the effect rules. `jvm/build.sbt` builds and tests the measures on their own.
+row: `measure-rules.tsv` (`root-package`, `controller-type`, `route-interpreter`, `no-auth-route-interpreter`, `profile`,
+`excluded-module`, `test-kit-module`, `wire-module-suffix`, `wire-path-contains`, `wire-path-suffix`, `not-entity-id`,
+`total-get-holder`; each `kind<TAB>value<TAB>why`) and the `task-armer` and `route-builder` rows of the effect rules.
+`jvm/build.sbt` builds and tests the measures on their own.
+
+### Framework profiles
+
+What the measures know of a library (which types are state, which calls reach the world, which calls run a request, what a
+quoted SQL body is) lives in data, `jvm/src/main/resources/ratchets/profiles/<name>.tsv`, not in code. The `jdk` profile (the JDK
+and the Scala standard library) is always on; a consumer enables the rest with `profile` rows (`profile<TAB>zio,quill<TAB>why`):
+`zio quill hikari caffeine prometheus micrometer slf4j scala-logging logback sttp3 sttp4 tapir pekko web3j tron-trident grpc
+bitcoin-s aws-sdk auth0 quartz flyway sentry mail xchange resilience4j typesafe-config pureconfig`. An unknown profile is an error.
+A consumer compiles the library's `jvm/src/main/resources` into the same module as its sources (an
+`unmanagedResourceDirectories` entry). The row kinds a profile file may hold are in `ratchets.config.Knowledge`.
+`EffectSites` reads `--measure-rules` too, for its profiles.
 
 ## Changelog
+
+### v0.5.0
+
+- The JVM measures name no consumer and no framework in code. Framework knowledge moved to profiles (above); a consumer's
+  layout moved to `measure-rules.tsv` rows: `excluded-module` and `test-kit-module` (were `common_test`/`quality`),
+  `wire-module-suffix` / `wire-path-contains` / `wire-path-suffix` (were `_endpoints`, `/endpoints/`, `Endpoints.scala`),
+  `not-entity-id` (was `instanceId`), `total-get-holder` (was `SerialRunner`). A repository without these rows gets the JDK's
+  knowledge and no layout: a consumer must add the rows that reproduce its rows (core: bin/library-parity shows none differ).
+- `EffectSites` takes `--measure-rules`. `CouplingAnalysis.graph`, `Coupling.Collaborators.classify`, `QualityReport.measureAll`,
+  `productionSources`, `TestClones.testSources`, `MethodMeasures.methods`, `PartialCalls.of` and `TypedIds.of` take the rules.
+- `bin/check-private-names` also refuses consumer-layout names in code (`common_test`, `_endpoints`, `SerialRunner`, `movies`,
+  `agentctl`), outside `consumers/` and `parity/`, which name their consumers by design.
 
 ### v0.4.2
 

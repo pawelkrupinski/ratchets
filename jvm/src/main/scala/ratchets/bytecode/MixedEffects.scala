@@ -1,23 +1,25 @@
 package ratchets.bytecode
 
+import ratchets.config.Knowledge
+
 /** THE EFFECT SITES of the Scala `mixed`, `clock-reads` and `repeat-reads` measures and THE EFFECT TOUCHES of the
-  * `effect` rule (core GUIDELINES.md, "Code quality ratchets"; `sbt effectSites`, bin/quality-report), read from the
-  * production class files. Ported from the consumer-a repository's project/MixedEffects.scala (2026-12-17, lane a1); the
+  * `effect` rule (`sbt effectSites`, bin/quality-report), read from the
+  * production class files. Ported from the earlier standalone tool (2026-12-17); the
   * quality module's ratchets.quality.MixedMethods joins the sites with each method's decisions.
   *
   * A call PERFORMS AN EFFECT when it is
-  *   - an IO call of its own ([[IoCalls]]): the static entry points Coupling.Collaborators.EffectCalls lists (the
+  *   - an IO call of its own ([[Judge]]): the static entry points the profiles' `effect-call` rows list (the
   *     system clock, the environment, files, processes, threads, the JDBC and Hikari pools, an HTTP client) and a call
   *     on a handle of one the caller was given ([[HandleCalls]]: an injected `java.time.Clock`, a `Random`, an
-  *     executor), a database or HTTP request run ([[isDriverIo]]: a Quill context's `execute*` and `transaction`, a
-  *     JDBC statement run, an HTTP request sent), or a vendor SDK's request ([[ClientLibraries]]) -- but never logging,
-  *     metrics or error reporting ([[LogCalls]]) and never the hand-over of a task to an executor ([[HandOvers]]: the
+  *     executor), a database or HTTP request run (a `driver-run` row of a profile: a Quill context's `execute*` and `transaction`, a
+  *     JDBC statement run, an HTTP request sent), or a vendor SDK's request (a `client-call` row) -- but never logging,
+  *     metrics or error reporting (a `log-call` row) and never the hand-over of a task to an executor ([[HandOvers]]: the
   *     task's lambda body is the effect, charged at that body); or
   *   - a call of a production method that reaches one: through its own calls, its lambdas' (`run$$anonfun$1`, read as
   *     the method's), and virtual dispatch -- a call on a trait reaches every implementation's method of that name
-  *     (`repository.find(id)` on a `DepositRepo` reaches `QuillDepositRepo.find`'s Quill call).
+  *     (`repository.find(id)` on an `OrderRepo` reaches `QuillOrderRepo.find`'s Quill call).
   *
-  * Building a ZIO effect is a description, not a run, but a consumer's IO is written as ZIO descriptions: a method composing
+  * Building a ZIO effect is a description, not a run, but IO written as ZIO descriptions: a method composing
   * `repository.find(id)` with a decision decides and does IO in one place, as the measures mean it. ZIO's own services
   * (`zio.Clock`, `zio.System`) are injected through ZIO's environment and are no `effect` touch.
   *
@@ -34,18 +36,6 @@ object MixedEffects {
 
   private def any(prefixes: Seq[String])(call: String): Boolean = prefixes.exists(p => call == p || call.startsWith(p))
 
-  /** The logging, metrics and error-reporting calls: effects, but never the ones that make a method mixed. */
-  val LogCalls: Seq[String] = Seq(
-    "org.slf4j.",
-    "com.typesafe.scalalogging.",
-    "io.prometheus.",
-    "io.micrometer.",
-    "io.sentry.",
-    "java.io.PrintStream#print",
-    "scala.Predef$#print",
-    "scala.Console$#print"
-  )
-
   /** Calls on a handle to the world that the caller was handed: the clock, randomness, a process, an executor. */
   val HandleCalls: Seq[String] = Seq(
     "java.time.Clock#",
@@ -58,33 +48,6 @@ object MixedEffects {
     "java.util.concurrent.ScheduledExecutorService#",
     "java.util.concurrent.Executor#"
   )
-
-  /** The drivers, of which only the calls that run a request are IO here ([[isDriverIo]]): a query built, a request
-    * built, a result's accessor is a value.
-    */
-  val Drivers: Seq[String] = Seq("io.getquill.", "java.sql.", "java.net.http.", "sttp.client3.")
-
-  /** The vendor SDKs a consumer's clients wrap, whose service calls each make a request: Kraken through XChange, bitcoind's
-    * RPC, Tron's gRPC wrapper, Auth0, mail and Flyway. Only their service types are listed; their DTOs are values.
-    */
-  val ClientLibraries: Seq[String] = Seq(
-    "org.knowm.xchange.service.",
-    "org.bitcoins.rpc.client.",
-    "org.tron.trident.core.ApiWrapper#",
-    "com.auth0.client.",
-    "com.auth0.net.Request#execute",
-    "com.auth0.jwk.JwkProvider#get",
-    "org.apache.commons.mail.Email#send",
-    "org.flywaydb.core.Flyway#migrate",
-    "org.apache.pekko.http.scaladsl.HttpExt#singleRequest"
-  )
-
-  /** Every IO call but the drivers': the coupling report's effect calls but logging and metrics, the handles' and the
-    * vendor SDKs'.
-    */
-  val IoCalls: Seq[String] = Coupling.Collaborators.EffectCalls
-    .filterNot(c => (LogCalls ++ Drivers).exists(l => c.startsWith(l) || l.startsWith(c))) ++ HandleCalls ++
-    ClientLibraries
 
   /** The calls that hand a task (a lambda, a Runnable, a by-name body) to another thread or queue: an executor's
     * `execute`, `submit`, `invoke*` and `schedule*`, `CompletableFuture`'s `*Async` starters, a
@@ -101,33 +64,50 @@ object MixedEffects {
     "scala.concurrent.Future$#apply"
   )
 
-  /** Whether a call performs IO: a direct touch of the clock, a process or the environment ([[touchOf]]) always does.
-    */
-  def isIo(call: String): Boolean =
-    !any(LogCalls)(call) && !any(HandOvers)(call) && (any(IoCalls)(call) || isDriverIo(call) || touchOf(call).nonEmpty)
+  /** What counts as IO for one repository: the calls the [[Knowledge]] of its profiles name, and the JDK's handles. */
+  final class Judge(val knowledge: Knowledge) {
 
-  private val HttpRuns = Set("send", "sendAsync")
+    /** Every IO call but the drivers': the `effect-call` rows but logging and metrics, the handles' and the vendor SDKs'
+      * (`client-call`).
+      */
+    private val ioCalls: Seq[String] =
+      knowledge.effectCalls
+        .filterNot(c => (knowledge.logCalls ++ knowledge.driverOwners).exists(l => c.startsWith(l) || l.startsWith(c))) ++
+        HandleCalls ++ knowledge.clientCalls
 
-  /** A dynamic Quill query's run (`RunDynamicExecution`, what `ctx.run` of a `DynamicQuery` compiles to): IO the sites
-    * do not see yet (making it a site is a re-measure of every effect measure). It counts only where an adapter method
-    * is asked whether it does IO of its own besides the clock (`stamping`): QuillOrdersRepo.getOpenOrders' query window
-    * read the clock as its callers' second read (lane r-rd, 2026-12-17).
-    */
-  def runsDynamicQuery(call: String): Boolean = call.startsWith("io.getquill.context.RunDynamicExecution$#")
+    /** Whether a call performs IO: a direct touch of the clock, a process or the environment ([[touchOf]]) always does. */
+    def isIo(call: String): Boolean =
+      !any(knowledge.logCalls)(call) && !any(HandOvers)(call) &&
+        (any(ioCalls)(call) || knowledge.isDriverRun(call) || touchOf(call).nonEmpty)
 
-  /** Whether a driver call runs a request: a Quill context's `execute*` or `transaction`, a JDBC statement or
-    * connection run, an HTTP request sent (java.net.http's `HttpClient#send`, sttp's `send`).
-    */
-  def isDriverIo(call: String): Boolean = {
-    val hash = call.indexOf('#')
-    if (hash < 0) return false
-    val owner = call.substring(0, hash)
-    val name = call.substring(hash + 1).stripSuffix("()")
-    if (owner.startsWith("io.getquill.")) name.startsWith("execute") || name == "transaction"
-    else if (owner.startsWith("java.sql."))
-      name.startsWith("execute") || name == "prepareStatement" || name == "commit" || name == "rollback"
-    else if (owner.startsWith("java.net.http.")) owner == "java.net.http.HttpClient" && HttpRuns(name)
-    else owner.startsWith("sttp.client3.") && HttpRuns(name)
+    /** A dynamic statement's run (a `dynamic-run` row): IO the sites do not see yet (making it a site is a re-measure of
+      * every effect measure). It counts only where an adapter method is asked whether it does IO of its own besides the
+      * clock (`stamping`): a repository method's query window read the clock as its callers' second read (lane r-rd,
+      * 2026-12-17).
+      */
+    def runsDynamicQuery(call: String): Boolean = knowledge.dynamicRuns.exists(call.startsWith)
+
+    /** Which of the three a direct call touches, if any. */
+    def touchOf(call: String): Option[String] =
+      if (
+        call == "java.lang.System#currentTimeMillis" || call.startsWith("java.time.Clock#system") ||
+        call.startsWith("java.time.") && call.endsWith("#now()")
+      ) Some("clock")
+      else if (
+        call.startsWith("java.lang.ProcessBuilder#") || call.startsWith("java.lang.Runtime#exec") ||
+        call.startsWith("scala.sys.process.")
+      ) Some("process")
+      else if (
+        (Seq(
+          "java.lang.System#getenv",
+          "java.lang.System#getProperty",
+          "java.lang.System#getProperties",
+          "scala.sys.package$#env",
+          "scala.sys.package$#props",
+          "scala.util.Properties$#env",
+          "scala.util.Properties$#prop") ++ knowledge.environmentTouches).exists(call.startsWith)
+      ) Some("environment")
+      else None
   }
 
   /** One production source: its path from the repository root and its class files. */
@@ -162,13 +142,13 @@ object MixedEffects {
   }
 
   /** The calls that turn a REQUEST HANDLER into a route: the repository's endpoint interpreters' `toRoute*` (its
-    * `route-builder` prefixes, rows of the effect rules) and Tapir's `serverLogic*`. The handler runs once a request, a unit of work of its own (a Play action in consumer-a is one method
+    * `route-builder` prefixes, rows of the effect rules) and Tapir's `serverLogic*`. The handler runs once a request, a unit of work of its own (a Play action is one method
     * per request; a Tapir controller's `routes` value builds every endpoint's handler in one member), and the route
     * built runs the interpreter's own reads (authentication) per request too, never while the route is built.
     */
   def isRouteBuilder(call: String, ownPrefixes: Seq[String]): Boolean = {
     val hash = call.indexOf('#')
-    hash > 0 && (ownPrefixes.exists(call.startsWith) || call.startsWith("sttp.tapir.")) && {
+    hash > 0 && ownPrefixes.exists(call.startsWith) && {
       val name = call.substring(hash + 1).stripSuffix("()")
       name.startsWith("toRoute") || name.startsWith("serverLogic")
     }
@@ -231,7 +211,15 @@ object MixedEffects {
       adapters: Seq[String],
       roots: Seq[String],
       taskArmers: Set[String] = Set.empty,
-      routeBuilderPrefixes: Seq[String] = Nil) {
+      routeBuilderPrefixes: Seq[String] = Nil,
+      knowledge: Knowledge = Knowledge.Base) {
+
+    /** What counts as IO here: the JDK's and the enabled profiles' calls. */
+    lazy val judge: Judge = new Judge(knowledge)
+
+    /** The prefixes whose `toRoute*` / `serverLogic*` calls build a route: the repository's own and the profiles'. */
+    def routeBuilders: Seq[String] = routeBuilderPrefixes ++ knowledge.routeBuilders
+
     private def matchers(globs: Seq[String]) =
       globs.map(g => java.nio.file.FileSystems.getDefault.getPathMatcher("glob:" + g))
     private lazy val adapterMatchers = matchers(adapters)
@@ -295,7 +283,7 @@ object MixedEffects {
       * apart).
       */
     val requestHandlers: Set[String] = classes.flatMap { case (owner, c) =>
-      c.shape.methods.flatMap(_.handedTo.collect { case (lambda, callee) if isRouteBuilder(callee, rules.routeBuilderPrefixes) => lambda }).flatMap {
+      c.shape.methods.flatMap(_.handedTo.collect { case (lambda, callee) if isRouteBuilder(callee, rules.routeBuilders) => lambda }).flatMap {
         lambda =>
           s"$owner#$lambda" +: bridgedTo(owner, lambda)
       }
@@ -494,14 +482,14 @@ object MixedEffects {
     */
   def sites(sources: Seq[Source], rules: Rules): Seq[Site] = {
     val index = new Index(sources, rules)
-    val reach = reaching(index, isIo)
+    val reach = reaching(index, rules.judge.isIo)
     val adapters = skippedTypes(sources, rules.isAdapter)
     // the methods reaching IO other than the clock: an adapter method among them stamps its OWN operation
-    val reachesOther = reaching(index, c => (isIo(c) || runsDynamicQuery(c)) && !isClockCall(c))
+    val reachesOther = reaching(index, c => (rules.judge.isIo(c) || rules.judge.runsDynamicQuery(c)) && !isClockCall(c))
     def evaluated(owner: String, method: String): Option[String] =
       index.evaluators.getOrElse(s"$owner#$method", Nil).find(reach.contains).map(t => s"$t -> ${path(t, reach)}")
     def how(owner: String, m: ClassReferences.Method, call: String): Option[String] =
-      if (isIo(call)) Some(call)
+      if (rules.judge.isIo(call)) Some(call)
       else if (call == "scala.Function0#apply" || call == "scala.Function0#apply()") evaluated(owner, m.name)
       else index.targets(call).find(reach.contains).map(t => s"$t -> ${path(t, reach)}")
     val found = for {
@@ -523,7 +511,7 @@ object MixedEffects {
         val steps = reaches.split(" -> ").toSeq.map(_.stripSuffix("()")).init
         val method = s"${c.name}#${m.name}"
         taskOf(method, steps, index.taskBodies) match {
-          case ""   => requestOf(method, steps, index.requestHandlers, rules.routeBuilderPrefixes)
+          case ""   => requestOf(method, steps, index.requestHandlers, rules.routeBuilders)
           case task => task
         }
       },
@@ -538,7 +526,7 @@ object MixedEffects {
       .sortBy(s => (s.path, s.line, s.reaches))
   }
 
-  /** THE `effect` RULE's touches (consumer-a's design lint `effect`, for Scala): the clock, a process or the environment
+  /** THE `effect` RULE's touches (the design lint's `effect`, for Scala): the clock, a process or the environment
     * touched directly -- no injected handle -- outside an adapter or composition root. `kind`: `clock` (a no-argument
     * `java.time` `now()`, `System.currentTimeMillis`, the system `java.time.Clock` made), `process` (`ProcessBuilder`,
     * `Runtime.exec`, `scala.sys.process`) or `environment` (`System.getenv` / `getProperty`, `sys.env`, `sys.props`,
@@ -550,31 +538,6 @@ object MixedEffects {
     def row: String = s"$path\t$line\t$kind\t$call"
   }
 
-  /** Which of the three a direct call touches, if any. */
-  def touchOf(call: String): Option[String] =
-    if (
-      call == "java.lang.System#currentTimeMillis" || call.startsWith("java.time.Clock#system") ||
-      call.startsWith("java.time.") && call.endsWith("#now()")
-    ) Some("clock")
-    else if (
-      call.startsWith("java.lang.ProcessBuilder#") || call.startsWith("java.lang.Runtime#exec") ||
-      call.startsWith("scala.sys.process.")
-    ) Some("process")
-    else if (
-      Seq(
-        "java.lang.System#getenv",
-        "java.lang.System#getProperty",
-        "java.lang.System#getProperties",
-        "scala.sys.package$#env",
-        "scala.sys.package$#props",
-        "scala.util.Properties$#env",
-        "scala.util.Properties$#prop",
-        "com.typesafe.config.ConfigFactory#load",
-        "pureconfig.ConfigSource$#default"
-      ).exists(call.startsWith)
-    ) Some("environment")
-    else None
-
   /** Every direct touch outside the adapters and composition roots, one a source line and kind. */
   def touches(sources: Seq[Source], rules: Rules): Seq[Touch] =
     (for {
@@ -582,7 +545,7 @@ object MixedEffects {
       c <- s.classes
       m <- c.shape.methods
       (call, line) <- m.sites if line > 0
-      kind <- touchOf(call)
+      kind <- rules.judge.touchOf(call)
     } yield Touch(s.path, line, kind, call.stripSuffix("()")))
       .groupBy(t => (t.path, t.line, t.kind))
       .values

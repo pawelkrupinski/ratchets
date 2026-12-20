@@ -1,5 +1,6 @@
 package ratchets.quality
 
+import ratchets.TestRules
 import org.scalatest.matchers.should.Matchers
 import org.scalatest.wordspec.AnyWordSpec
 
@@ -12,7 +13,7 @@ class TypedIdsTest extends AnyWordSpec with Matchers {
   private val Service = "api/src/main/scala/org/example/api/withdrawals/Service.scala"
 
   private def found(source: String, path: String = Service): Seq[String] =
-    TypedIds.of(path, MethodMeasures.parse(path, source).fold(fail(_), identity)).map(_.what)
+    TypedIds.of(path, MethodMeasures.parse(path, source).fold(fail(_), identity), TestRules.Everything).map(_.what)
 
   "a parameter naming an id" should {
     "count when declared a bare String, Int or Long, or a collection of one" in {

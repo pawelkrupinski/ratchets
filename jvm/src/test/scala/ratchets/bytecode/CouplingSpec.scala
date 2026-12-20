@@ -1,5 +1,6 @@
 package ratchets.bytecode
 
+import ratchets.TestRules
 import ratchets.bytecode.Coupling.{Graph, Type}
 import org.scalatest.flatspec.AnyFlatSpec
 import org.scalatest.matchers.should.Matchers
@@ -747,7 +748,7 @@ class CouplingSpec extends AnyFlatSpec with Matchers {
     "Notifier"
   )
   private lazy val kindReasons: Map[String, String] =
-    Coupling.Collaborators.classify(compiled(kinds), Coupling.foldBinary(_, tops(kinds, kindNames*))).map {
+    Coupling.Collaborators.classify(compiled(kinds), Coupling.foldBinary(_, tops(kinds, kindNames*)), TestRules.knowledge).map {
       case (k, v) => k.stripPrefix(s"$kinds.") -> v
     }
 
@@ -826,7 +827,7 @@ class CouplingSpec extends AnyFlatSpec with Matchers {
     val topOf = (u: String) => if (u.contains(".Measures")) s"$nested.Measures" else u.stripSuffix("$")
     val topOfBinary = unitOfBinary.map { case (b, u) => b -> topOf(u) }
     val classes = compiled(nested)
-    val reasons = Coupling.Collaborators.classify(classes, Coupling.foldBinary(_, unitOfBinary))
+    val reasons = Coupling.Collaborators.classify(classes, Coupling.foldBinary(_, unitOfBinary), TestRules.knowledge)
     reasons(s"$nested.Measures$$") should startWith("state:")
     reasons.keySet.filter(_.contains("Film")) shouldBe empty // a lazily computed reading of its own fields is no state
     val uses = classes

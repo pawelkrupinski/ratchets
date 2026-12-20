@@ -1,5 +1,6 @@
 package ratchets.quality
 
+import ratchets.TestRules
 import org.scalatest.matchers.should.Matchers
 import org.scalatest.wordspec.AnyWordSpec
 
@@ -11,7 +12,7 @@ class MethodMeasuresTest extends AnyWordSpec with Matchers {
 
   private def method(source: String, name: String): MethodMeasures.Method =
     MethodMeasures
-      .of("Example.scala", source)
+      .of("Example.scala", source, TestRules.knowledge.sql)
       .fold(fail(_), _.find(_.name == name).getOrElse(fail(s"no method $name")))
 
   "a method's decisions" should {
@@ -208,7 +209,7 @@ class MethodMeasuresTest extends AnyWordSpec with Matchers {
       outer.cognitive shouldBe 5
       outer.innerDefs shouldBe 2
       MethodMeasures
-        .of("Example.scala", "object Example { def outer = { def inner = 1; inner } }")
+        .of("Example.scala", "object Example { def outer = { def inner = 1; inner } }", TestRules.knowledge.sql)
         .map(_.map(_.name)) shouldBe Right(Seq("outer"))
     }
   }

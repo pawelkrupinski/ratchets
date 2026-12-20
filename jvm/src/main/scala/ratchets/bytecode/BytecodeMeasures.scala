@@ -78,7 +78,7 @@ object BytecodeMeasures {
     val rules = measureRules(a)
     val layerLines = readLines(a.path("--layers"))
     val layers = Coupling.Layers.parse(layerLines, rules.root)
-    val (measured, data) = CouplingAnalysis.graph(root, units, rules.root)
+    val (measured, data) = CouplingAnalysis.graph(root, units, rules)
     val graph = measured.copy(units = layers.units)
     val exemptions = Coupling.Exemptions.parse(readLines(a.path("--exemptions")))
     Inputs(
@@ -132,7 +132,7 @@ object CouplingReport {
   }
 }
 
-/** `--root R --exports E --effect-rules F <sites out> <touches out>`: every call of the production class files that
+/** `--root R --exports E --effect-rules F [--measure-rules M] <sites out> <touches out>`: every call of the production class files that
   * performs an effect, on its source line, outside the adapters and composition roots of the effect rules, and every
   * direct touch of the clock, a process or the environment there.
   */
@@ -143,7 +143,7 @@ object EffectSites {
     val started = System.nanoTime
     val (units, _) = productionExports(a.path("--exports"), "effectSites")
     val sources = CouplingAnalysis.sourceClasses(units)
-    val rules = MixedEffects.Rules.parse(readLines(a.path("--effect-rules")))
+    val rules = MixedEffects.Rules.parse(readLines(a.path("--effect-rules"))).copy(knowledge = measureRules(a).knowledge)
     val sites = MixedEffects.sites(sources, rules)
     val touches = MixedEffects.touches(sources, rules)
     // a vacuity floor: a measure that saw no site in the whole production code read nothing

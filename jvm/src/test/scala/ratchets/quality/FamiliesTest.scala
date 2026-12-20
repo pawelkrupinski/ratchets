@@ -1,5 +1,6 @@
 package ratchets.quality
 
+import ratchets.TestRules
 import java.nio.file.{Files, Path}
 
 import org.scalatest.matchers.should.Matchers
@@ -13,7 +14,7 @@ import org.scalatest.wordspec.AnyWordSpec
 class FamiliesTest extends AnyWordSpec with Matchers {
 
   private def measured(sources: Families.Source*): Seq[Families.Health] =
-    Families.measure(sources, _.map(s => s -> Families.read(s)))._1
+    Families.measure(sources, _.map(s => s -> Families.read(s, TestRules.knowledge.sql)))._1
 
   private def fetchOf(sources: Families.Source*): Families.Health =
     measured(sources*).find(_.family.root.id == "tools.Fetch").get
@@ -238,7 +239,7 @@ class FamiliesTest extends AnyWordSpec with Matchers {
   "a stub of canned answers" should {
     def isScenario(body: String) =
       Families
-        .read(test("m/src/test/scala/tools/X.scala", member("X", body)))
+        .read(test("m/src/test/scala/tools/X.scala", member("X", body)), TestRules.knowledge.sql)
         .toOption
         .get
         .find(_.name == "X")
@@ -518,7 +519,7 @@ class FamiliesTest extends AnyWordSpec with Matchers {
         Files.createDirectories(root.resolve(p).getParent)
         Files.writeString(root.resolve(p), "object X\n")
       }
-      Families.sources(root).map(s => s.path -> s.production) shouldBe Seq(
+      Families.sources(root, TestRules.Everything).map(s => s.path -> s.production) shouldBe Seq(
         "api/src/main/scala/A.scala" -> true,
         "api/src/test/scala/BTest.scala" -> false,
         "common_test/src/main/scala/C.scala" -> false

@@ -1,5 +1,6 @@
 package ratchets.quality
 
+import ratchets.TestRules
 import java.nio.charset.StandardCharsets
 import java.nio.file.{Files, Path}
 
@@ -36,7 +37,7 @@ class QualityReportTest extends AnyWordSpec with Matchers {
         "common_test/src/main/scala/a/Kit.scala" -> s"package a\nobject Kit {\n${nestedIfs("deep", 5)}}\n",
         "quality/src/main/scala/a/Tool.scala" -> s"package a\nobject Tool {\n${nestedIfs("deep", 5)}}\n"
       ) { root =>
-        val sources = QualityReport.productionSources(root)
+        val sources = QualityReport.productionSources(root, TestRules.Everything)
         sources.map(_.path) shouldBe Seq("api/src/main/scala/a/Hairy.scala")
         QualityReport.rows(sources, QualityReport.measure(sources)) shouldBe Seq(
           "scanned\tsources\t1",
@@ -61,7 +62,7 @@ class QualityReportTest extends AnyWordSpec with Matchers {
         s"package a\nobject Long {\n${longMethod("long", 51)}${longMethod("fits", 50)}" + "  // pad\n" * 397 + "}\n"
       val fits = s"package a\nobject Fits {\n" + "  // pad\n" * 497 + "}\n"
       withRoot("api/src/main/scala/a/Long.scala" -> long, "api/src/main/scala/a/Fits.scala" -> fits) { root =>
-        val sources = QualityReport.productionSources(root)
+        val sources = QualityReport.productionSources(root, TestRules.Everything)
         sources.map(_.lineCount) shouldBe Seq(500, 501)
         QualityReport.rows(sources, QualityReport.measure(sources)).filterNot(_.matches("(limit|scanned)\t.*")) shouldBe
           Seq(
@@ -78,7 +79,7 @@ class QualityReportTest extends AnyWordSpec with Matchers {
         "api/src/main/scala/a/Hairy.scala" -> hairy,
         "api/src/main/scala/a/Plain.scala" -> "package a\nfinal case class Plain(x: Int)\n"
       ) { root =>
-        val sources = QualityReport.productionSources(root)
+        val sources = QualityReport.productionSources(root, TestRules.Everything)
         // deep 20 + middling 14 (the rows spec above)
         QualityReport.files(sources, QualityReport.measure(sources)) shouldBe Seq(
           s"api/src/main/scala/a/Hairy.scala\t${hairy.linesIterator.size}\t34",

@@ -2,6 +2,7 @@ package ratchets.quality
 
 import org.scalatest.flatspec.AnyFlatSpec
 import org.scalatest.matchers.should.Matchers
+import ratchets.TestRules
 
 /** The `repo-decisions` rows: a method of the repository layer (the table's `repository` globs) with five counted
   * decisions or more; a lighter one, a method outside the layer is none.
@@ -31,7 +32,8 @@ class RepoDecisionsTest extends AnyFlatSpec with Matchers {
       QualityReport.SourceFile(repoPath, source("DepositRepo", "stuck")),
       QualityReport.SourceFile(daoPath, source("OrderDao", "open")),
       QualityReport.SourceFile(servicePath, source("DepositService", "decide"))
-    ))
+    ),
+    TestRules.Everything)
   private lazy val result = RepoDecisions.of(measured, rules)
 
   "a repo-decisions row" should "be a repository or dao method at the threshold, never a service method" in {
@@ -91,7 +93,7 @@ class RepoDecisionsTest extends AnyFlatSpec with Matchers {
       |""".stripMargin
 
   private lazy val quoted =
-    RepoDecisions.of(QualityReport.measure(Seq(QualityReport.SourceFile(repoPath, quotes))), rules)
+    RepoDecisions.of(QualityReport.measure(Seq(QualityReport.SourceFile(repoPath, quotes)), TestRules.Everything), rules)
 
   private def counted(method: String): Option[Int] =
     quoted.heavy.find(_.key.endsWith(s".$method")).map(_.decisions)
@@ -106,7 +108,7 @@ class RepoDecisionsTest extends AnyFlatSpec with Matchers {
   it should "still count an operator of a lift: Scala evaluates what a lift carries" in {
     // the quote's own two `&&` are SQL, the `a && b` and `c || b` inside lift(..) are Scala's
     val decisions = QualityReport
-      .measure(Seq(QualityReport.SourceFile(repoPath, quotes)))(repoPath)
+      .measure(Seq(QualityReport.SourceFile(repoPath, quotes)), TestRules.Everything)(repoPath)
       .find(_.key.endsWith(".liftedInQuote"))
       .get
       .method

@@ -3,7 +3,7 @@ package ratchets.bytecode
 import ratchets.bytecode.Coupling.{Exemptions, Graph}
 
 /** THE DATA SIDE OF COUPLING, beside the rules of project/Coupling.scala and never instead of them: what those rules
-  * leave uncounted because it is DATA. Ported from consumer-a's coupling measure 5 (2026-12-10) over a consumer's own
+  * leave uncounted because it is DATA. Ported from the earlier standalone coupling measure 5 (2026-12-10) over the
   * classification and package cut; each rule is a row kind of its own in quality/baselines/coupling-baseline.tsv, so a
   * class's `fanout` and a package's `distance` are measured and held exactly as before:
   *
@@ -25,7 +25,7 @@ import ratchets.bytecode.Coupling.{Exemptions, Graph}
 object DataCoupling {
 
   /** The deciding methods and the decisions a DATA type may hold; more of either makes it count as a collaborator.
-    * consumer-a's cut: the 95th percentile of its data types (2026-11-26), three quarters of which hold none.
+    * The earlier tool's cut: the 95th percentile of its data types (2026-11-26), three quarters of which hold none.
     */
   val MethodCut = 4
   val DecisionCut = 9
@@ -60,7 +60,7 @@ object DataCoupling {
     */
   final case class Measured(graph: Graph, collaborators: Set[String], uses: Set[(String, String)])
 
-  /** `graph` (a consumer's own, unchanged) measured again: `coupledBy` gives the edges into a collaborator under a verdict
+  /** `graph` (the repository's own, unchanged) measured again: `coupledBy` gives the edges into a collaborator under a verdict
     * ([[Coupling.Collaborators.coupledEdges]]), `topOf` a named type's top-level type.
     */
   def measure(
