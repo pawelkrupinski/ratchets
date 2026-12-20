@@ -78,7 +78,7 @@ object BytecodeMeasures {
     val rules = measureRules(a)
     val layerLines = readLines(a.path("--layers"))
     val layers = Coupling.Layers.parse(layerLines, rules.root)
-    val (measured, data) = CouplingAnalysis.graph(root, units, rules)
+    val (measured, data) = CouplingAnalysis.graph(root, units, rules, layers.infrastructure)
     val graph = measured.copy(units = layers.units)
     val exemptions = Coupling.Exemptions.parse(readLines(a.path("--exemptions")))
     Inputs(

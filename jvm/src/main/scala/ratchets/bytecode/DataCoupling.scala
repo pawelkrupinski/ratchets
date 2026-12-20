@@ -67,9 +67,10 @@ object DataCoupling {
       graph: Graph,
       sources: Seq[SourceShape],
       coupledBy: (String => Boolean) => Set[(String, String)],
-      topOf: String => String): Measured = {
+      topOf: String => String,
+      infrastructure: Set[String] = Set.empty): Measured = {
     val logic = sources.flatMap(_.logic).toMap
-    val reasons = withLogic(graph.collaboratorWhy, logic)
+    val reasons = withLogic(graph.collaboratorWhy, logic, infrastructure)
     val namesIn = sources.flatMap(s => s.tops.map(_ -> s.names)).toMap
     val values = sources.flatMap(_.values).toSet
     // a package object's and a file's top-level definitions are named by their own names, not their holder's
@@ -89,11 +90,16 @@ object DataCoupling {
   private val WithLogic = "data type with logic"
 
   /** `reasons` with every data type of too much logic. The reason is the type's own and does not spread: a type holding
-    * such a type stays data.
+    * such a type stays data. An infrastructure type ([[Coupling.Collaborators.infrastructureType]]) is judged by no rule.
     */
-  def withLogic(reasons: Map[String, String], logic: Map[String, WrittenCode.Logic]): Map[String, String] =
+  def withLogic(
+      reasons: Map[String, String],
+      logic: Map[String, WrittenCode.Logic],
+      infrastructure: Set[String] = Set.empty): Map[String, String] =
     reasons ++ logic.collect {
-      case (unit, l) if !reasons.contains(unit) && (l.methods > MethodCut || l.decisions > DecisionCut) =>
+      case (unit, l)
+          if !reasons.contains(unit) && !Coupling.Collaborators.infrastructureType(infrastructure)(unit) &&
+            (l.methods > MethodCut || l.decisions > DecisionCut) =>
         unit -> s"$WithLogic: ${l.methods} deciding methods, ${l.decisions} decisions"
     }
 

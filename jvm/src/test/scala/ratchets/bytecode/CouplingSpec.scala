@@ -752,6 +752,36 @@ class CouplingSpec extends AnyFlatSpec with Matchers {
       case (k, v) => k.stripPrefix(s"$kinds.") -> v
     }
 
+  private val infrastructure = s"$fixture.infrastructure"
+  private val helpers = s"$infrastructure.helpers"
+  private def infrastructureReasons(packages: Set[String]): Map[String, String] =
+    Coupling.Collaborators
+      .classify(
+        compiled(infrastructure) ++ compiled(helpers),
+        Coupling.foldBinary(_, tops(infrastructure, "Holder", "Order") ++ tops(helpers, "TaskQueue")),
+        TestRules.knowledge,
+        packages)
+      .map { case (k, v) => k.stripPrefix(s"$infrastructure.").stripPrefix("helpers.") -> v }
+
+  "an infrastructure package (the layer table's `infrastructure` row)" should "hold no collaborator, while a field of one of its types is state" in {
+    val judged = infrastructureReasons(Set(helpers))
+    judged.keySet shouldBe Set("Holder")
+    judged("Holder") shouldBe s"state: $infrastructure.Holder.runner"
+  }
+
+  it should "change nothing when no row names it: the helper is a collaborator, its holder holds one" in {
+    val judged = infrastructureReasons(Set.empty)
+    judged.keySet shouldBe Set("TaskQueue", "Holder")
+    judged("TaskQueue") should startWith("state: ")
+  }
+
+  it should "be read from its row, which needs a why" in {
+    Coupling.Layers
+      .parse(Seq("layer\t0\ttools\ta", s"infrastructure\ttools.concurrent\tshared helpers, like java.util.concurrent"))
+      .infrastructure shouldBe Set("tools.concurrent")
+    an[IllegalArgumentException] should be thrownBy Coupling.Layers.parse(Seq("infrastructure\ttools.concurrent\t "))
+  }
+
   "a data type" should "be a case class or object, an enum, a sealed data hierarchy, a value class, an exception, a record-like class or an object of pure functions" in {
     Seq(
       "Point",

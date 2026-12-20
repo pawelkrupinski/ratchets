@@ -278,13 +278,15 @@ object Coupling {
     def ownReason(
         c: ClassReferences.Compiled,
         all: Map[String, ClassReferences.Compiled],
-        knowledge: Knowledge): Option[String] = {
+        knowledge: Knowledge,
+        infrastructureBinary: String => Boolean = _ => false): Option[String] = {
       val s = c.shape
       // a field holding an object (an `export`ed object's alias) is a read of that object, judged as one, no state
       def holdsObject(f: ClassReferences.Field): Boolean =
         f.types.nonEmpty && f.types.forall(t => all.get(t).exists(isModule))
       val fields = s.fields.filterNot(f => lazyMachinery(f.name) || f.name == "MODULE$" || holdsObject(f))
-      val state = fields.find(f => s.rewritten(f.name) || f.types.exists(stateful(knowledge)))
+      val state = fields.find(f =>
+        s.rewritten(f.name) || f.types.exists(t => stateful(knowledge)(t) || infrastructureBinary(t)))
       val effect = worldCalls(c).toSeq.sorted.find(any(knowledge.effectCalls))
       // an anonymous class's fields are what its enclosing code captured: that code is judged itself
       val function =
@@ -297,16 +299,30 @@ object Coupling {
         .orElse(function.map(f => s"behaviour: ${c.name}.${f.name} is a function"))
     }
 
+    /** Whether a named type sits in one of the INFRASTRUCTURE packages (the layer table's `infrastructure` rows,
+      * [[Layers]]): the repository's own shared helpers it treats as the JDK's `java.util.concurrent` types -- never a
+      * collaborator, so a use of one costs no fan-out, while a field of one is state (its holder is a collaborator, as
+      * with an `AtomicReference`). Cycles, layers, module edges, Ca and Ce still see them.
+      */
+    def infrastructureType(packages: Set[String])(name: String): Boolean = {
+      val pkg = fullPackageOf(name)
+      packages.exists(p => pkg == p || pkg.startsWith(p + "."))
+    }
+
     /** Every production type's verdict: its name -> why it is a collaborator, absent for a DATA type. `compiled`: every
-      * production class file; `topOf`: a binary name's top-level production type (None: a library class).
+      * production class file; `topOf`: a binary name's top-level production type (None: a library class);
+      * `infrastructure`: the packages judged by no rule ([[infrastructureType]]).
       */
     def classify(
         compiled: Seq[ClassReferences.Compiled],
         topOf: String => Option[String],
-        knowledge: Knowledge): Map[String, String] = {
+        knowledge: Knowledge,
+        infrastructure: Set[String] = Set.empty): Map[String, String] = {
       val all: Map[String, ClassReferences.Compiled] = compiled.map(c => c.name -> c).toMap
+      val infra: String => Boolean = infrastructureType(infrastructure)
+      // an infrastructure type is judged by no rule (it is never a collaborator), and a field of one is state
       val byTop: Map[String, Seq[ClassReferences.Compiled]] =
-        compiled.flatMap(c => topOf(c.name).map(_ -> c)).groupBy(_._1).map { case (k, v) =>
+        compiled.flatMap(c => topOf(c.name).filterNot(infra).map(_ -> c)).groupBy(_._1).map { case (k, v) =>
           k -> v.map(_._2).sortBy(_.name) // the example a reason names is the first by name, whatever order the classes came in
         }
       // each production abstract class's direct implementations
@@ -319,7 +335,11 @@ object Coupling {
       val lambdaImplemented: Set[String] = compiled.flatMap(_.shape.lambdas).toSet
       val reason = scala.collection.mutable.Map.empty[String, String]
       byTop.foreach { case (top, classes) =>
-        classes.iterator.flatMap(c => ownReason(c, all, knowledge)).toSeq.headOption.foreach(r => reason(top) = r)
+        classes.iterator
+          .flatMap(c => ownReason(c, all, knowledge, b => topOf(b).exists(infra)))
+          .toSeq
+          .headOption
+          .foreach(r => reason(top) = r)
         classes.filter(isAbstractType).foreach { a =>
           if (!reason.contains(top) && implementations.getOrElse(a.name, Nil).isEmpty && !lambdaImplemented(a.name))
             reason(top) = s"an interface: ${a.name} has no implementation"
@@ -582,7 +602,8 @@ object Coupling {
       rows: Seq[(String, Int)],
       allowed: Set[(String, String)],
       ranks: Map[String, Int] = Map.empty,
-      rootPackage: String = "") {
+      rootPackage: String = "",
+      infrastructure: Set[String] = Set.empty) {
 
     /** A package's layer: the longest `prefix` row naming it (`org.example.api` names `org.example.api.invoices`),
       * None for none.
@@ -609,12 +630,15 @@ object Coupling {
   object Layers {
 
     /** The table's rows: `layer<TAB><n><TAB><package prefix><TAB><why>`, `rank<TAB><n><TAB><package><TAB><why>` and
-      * `allow<TAB><from>-><to><TAB><why>`; `#` lines and blank lines are comments. A row of any other shape, an `allow`
+      * `allow<TAB><from>-><to><TAB><why>` and `infrastructure<TAB><package><TAB><why>` (a package of the repository's own
+      * shared helpers the collaborator rules treat as the JDK's: [[Collaborators.infrastructureType]]; none by default);
+      * `#` lines and blank lines are comments. A row of any other shape, an `allow` or `infrastructure`
       * without its why, a package ranked twice or a ranked package no `layer` row places is an error.
       */
     def parse(lines: Seq[String], rootPackage: String = ""): Layers = {
       val layers = Seq.newBuilder[(String, Int)]
       val allowed = Set.newBuilder[(String, String)]
+      val infrastructure = Set.newBuilder[String]
       val ranks = scala.collection.mutable.LinkedHashMap.empty[String, Int]
       lines.zipWithIndex.foreach { case (line, index) =>
         val n: Int = index + 1
@@ -634,9 +658,13 @@ object Coupling {
           val ends: Array[String] = cols(1).split("->", -1)
           if (ends.length != 2 || ends(0).isEmpty || ends(1).isEmpty) bad(s"`${cols(1)}` is not <from>-><to>")
           allowed += ((ends(0), ends(1)))
-        } else bad("not a `layer` or `allow` row")
+        } else if (cols(0) == "infrastructure" && cols.length == 3) {
+          if (cols(1).isEmpty) bad("an infrastructure row names no package")
+          if (cols(2).trim.isEmpty) bad(s"the infrastructure package ${cols(1)} has no why")
+          infrastructure += cols(1)
+        } else bad("not a `layer`, `rank`, `allow` or `infrastructure` row")
       }
-      val table = Layers(layers.result(), allowed.result(), ranks.toMap, rootPackage)
+      val table = Layers(layers.result(), allowed.result(), ranks.toMap, rootPackage, infrastructure.result())
       ranks.keys
         .filter(p => table.layerOf(p).isEmpty)
         .foreach(p =>
