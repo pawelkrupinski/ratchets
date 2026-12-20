@@ -49,7 +49,7 @@ class MeasureTest(unittest.TestCase):
 
     def test_rows_hold_a_long_function_a_copy_and_a_cycle(self) -> None:
         sources = {"a.py": body_of("one", 30) + "import b\n", "b.py": body_of("two", 30).replace("two", "one") + "import a\n"}
-        rows, unparsed = py_measure.measure(sources)
+        rows, unparsed = py_measure.measure(sources, "")
         kinds = {(k, key) for k, key, _ in rows}
         self.assertEqual(unparsed, [])
         self.assertIn(("copies", "a.py|b.py"), kinds)
@@ -57,7 +57,7 @@ class MeasureTest(unittest.TestCase):
         self.assertIn(("method-lines", "a.py:one"), kinds)
 
     def test_a_file_that_does_not_parse_is_no_measurement(self) -> None:
-        rows, unparsed = py_measure.measure({"bad.py": "def (:\n", "ok.py": "x = 1\n"})
+        rows, unparsed = py_measure.measure({"bad.py": "def (:\n", "ok.py": "x = 1\n"}, "")
         self.assertNotIn("bad.py", {key.split(":")[0] for kind, key, _ in rows if kind == "cyclomatic"})
         self.assertEqual(len(unparsed), 1)
         with self.assertRaises(ValueError):

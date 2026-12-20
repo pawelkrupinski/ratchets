@@ -4,54 +4,53 @@ many public defs each holds) and their members' names, read from the text. The S
 the `quality` module from scalameta)."""
 from __future__ import annotations
 
-import itertools
 import os
 import re
-from typing import Iterable, List, Tuple
+from typing import List, Tuple
 
 from ratchets import config, optional_booleans
 from ratchets.model import Module, Name
+from ratchets.seams.tool_files import Files
 
 
-
-def modules() -> Tuple[str, ...]:
+def modules(registry: config.Config) -> Tuple[str, ...]:
     """The top-level module directories holding production Scala (the registry's `scala-modules`)."""
-    return tuple(config.load().setting("scala-modules").split())
+    return tuple(registry.setting("scala-modules").split())
 
 
-def support_trees() -> Tuple[str, ...]:
+def support_trees(registry: config.Config) -> Tuple[str, ...]:
     """The test-support trees (fixtures, testkits) whose three-state booleans count (the registry's `scala-support-trees`)."""
-    return tuple(config.load().setting("scala-support-trees").split())
+    return tuple(registry.setting("scala-support-trees").split())
+
+
 DECLARATION = re.compile(r"^(?:(?:private|protected)(?:\[\w+\])?\s+)?(?:(?:final|sealed|abstract|case|implicit|open|transparent|infix)\s+)*"
                          r"(class|object|trait|enum)\s+([A-Z]\w*)", re.M)
 PACKAGE = re.compile(r"^package\s+([\w.]+)", re.M)
 PUBLIC_DEF = re.compile(r"^  (?:(?:override|final|inline)\s+)*def\s+(\w+)", re.M)
 
 
-def production(path: str) -> bool:
-    return path.endswith(".scala") and path.split("/", 1)[0] in modules() and "/src/main/" in path
+def production(path: str, scala_modules: Tuple[str, ...]) -> bool:
+    """A production source: a `.scala` file under `src/main` of one of the registry's `modules`."""
+    return path.endswith(".scala") and path.split("/", 1)[0] in scala_modules and "/src/main/" in path
 
 
 # THE TEST-SUPPORT TREES (2026-12-07: a three-state boolean hid in a module's fixtures): code that is no production and no
 # spec. Only the optional-boolean rule reads them; the naming rules, which hold production names, never see them.
 
 
-def scala_paths(root: str, walked: Iterable[Tuple[str, List[str], List[str]]]) -> List[str]:
-    """The `.scala` files of os.walk's (directory, subdirectories, files) rows, relative to `root`, sorted."""
-    return sorted(os.path.relpath(os.path.join(d, f), root) for d, _, files in walked for f in files if f.endswith(".scala"))
+def scala_files(files: Files, trees: Tuple[str, ...]) -> List[str]:
+    """The `.scala` files below each of the `trees`, relative to `files`' base, sorted."""
+    return sorted(os.path.relpath(path, files.base) for tree in trees if files.is_dir(tree) for path in files.under(tree)
+                  if path.endswith(".scala"))
 
 
-def scala_files(root: str, trees: Tuple[str, ...]) -> List[str]:
-    return scala_paths(root, itertools.chain.from_iterable(os.walk(os.path.join(root, tree)) for tree in trees))
+def sources(files: Files, scala_modules: Tuple[str, ...]) -> List[str]:
+    return scala_files(files, tuple(f"{module}/src/main" for module in scala_modules))
 
 
-def sources(root: str) -> List[str]:
-    return scala_files(root, tuple(f"{module}/src/main" for module in modules()))
-
-
-def support_sources(root: str) -> List[str]:
+def support_sources(files: Files, trees: Tuple[str, ...]) -> List[str]:
     """The test-support Scala sources: fixtures, testkit and itkit."""
-    return scala_files(root, support_trees())
+    return scala_files(files, trees)
 
 
 def support_module(path: str, text: str, new: bool = False) -> Module:

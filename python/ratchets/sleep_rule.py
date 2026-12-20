@@ -25,7 +25,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 from ratchets import config, exemptions
 from ratchets import nosync_measure as measure
 from ratchets.seams import tool_files  # noqa: E402
-from ratchets import tool_git
+from ratchets import tool_git, tool_process
 
 KIND = measure.SLEEP_KIND
 CONCURRENCY_KINDS = (measure.LOCK_KIND, measure.VOLATILE_KIND, measure.THREAD_KIND)
@@ -53,26 +53,26 @@ def concurrency_table(path: str) -> exemptions.Table:
                             standing="Locks, volatiles and hand-made threads kept as exceptions")
 
 
-def problems(uses: Measured, ranges: List[str], root: str = ".") -> List[str]:
+def problems(uses: Measured, ranges: List[str], files: tool_files.Files, registry: config.Config, repo: tool_git.GitRepo) -> List[str]:
     """Why the rows refuse the tree (exemptions.refusals, the one exception check): a sleeping file with no row, one past
     or below its row, a stale row, a row that is not a sleep's, a row's date or why, and a row added or loosened in
     `ranges` without `Design:`."""
-    path = config.load(root).setting("sleep-table")
-    return exemptions.refusals(sleep_table(path), exemptions.text_of(root, path), uses, ranges)
+    path = registry.setting("sleep-table")
+    return exemptions.refusals(sleep_table(path), exemptions.text_of(files, path), uses, ranges, repo=repo)
 
 
-def concurrency_problems(ranges: List[str], root: str = ".") -> List[str]:
+def concurrency_problems(ranges: List[str], files: tool_files.Files, registry: config.Config, repo: tool_git.GitRepo) -> List[str]:
     """Why the concurrency exceptions' rows do not hold by themselves (their limits are the nosync ratchet's): a row's date or
     why, a row of another kind, a row added or loosened in `ranges` without `Design:`. None with no such table."""
-    path = config.load(root).setting("concurrency-table")
+    path = registry.setting("concurrency-table")
     if not path:
         return []
-    return exemptions.refusals(concurrency_table(path), exemptions.text_of(root, path), {}, ranges, lambda _: False)
+    return exemptions.refusals(concurrency_table(path), exemptions.text_of(files, path), {}, ranges, lambda _: False, repo)
 
 
-def check(uses: Measured, ranges: List[str], root: str = ".") -> bool:
-    found = problems(uses, ranges, root) + concurrency_problems(ranges, root)
-    table = config.load(root).setting("sleep-table")
+def check(uses: Measured, ranges: List[str], files: tool_files.Files, registry: config.Config, repo: tool_git.GitRepo) -> bool:
+    found = problems(uses, ranges, files, registry, repo) + concurrency_problems(ranges, files, registry, repo)
+    table = registry.setting("sleep-table")
     if found:
         print(f"THE SLEEP RULE ({table}, and the concurrency table's rows) refuses:")
         print("\n".join(f"  - {p}" for p in found))
@@ -88,8 +88,9 @@ def main(argv: List[str]) -> int:
     args, _ = parser.parse_known_args(argv)  # the nosync report's own flags (--update, --out) pass through it
     files, git = tool_files.Files.here(), tool_git.Git.here()  # the composition root: the checkout it runs in
     try:
+        registry = config.load(files, os.getcwd(), tool_process.environment())
         uses = measured({p: files.read_text(p) for p in git.lines("ls-files") if measure.holds(p)})
-        return 0 if not args.check or check(uses, args.range) else 1
+        return 0 if not args.check or check(uses, args.range, files, registry, tool_git.SubprocessGitRepo(git)) else 1
     except (OSError, ValueError, tool_git.Failed) as e:
         print(f"sleep-rule: {e}", file=sys.stderr)
         return 2

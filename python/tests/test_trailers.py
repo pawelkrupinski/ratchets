@@ -13,38 +13,39 @@ import unittest
 
 
 from scratch_git import ScratchRepositoryCase  # noqa: E402
-from ratchets import tool_git
+from ratchets import config, tool_git
 from ratchets import trailers
 
 CO = "Co-Authored-By: A <a@b.c>"
+KEYS = config.DEFAULT_TRAILERS
 
 
 class MisplacedTest(unittest.TestCase):
     repo = tool_git.InMemoryGitRepo()
 
     def test_a_trailer_in_a_paragraph_of_its_own_is_misplaced_with_its_line(self):
-        found = trailers.misplaced(f"split it\n\nCoupling: split of X\n\n{CO}\n", repo=self.repo)
+        found = trailers.misplaced(f"split it\n\nCoupling: split of X\n\n{CO}\n", KEYS, repo=self.repo)
         self.assertEqual([("Coupling", 3, "Coupling: split of X")], [(m.key, m.line, m.text) for m in found])
 
     def test_the_explanation_names_the_line_and_the_rule(self):
-        (m,) = trailers.misplaced(f"split it\n\nCoupling: split of X\n\n{CO}\n", repo=self.repo)
+        (m,) = trailers.misplaced(f"split it\n\nCoupling: split of X\n\n{CO}\n", KEYS, repo=self.repo)
         self.assertEqual("found `Coupling: split of X` on line 3, but it is not in the final trailer block (it must sit"
                          " with Co-Authored-By, no blank line between); git does not read it as a trailer",
                          trailers.explain(m))
 
     def test_a_trailer_beside_co_authored_by_is_placed(self):
-        self.assertEqual([], trailers.misplaced(f"split it\n\nSome prose.\n\nCoupling: split of X\n{CO}\n", repo=self.repo))
+        self.assertEqual([], trailers.misplaced(f"split it\n\nSome prose.\n\nCoupling: split of X\n{CO}\n", KEYS, repo=self.repo))
 
     def test_candidates_git_read_as_trailers_are_placed_and_the_rest_misplaced_over_the_pairs_it_read(self):
         lines = f"s\n\nCoupling: split of X\n\nDesign: why\n{CO}".splitlines()
         candidates = trailers._candidates(lines, ("Coupling", "Design"))
         read = {("design", "why")}
-        self.assertEqual([("Coupling", 3)], [(m.key, m.line) for m in trailers.unread_among(lines, candidates, read)])
-        self.assertEqual([], trailers.unread_among(lines, candidates[1:], read))
+        self.assertEqual([("Coupling", 3)], [(m.key, m.line) for m in trailers.unread_among(lines, candidates, read, KEYS)])
+        self.assertEqual([], trailers.unread_among(lines, candidates[1:], read, KEYS))
 
     def test_every_known_key_is_judged_and_case_does_not_hide_one(self):
-        message = "s\n\n" + "\n".join(f"{k.lower()}: v" for k in trailers.known_keys()) + f"\nprose stops the block\n\n{CO}\n"
-        self.assertEqual(list(trailers.known_keys()), [m.key for m in trailers.misplaced(message, repo=self.repo)])
+        message = "s\n\n" + "\n".join(f"{k.lower()}: v" for k in KEYS) + f"\nprose stops the block\n\n{CO}\n"
+        self.assertEqual(list(KEYS), [m.key for m in trailers.misplaced(message, KEYS, repo=self.repo)])
 
     def test_a_key_the_caller_asks_for_above_the_final_block_is_misplaced(self):
         found = trailers.misplaced(f"re-land it\n\nRework-Of: 604134d1a\n\n{CO}\n", ("Rework-Of",), repo=self.repo)
@@ -52,21 +53,21 @@ class MisplacedTest(unittest.TestCase):
 
     def test_an_indented_trailer_in_the_final_block_is_folded_into_the_one_above_not_read(self):
         self.assertEqual([("Complexity", 4)],
-                         [(m.key, m.line) for m in trailers.misplaced(f"s\n\n{CO}\n  Complexity: why\n", repo=self.repo)])
+                         [(m.key, m.line) for m in trailers.misplaced(f"s\n\n{CO}\n  Complexity: why\n", KEYS, repo=self.repo)])
 
     def test_a_trailer_continued_on_an_indented_line_is_placed(self):
-        self.assertEqual([], trailers.misplaced(f"s\n\nCoupling: exempt X — a long reason\n continued here\n{CO}\n", repo=self.repo))
+        self.assertEqual([], trailers.misplaced(f"s\n\nCoupling: exempt X — a long reason\n continued here\n{CO}\n", KEYS, repo=self.repo))
 
     def test_a_final_paragraph_git_reads_no_trailers_from_misplaces_its_key_lines(self):
         found = trailers.misplaced("s\n\nThis paragraph is prose, not trailers at all, and long.\nMore prose here.\n"
-                                   "And more prose.\nLength: why\n", repo=self.repo)
+                                   "And more prose.\nLength: why\n", KEYS, repo=self.repo)
         self.assertEqual([("Length", 6)], [(m.key, m.line) for m in found])
 
     def test_a_key_mentioned_mid_line_or_an_unknown_key_is_no_trailer_line(self):
-        self.assertEqual([], trailers.misplaced(f"s\n\nIt explains the Coupling: trailer in prose.\nSee: also\n\n{CO}\n", repo=self.repo))
+        self.assertEqual([], trailers.misplaced(f"s\n\nIt explains the Coupling: trailer in prose.\nSee: also\n\n{CO}\n", KEYS, repo=self.repo))
 
     def test_the_subject_is_never_judged(self):
-        self.assertEqual([], trailers.misplaced(f"Coupling: the ratchet reads the matrix\n\n{CO}\n", repo=self.repo))
+        self.assertEqual([], trailers.misplaced(f"Coupling: the ratchet reads the matrix\n\n{CO}\n", KEYS, repo=self.repo))
 
     def test_a_key_filter_judges_only_that_key(self):
         message = f"s\n\nCoupling: a\nLength: b\n\n{CO}\n"

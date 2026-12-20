@@ -24,16 +24,17 @@ its kinds under their trailers, which files it holds -- and gets the one check a
 A row is `kind<TAB>key<TAB>value`, `limit<TAB>kind<TAB>value` a kind's limit; `#` lines are comments."""
 from __future__ import annotations
 
-import os
 import subprocess
 import sys
 from dataclasses import dataclass
 from typing import Callable, Dict, List, Mapping, Optional, Tuple, TypeVar
 
-from ratchets import config, floors
+from ratchets import floors
+from ratchets.checkout import Checkout
 from ratchets import reasons as coupling_reasons
 from ratchets import trailers
 from ratchets import tool_git
+from ratchets.seams.tool_files import Files
 from ratchets.git_renames import Renames
 from ratchets.renames import FAMILY_COMPONENTS, FAMILY_KINDS, Follows, moved_family, moved_from, moved_key, new_family_within_limit  # noqa: F401  (re-exported)
 
@@ -219,9 +220,9 @@ def falls(spec: Spec, current: Rows, baseline: Rows) -> List[str]:
     return out
 
 
-def unjustified_growth(spec: Spec, rng: str, baseline: Rows, renames: Follows) -> bool:
+def unjustified_growth(spec: Spec, rng: str, baseline: Rows, renames: Follows, repo: tool_git.GitRepo) -> bool:
     """Whether `rng` grew the baseline in some trailer's kinds with no commit justifying it; says so."""
-    old_text = trailers.text_at(rng.split("..")[0], spec.baseline)
+    old_text = trailers.text_at(rng.split("..")[0], spec.baseline, repo)
     if not old_text:
         return False
     found = False
@@ -229,14 +230,14 @@ def unjustified_growth(spec: Spec, rng: str, baseline: Rows, renames: Follows) -
         def rose(a: str, b: str, kinds: Tuple[str, ...] = kinds) -> List[str]:
             return growth(spec, kinds, spec.read(a), spec.read(b), renames)
         net_grew = bool(growth(spec, kinds, spec.read(old_text), baseline, renames))  # a step's rise counts though a later step falls it
-        unjustified = trailers.unjustified_rises(rng, spec.baseline, trailer, rose, net_grew=net_grew,
+        unjustified = trailers.unjustified_rises(rng, spec.baseline, trailer, rose, repo, net_grew=net_grew,
                                                  prefix=dict(spec.trailer_prefix).get(trailer, ""))
         if unjustified:
             found = True
             print(f"THE {spec.title} BASELINE GREW in {rng} ({', '.join(kinds)}) with no `{trailer}: <why>` trailer"
                   " on the commit changing it:")
             print("\n".join(f"  - {u}" for u in unjustified))
-            trailers.print_misplaced(rng, trailer, spec.baseline)
+            trailers.print_misplaced(rng, trailer, spec.baseline, repo)
     return found
 
 
@@ -264,14 +265,8 @@ def split_refusals(spec: Spec, rng: str, renames: Follows, repo: tool_git.GitRep
     return out
 
 
-def checkout_repo() -> tool_git.GitRepo:
-    """The repository the ratchet runs in (its working directory's)."""
-    return tool_git.SubprocessGitRepo.here()
-
-
-def say_split_refusals(spec: Spec, ranges: List[str], renames: Follows) -> bool:
+def say_split_refusals(spec: Spec, ranges: List[str], renames: Follows, repo: tool_git.GitRepo) -> bool:
     """Whether a split commit of the ranges raised what its split does not excuse; says each."""
-    repo = checkout_repo()
     found = [r for rng in ranges for r in split_refusals(spec, rng, renames, repo)]
     if found:
         print(f"THE {spec.title} BASELINE GREW in a `Coupling: split of` commit past what the split credit admits:")
@@ -279,9 +274,9 @@ def say_split_refusals(spec: Spec, ranges: List[str], renames: Follows) -> bool:
     return len(found) > 0
 
 
-def unadmitted_rises(spec: Spec, ranges: List[str], baseline: Rows, renames: Follows) -> List[str]:
+def unadmitted_rises(spec: Spec, ranges: List[str], baseline: Rows, renames: Follows, repo: tool_git.GitRepo) -> List[str]:
     """`<range>: <rise>` for what each pushed range raised in the baseline in an unadmitted kind: refused, trailer or not."""
-    return [f"{rng}: {g}" for rng in ranges if spec.unadmitted for old_text in [trailers.text_at(rng.split("..")[0], spec.baseline)]
+    return [f"{rng}: {g}" for rng in ranges if spec.unadmitted for old_text in [trailers.text_at(rng.split("..")[0], spec.baseline, repo)]
             if old_text for g in growth(spec, spec.unadmitted, spec.read(old_text), baseline, renames)]
 
 
@@ -291,10 +286,10 @@ def say_unadmitted_rises(spec: Spec, rises: List[str]) -> bool:
                      rises, spec.hint)
 
 
-def ranges_refused(spec: Spec, ranges: List[str], baseline: Rows, renames: Follows) -> bool:
+def ranges_refused(spec: Spec, ranges: List[str], baseline: Rows, renames: Follows, repo: tool_git.GitRepo) -> bool:
     """Whether a commit of the ranges grew the baseline unjustified, or past its split's credit; says each."""
-    unjustified = [rng for rng in ranges if unjustified_growth(spec, rng, baseline, renames)]
-    return say_split_refusals(spec, ranges, renames) or bool(unjustified)
+    unjustified = [rng for rng in ranges if unjustified_growth(spec, rng, baseline, renames, repo)]
+    return say_split_refusals(spec, ranges, renames, repo) or bool(unjustified)
 
 
 def refused_falls(title: str, baseline: str, update_command: str, down: List[str]) -> bool:
@@ -310,29 +305,25 @@ def refused_falls(title: str, baseline: str, update_command: str, down: List[str
     return True
 
 
-def file_text(path: str) -> Optional[str]:
+def file_text(path: str, files: Files) -> Optional[str]:
     """A checked-in file's text; None when there is none (or no path is named)."""
-    try:
-        with open(path) as f:
-            return f.read()
-    except FileNotFoundError:
-        return None
+    return files.read_text(path) if path and files.is_file(path) else None
 
 
-def baseline_rows(spec: Spec) -> Optional[Rows]:
+def baseline_rows(spec: Spec, files: Files) -> Optional[Rows]:
     """The checked-in baseline's rows; None when there is none."""
-    text = file_text(spec.baseline)
+    text = file_text(spec.baseline, files)
     return None if text is None else spec.read(text)
 
 
-def exception_text(spec: Spec) -> str:
+def exception_text(spec: Spec, files: Files) -> str:
     """The spec's exception table's text ("" with none)."""
-    return file_text(spec.exceptions) or ""
+    return file_text(spec.exceptions, files) or ""
 
 
-def read_baseline(spec: Spec) -> Optional[Rows]:
+def read_baseline(spec: Spec, files: Files) -> Optional[Rows]:
     """The checked-in baseline's rows; None, said, when there is none (a checkout that never recorded one)."""
-    rows = baseline_rows(spec)
+    rows = baseline_rows(spec, files)
     if rows is None:
         print(f"{spec.tool}: no baseline {spec.baseline} -- record the measure first: {spec.update_command}", file=sys.stderr)
     return rows
@@ -352,20 +343,20 @@ def excepted_split(spec: Spec, current: Rows, table: str) -> Tuple[Rows, List[st
     return coupling_reasons.kept_split(current, table, lambda kind, key: kind in spec.kinds and gated(spec, key) and spec.exception_owns(key))
 
 
-def check(spec: Spec, measured: Rows, ranges: List[str]) -> bool:
-    baseline = read_baseline(spec)
+def check(spec: Spec, measured: Rows, ranges: List[str], checkout: Checkout) -> bool:
+    baseline = read_baseline(spec, checkout.files)
     if baseline is None:
         return False
     renames = spec.follows()
-    current, refused = excepted_split(spec, measured, exception_text(spec))
+    current, refused = excepted_split(spec, measured, exception_text(spec, checkout.files))
     ok = not any([
         say_lines(f"{spec.title} GREW past {spec.baseline}:", violations(spec, current, baseline, renames), spec.hint),
         say_lines(f"{spec.title} PAST A LIMIT where no row is admitted:", strict_violations(spec, measured), spec.strict_hint),
         say_lines(f"THE {spec.title} EXCEPTION ROWS ({spec.exceptions}) do not hold:", refused,
                   "A kept key stays at its row's limit: a fall lowers it, a key within its rule strikes its row, a rise is cut"
                   " back or the limit raised (a row loosened, under its kind's trailer)."),
-        ranges_refused(spec, ranges, baseline, renames),
-        say_unadmitted_rises(spec, unadmitted_rises(spec, ranges, baseline, renames)),
+        ranges_refused(spec, ranges, baseline, renames, checkout.repo),
+        say_unadmitted_rises(spec, unadmitted_rises(spec, ranges, baseline, renames, checkout.repo)),
         refused_falls(spec.title, spec.baseline, spec.update_command, falls(spec, current, baseline)),
     ])
     if ok:
@@ -382,10 +373,8 @@ def baseline_text(spec: Spec, current: Rows) -> str:
     return "\n".join(lines) + "\n"
 
 
-def update(spec: Spec, current: Rows) -> None:
-    os.makedirs(os.path.dirname(spec.baseline) or ".", exist_ok=True)
-    with open(spec.baseline, "w") as f:
-        f.write(baseline_text(spec, current))
+def update(spec: Spec, current: Rows, files: Files) -> None:
+    files.write_text(spec.baseline, baseline_text(spec, current))
     print(f"{spec.tool}: wrote {spec.baseline} -- a rise is committed with its kind's trailer")
 
 
@@ -400,11 +389,11 @@ def say_rises(tool: str, baseline: str, rises: List[str]) -> bool:
     return True
 
 
-def update_saying_rises(spec: Spec, measured: Rows) -> bool:
+def update_saying_rises(spec: Spec, measured: Rows, files: Files) -> bool:
     """`update`, then whether the baseline it replaced took no rise (False: each said, see say_rises). The keys the spec's
     exception table holds are the table's: never written to the baseline."""
-    current = excepted_split(spec, measured, exception_text(spec))[0]
-    old = baseline_rows(spec)
+    current = excepted_split(spec, measured, exception_text(spec, files))[0]
+    old = baseline_rows(spec, files)
     refused = growth(spec, spec.unadmitted, old, current, spec.follows()) if old else []
     if refused:
         print(f"{spec.tool}: refusing to record a rise -- no trailer admits one of {', '.join(spec.unadmitted)}; cut the code back"
@@ -412,28 +401,27 @@ def update_saying_rises(spec: Spec, measured: Rows) -> bool:
         print("\n".join(f"  - {r}" for r in refused), file=sys.stderr)
         return False
     rises = growth(spec, spec.kinds, old, current, spec.follows()) if old else []
-    update(spec, current)
+    update(spec, current, files)
     return not say_rises(spec.tool, spec.baseline, rises)
 
 
-def vacuous(spec: Spec, current: Rows) -> Optional[str]:
+def vacuous(spec: Spec, current: Rows, checkout: Checkout) -> Optional[str]:
     """Why the measurement is too thin to judge or record (the registry's floors of this spec's baseline), None if it is not."""
-    return floors.vacuity(spec.baseline, current, baseline_rows(spec) or {}, config.load())
+    return floors.vacuity(spec.baseline, current, baseline_rows(spec, checkout.files) or {}, checkout.registry)
 
 
-def run(spec: Spec, command: str, current_file: str, ranges: List[str]) -> int:
+def run(spec: Spec, command: str, current_file: str, ranges: List[str], checkout: Checkout) -> int:
     """`check` (exit 1 on a violation) or `update`; 2 on an error or a vacuous measurement (could not measure: neither
     judged nor recorded)."""
     try:
-        with open(current_file) as f:
-            current = spec.read(f.read())
-        thin = vacuous(spec, current)
+        current = spec.read(checkout.files.read_text(current_file))
+        thin = vacuous(spec, current, checkout)
         if thin:
             print(f"{spec.tool}: could not measure: {thin}", file=sys.stderr)
             return 2
         if command == "update":
-            return int(not update_saying_rises(spec, current))
-        return 0 if check(spec, current, ranges) else 1
+            return int(not update_saying_rises(spec, current, checkout.files))
+        return 0 if check(spec, current, ranges, checkout) else 1
     except (OSError, ValueError, subprocess.CalledProcessError) as e:
         print(f"{spec.tool}: {e}", file=sys.stderr)
         return 2

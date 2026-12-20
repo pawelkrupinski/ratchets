@@ -10,6 +10,7 @@ import tempfile
 import unittest
 
 from ratchets import config, reasons, tables, tool_git
+from ratchets.seams.tool_files import Files, LocalDisk
 from scratch_git import ScratchRepositoryCase, scratch_git
 
 WHY = "settlement poller: decides which sends to re-drive and reads the ledger in the same pass on purpose"
@@ -56,10 +57,27 @@ class ConfigTest(unittest.TestCase):
 
     def test_no_file_is_the_defaults_and_the_environment_names_another(self) -> None:
         with tempfile.TemporaryDirectory() as root:
-            self.assertEqual(config.DEFAULT_TRAILERS, config.load(root, {}).trailers)
+            files = Files(LocalDisk(), root)
+            self.assertEqual(config.DEFAULT_TRAILERS, config.load(files, root, {}).trailers)
             with open(os.path.join(root, "other.tsv"), "w") as f:
                 f.write("trailer\tPure-Move\ta move\n")
-            self.assertIn("Pure-Move", config.load(root, {"RATCHETS_CONFIG": "other.tsv"}).trailers)
+            self.assertIn("Pure-Move", config.load(files, root, {"RATCHETS_CONFIG": "other.tsv"}).trailers)
+
+
+class ConfigInMemoryTest(unittest.TestCase):
+    def test_the_registry_is_read_through_the_injected_files_and_the_environment_names_the_file(self) -> None:
+        files = Files.in_memory("/work")
+        self.assertEqual(config.Config(), config.load(files, "/work", {}))
+        files.write_text("/work/ratchets.tsv", "trailer\tPure-Move\ta move\n")
+        files.write_text("/work/other.tsv", "setting\tgate-workflow\tother.yml\n")
+        self.assertIn("Pure-Move", config.load(files, "/work", {}).trailers)
+        self.assertEqual("other.yml", config.load(files, "/work", {"RATCHETS_CONFIG": "other.tsv"}).setting("gate-workflow"))
+
+    def test_a_malformed_registry_file_names_its_path_and_line(self) -> None:
+        files = Files.in_memory("/work")
+        files.write_text("/work/ratchets.tsv", "bogus\tx\ty\n")
+        with self.assertRaisesRegex(ValueError, r"/work/ratchets.tsv:1: unknown row kind"):
+            config.load(files, "/work", {})
 
 
 class TablesTest(unittest.TestCase):

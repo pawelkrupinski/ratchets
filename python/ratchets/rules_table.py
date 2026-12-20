@@ -17,7 +17,7 @@ import dataclasses
 import os
 from typing import Dict, FrozenSet, List, Optional, Set, Tuple
 
-from ratchets import config
+from ratchets.seams.tool_files import Files
 
 DEFAULTS = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
                         "defaults", "design-rules.defaults.tsv")
@@ -132,18 +132,15 @@ def parse(text: str, table: str = "design rules") -> Rules:
     return rows.rules()
 
 
-def with_defaults(text: str, table: str = "design rules") -> Rules:
-    """The library's defaults, then `text`'s rows over them."""
+def with_defaults(files: Files, text: str, table: str = "design rules") -> Rules:
+    """The library's defaults (read through `files`), then `text`'s rows over them."""
     rows = Collected()
-    with open(DEFAULTS, encoding="utf-8") as f:
-        collect(rows, f.read(), DEFAULTS)
+    collect(rows, files.read_text(DEFAULTS), DEFAULTS)
     collect(rows, text, table)
     return rows.rules()
 
 
-def load(root: str, table: Optional[str] = None) -> Rules:
-    """The defaults and the rules of `table` (relative to `root`; by default the registry's `design-rules` setting). A
-    consumer naming a table that is not there is an error (exit 2), never the defaults alone."""
-    table = table or config.load(root).setting("design-rules")
-    with open(os.path.join(root, table), encoding="utf-8") as f:
-        return with_defaults(f.read(), table)
+def load(files: Files, table: str) -> Rules:
+    """The defaults and the rules of `table` (a path against `files`' base: the registry's `design-rules` setting). A consumer
+    naming a table that is not there is an error (exit 2), never the defaults alone."""
+    return with_defaults(files, files.read_text(table), table)

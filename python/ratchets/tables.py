@@ -27,7 +27,8 @@ import subprocess
 import sys
 from typing import Callable, Dict, List, Mapping, Optional, Sequence, Tuple
 
-from ratchets import config, exemptions, tool_git, trailers
+from ratchets import config, exemptions, tool_git, tool_process, trailers
+from ratchets.seams.tool_files import Files
 
 Key = Tuple[str, str]
 IDENTIFIER_PATH = re.compile(r"^[A-Za-z_][\w$]*(\.[A-Za-z_][\w$]*)*$")
@@ -91,20 +92,20 @@ def key_problems(entry: config.TableConfig, text: str) -> List[str]:
     return out
 
 
-def measured_rows(paths: Sequence[str]) -> Dict[Key, float]:
+def measured_rows(paths: Sequence[str], files: Files) -> Dict[Key, float]:
     """Every `kind<TAB>key<TAB>value` row of the measured files. ValueError (exit 2): a file missing or empty, a line that is
     no row -- a measure's output that cannot be read is no measure, never a table with every row stale."""
     out: Dict[Key, float] = {}
     for path in paths:
-        if not os.path.isfile(path) or os.path.getsize(path) == 0:
+        text = files.read_text_or(path, "")
+        if not text:
             raise ValueError(f"measured rows {path} are missing or empty: measure first")
-        with open(path, encoding="utf-8") as handle:
-            rows = exemptions.measured_rows(handle.read())
-        out.update(rows)
+        out.update(exemptions.measured_rows(text))
     return out
 
 
-def refusals(entry: config.TableConfig, text: str, measured: Optional[Mapping[Key, float]], ranges: Sequence[str]) -> List[str]:
+def refusals(entry: config.TableConfig, text: str, measured: Optional[Mapping[Key, float]], ranges: Sequence[str],
+             repo: Optional[tool_git.GitRepo] = None) -> List[str]:
     """Why the table refuses: its rows (key form, date, why, kind), the measure when one is given (`None`: rows only), and the
     ranges' trailers. ValueError for a table that cannot be read."""
     unreadable = unreadable_rows(entry, text)
@@ -113,7 +114,7 @@ def refusals(entry: config.TableConfig, text: str, measured: Optional[Mapping[Ke
     table = table_of(entry)
     judged: Callable[[str], bool] = (lambda _: True) if measured is not None else (lambda _: False)
     of_kinds = {k: v for k, v in (measured or {}).items() if k[0] in table.kinds}
-    return key_problems(entry, text) + exemptions.refusals(table, text, of_kinds, ranges, judged)
+    return key_problems(entry, text) + exemptions.refusals(table, text, of_kinds, ranges, judged, repo)
 
 
 def chosen(registry: config.Config, paths: Sequence[str]) -> List[config.TableConfig]:
@@ -128,12 +129,13 @@ def chosen(registry: config.Config, paths: Sequence[str]) -> List[config.TableCo
     return [e for e in entries if e is not None]
 
 
-def check(registry: config.Config, root: str, paths: Sequence[str], currents: Sequence[str], ranges: Sequence[str]) -> int:
-    measured = measured_rows(currents) if currents else None
+def check(registry: config.Config, files: Files, repo: tool_git.GitRepo, paths: Sequence[str], currents: Sequence[str],
+          ranges: Sequence[str]) -> int:
+    measured = measured_rows(currents, files) if currents else None
     failed = False
     for entry in chosen(registry, paths):
-        text = exemptions.text_of(root, entry.path)
-        found = refusals(entry, text, measured, ranges)
+        text = exemptions.text_of(files, entry.path)
+        found = refusals(entry, text, measured, ranges, repo)
         rows = len(exemptions.parse(text))
         if found:
             failed = True
@@ -168,9 +170,9 @@ def main(argv: Sequence[str]) -> int:
     parser.add_argument("--range", action="append", default=[])
     parser.add_argument("--message", default="")
     args = parser.parse_args(argv)
-    root = os.getcwd()
+    files, repo = Files.here(), tool_git.SubprocessGitRepo.here()  # the composition root
     try:
-        registry = config.load(root)
+        registry = config.load(files, os.getcwd(), tool_process.environment())
         if args.command == "list":
             for entry in chosen(registry, args.table):
                 print(f"{entry.path}\t{','.join(entry.kinds)}")
@@ -178,10 +180,8 @@ def main(argv: Sequence[str]) -> int:
         if args.command == "staged":
             if not args.message:
                 raise ValueError("staged needs --message FILE")
-            with open(args.message, encoding="utf-8") as f:
-                message = f.read()
-            return staged(registry, args.table, message, tool_git.SubprocessGitRepo.here())
-        return check(registry, root, args.table, args.current, args.range)
+            return staged(registry, args.table, files.read_text(args.message), repo)
+        return check(registry, files, repo, args.table, args.current, args.range)
     except (OSError, ValueError, subprocess.CalledProcessError, tool_git.Failed) as error:
         print(f"tables: could not check: {error}", file=sys.stderr)
         return 2

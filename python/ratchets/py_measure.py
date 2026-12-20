@@ -60,11 +60,12 @@ def file_rows(sources: Dict[str, str], tokens: Tokens, edges: Dict[str, Set[str]
     return rows + copies_rows(tokens) + [("cycle", "|".join(members), len(members)) for members in imports.cycles(edges)]
 
 
-def measure(sources: Dict[str, str]) -> Tuple[List[Row], List[str]]:
-    """Every row of the sources (all of them, past a limit or not), and the notes on files that did not parse."""
+def measure(sources: Dict[str, str], library: str) -> Tuple[List[Row], List[str]]:
+    """Every row of the sources (all of them, past a limit or not), and the notes on files that did not parse; `library` is the
+    registry's `python-library` setting, where an import may also resolve."""
     trees, unparsed = parse_all(sources)
     tokens = {p: py_clones.tokens_of(text) for p, text in sources.items()}
-    return function_rows(trees) + file_rows(sources, tokens, imports.graph(trees)), unparsed
+    return function_rows(trees) + file_rows(sources, tokens, imports.graph(trees, library)), unparsed
 
 
 def over_limit(rows: List[Row], limits: Dict[str, float]) -> List[Row]:

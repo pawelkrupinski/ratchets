@@ -10,6 +10,8 @@ from typing import Callable, List, Tuple
 from ratchets import baseline_ratchet
 from ratchets import config
 from ratchets import tool_git
+from ratchets import tool_process
+from ratchets.checkout import Checkout
 from ratchets.seams.tool_files import Files
 
 SCANNED = "python-files"
@@ -20,15 +22,15 @@ def current_text(rows: List[Row], scanned: int) -> str:
     return "".join(f"{k}\t{key}\t{baseline_ratchet.show(v)}\n" for k, key, v in rows + [("scanned", SCANNED, scanned)])
 
 
-def judge(spec: baseline_ratchet.Spec, rows: List[Row], scanned: int, command: str, ranges: List[str], files: Files) -> int:
+def judge(spec: baseline_ratchet.Spec, rows: List[Row], scanned: int, command: str, ranges: List[str], checkout: Checkout) -> int:
     """`check` or `update` of the spec over the measured rows: the engine's exit code (0 holds, 1 violation, 2 could not measure)."""
-    with files.scratch("ratchet-") as scratch:
+    with checkout.files.scratch("ratchet-") as scratch:
         current = os.path.join(scratch, "current.tsv")
-        files.write_text(current, current_text(rows, scanned))
-        return baseline_ratchet.run(spec, command, current, ranges)
+        checkout.files.write_text(current, current_text(rows, scanned))
+        return baseline_ratchet.run(spec, command, current, ranges, checkout)
 
 
-def main(name: str, doc: str, ratchet: Callable[[tool_git.Git, config.Config, str, List[str], Files], int], argv: List[str]) -> int:
+def main(name: str, doc: str, ratchet: Callable[[tool_git.Git, Checkout, str, List[str]], int], argv: List[str]) -> int:
     """The command line every gate shares: `check|update [--root DIR] [--range A..B]...`; exit 2 on an error."""
     parser = argparse.ArgumentParser(description=doc, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("command", choices=("check", "update"))
@@ -38,7 +40,9 @@ def main(name: str, doc: str, ratchet: Callable[[tool_git.Git, config.Config, st
     root = os.path.abspath(args.root)
     os.chdir(root)
     try:
-        return ratchet(tool_git.Git.here(root), config.load(root), args.command, args.range, Files.here())
+        files, git = Files.here(), tool_git.Git.here(root)
+        registry = config.load(files, root, tool_process.environment())
+        return ratchet(git, Checkout(files, tool_git.SubprocessGitRepo(git), registry), args.command, args.range)
     except (OSError, ValueError, RuntimeError, tool_git.Failed) as e:
         print(f"{name}: {e}", file=sys.stderr)
         return 2

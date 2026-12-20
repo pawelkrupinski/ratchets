@@ -12,14 +12,10 @@ import ast
 import os
 from typing import Dict, List, Optional, Set, Tuple
 
-from ratchets import config
 
-
-
-def in_library(relative: str) -> Tuple[str, ...]:
+def in_library(relative: str, library: str) -> Tuple[str, ...]:
     """`relative` inside the shared library directory an import may resolve to (the registry's `python-library`); none
-    when the consumer names no library."""
-    library = config.load().setting("python-library")
+    when the consumer names no library (`library` empty)."""
     return (os.path.join(library, relative),) if library else ()
 
 
@@ -38,32 +34,32 @@ def imported_names(tree: ast.AST) -> Set[str]:
     return {n for node in ast.walk(tree) for n in statement_names(node) if n.split(".")[0] != "__future__"}
 
 
-def resolve(importer: str, name: str, by_name: Dict[str, List[str]]) -> Optional[str]:
+def resolve(importer: str, name: str, by_name: Dict[str, List[str]], library: str) -> Optional[str]:
     """The measured file a (dotted) module name is: `a.b.c` as a/b/c.py beside the importer or in the library, else
     its package `a.b`'s; a single name also as any one measured file of that name."""
     if "." in name:
         relative = name.replace(".", "/") + ".py"
         candidates = by_name.get(os.path.basename(relative), [])
-        for preferred in (os.path.join(os.path.dirname(importer), relative), *in_library(relative)):
+        for preferred in (os.path.join(os.path.dirname(importer), relative), *in_library(relative, library)):
             if preferred in candidates:
                 return preferred
         return None
     own = os.path.join(os.path.dirname(importer), name + ".py")
     candidates = by_name.get(name + ".py", [])
-    for preferred in (own, *in_library(name + ".py")):
+    for preferred in (own, *in_library(name + ".py", library)):
         if preferred in candidates:
             return preferred
     return candidates[0] if len(candidates) == 1 else None
 
 
-def graph(trees: Dict[str, ast.AST]) -> Dict[str, Set[str]]:
-    """file -> the measured files it imports."""
+def graph(trees: Dict[str, ast.AST], library: str) -> Dict[str, Set[str]]:
+    """file -> the measured files it imports (`library`: the registry's `python-library` setting)."""
     by_name: Dict[str, List[str]] = {}
     for path in trees:
         by_name.setdefault(os.path.basename(path), []).append(path)
     edges: Dict[str, Set[str]] = {}
     for path, tree in trees.items():
-        targets = {resolve(path, name, by_name) for name in imported_names(tree)}
+        targets = {resolve(path, name, by_name, library) for name in imported_names(tree)}
         edges[path] = {t for t in targets if t is not None and t != path}
     return edges
 

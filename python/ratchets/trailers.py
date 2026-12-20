@@ -27,8 +27,9 @@ down for it and nobody worked the red for a day): a commit that only collects ev
 THE KNOWN KEYS are config.DEFAULT_TRAILERS and the registry's `trailer` rows (ratchets.tsv). `refusal(text)` is what a
 commit-msg hook says of a message, before the commit exists.
 
-Every reading takes the repository as a `tool_git.GitRepo`: the unit tests hand it an InMemoryGitRepo; a caller passing
-none reads the checkout it runs in (`repository`)."""
+Every reading takes the repository as a `tool_git.GitRepo` and the trailer keys or plumbing rows from the registry
+(`config.Config`) its caller read once: the unit tests hand an InMemoryGitRepo and a parsed registry; `main` is the
+composition root."""
 
 from __future__ import annotations
 
@@ -37,17 +38,8 @@ import re
 import sys
 from typing import Callable, Iterable, List, NamedTuple, Optional, Set, Tuple
 
-from ratchets import config, tool_git
-
-
-def known_keys() -> Tuple[str, ...]:
-    """Every trailer key a ratchet or commit rule of this checkout reads (the registry's, read once per process)."""
-    return config.load().trailers
-
-
-def plumbing() -> Tuple[str, ...]:
-    """CI and report plumbing: what a commit collecting a red's evidence touches, and a fix seldom does alone."""
-    return config.load().plumbing
+from ratchets import config, tool_git, tool_process
+from ratchets.seams.tool_files import Files
 
 
 def key_line(keys: Iterable[str]) -> "re.Pattern[str]":
@@ -60,14 +52,9 @@ class Misplaced(NamedTuple):
     text: str   # the line as written, stripped
 
 
-def repository(repo: Optional[tool_git.GitRepo]) -> tool_git.GitRepo:
-    """`repo`, or the checkout this process runs in: the default of a caller not yet handing one."""
-    return repo if repo is not None else tool_git.SubprocessGitRepo.here()
-
-
-def parsed(message: str, repo: Optional[tool_git.GitRepo] = None) -> Set[Tuple[str, str]]:
+def parsed(message: str, repo: tool_git.GitRepo) -> Set[Tuple[str, str]]:
     """(key lowercased, value) of every trailer git reads from `message`."""
-    return {(k.lower(), v) for k, v in repository(repo).parse_trailers(message)}
+    return {(k.lower(), v) for k, v in repo.parse_trailers(message)}
 
 
 def _candidates(lines: List[str], keys: Iterable[str]) -> List[Tuple[int, "re.Match[str]"]]:
@@ -90,9 +77,10 @@ def _unread(m: "re.Match[str]", number: int, start: int, read: Set[Tuple[str, st
     return bool(m.group(1)) or number < start or not any(k == key and v.startswith(value) for k, v in read)
 
 
-def misplaced(message: str, keys: Optional[Iterable[str]] = None, repo: Optional[tool_git.GitRepo] = None) -> List[Misplaced]:
-    """Each line of `message` (the subject aside) starting with one of `keys` that git does not read as a trailer."""
-    asked = tuple(keys) if keys is not None else known_keys()
+def misplaced(message: str, keys: Iterable[str], repo: tool_git.GitRepo) -> List[Misplaced]:
+    """Each line of `message` (the subject aside) starting with one of `keys` (the registry's `trailers`) that git does not
+    read as a trailer."""
+    asked = tuple(keys)
     lines = message.splitlines()
     candidates = _candidates(lines, asked)
     if not candidates:
@@ -101,10 +89,10 @@ def misplaced(message: str, keys: Optional[Iterable[str]] = None, repo: Optional
 
 
 def unread_among(lines: List[str], candidates: List[Tuple[int, "re.Match[str]"]], read: Set[Tuple[str, str]],
-                 keys: Optional[Iterable[str]] = None) -> List[Misplaced]:
+                 keys: Iterable[str]) -> List[Misplaced]:
     """The candidate lines git does not read as trailers, given the (key, value) pairs it read from the message."""
     start = block_start(lines)
-    canonical = {k.lower(): k for k in (keys if keys is not None else known_keys())}
+    canonical = {k.lower(): k for k in keys}
     return [Misplaced(canonical.get(m.group(2).lower(), m.group(2)), number, lines[number - 1].strip())
             for number, m in candidates if _unread(m, number, start, read)]
 
@@ -114,27 +102,26 @@ def explain(m: Misplaced) -> str:
             " Co-Authored-By, no blank line between); git does not read it as a trailer")
 
 
-def message_of(sha: str, repo: Optional[tool_git.GitRepo] = None) -> str:
-    return repository(repo).message(sha)
+def message_of(sha: str, repo: tool_git.GitRepo) -> str:
+    return repo.message(sha)
 
 
-def misplaced_notes(rng: str, key: str, path: Optional[str] = None, repo: Optional[tool_git.GitRepo] = None) -> List[str]:
+def misplaced_notes(rng: str, key: str, path: Optional[str], repo: tool_git.GitRepo) -> List[str]:
     """`<sha9>: found ...` for every `key:` line of a commit of `rng` (changing `path`, when given) that git does not
     read as a trailer: why a ratchet refusing for want of `key` saw none."""
-    repo = repository(repo)
     shas = repo.commits(rng, [path] if path else [])
     return [f"{sha[:9]}: {explain(m)}" for sha in shas for m in misplaced(repo.message(sha), (key,), repo)]
 
 
-def print_misplaced(rng: str, key: str, path: Optional[str] = None) -> None:
+def print_misplaced(rng: str, key: str, path: Optional[str], repo: tool_git.GitRepo) -> None:
     """Says misplaced_notes, indented: under a ratchet's refusal for want of `key`."""
-    for note in misplaced_notes(rng, key, path):
+    for note in misplaced_notes(rng, key, path, repo):
         print(f"  {note}")
 
 
-def carries(sha: str, key: str, repo: Optional[tool_git.GitRepo] = None, prefix: str = "") -> bool:
+def carries(sha: str, key: str, repo: tool_git.GitRepo, prefix: str = "") -> bool:
     """Whether commit `sha` carries a non-empty `key:` trailer (git's reading: the final trailer block) starting with `prefix`."""
-    return counted(repository(repo).trailer_values(sha, key), prefix)
+    return counted(repo.trailer_values(sha, key), prefix)
 
 
 def counted(values: List[str], prefix: str) -> bool:
@@ -142,14 +129,14 @@ def counted(values: List[str], prefix: str) -> bool:
     return any(v.strip().startswith(prefix) and bool(v.strip()) for v in values)
 
 
-def text_at(rev: str, path: str, repo: Optional[tool_git.GitRepo] = None) -> str:
+def text_at(rev: str, path: str, repo: tool_git.GitRepo) -> str:
     """`path` at `rev`, "" where it does not exist (or `rev` does not: a root commit's parent)."""
-    return repository(repo).show(rev, path) or ""
+    return repo.show(rev, path) or ""
 
 
-def exists_at(rev: str, path: str, repo: Optional[tool_git.GitRepo] = None) -> bool:
+def exists_at(rev: str, path: str, repo: tool_git.GitRepo) -> bool:
     """Whether `path` exists at `rev` (an empty file does: text_at's "" does not say)."""
-    return repository(repo).exists(rev, path)
+    return repo.exists(rev, path)
 
 
 def _own_rise(sha: str, path: str, rose: Callable[[str, str], List[str]], repo: tool_git.GitRepo) -> List[str]:
@@ -161,7 +148,7 @@ def _own_rise(sha: str, path: str, rose: Callable[[str, str], List[str]], repo: 
 
 
 def unjustified_rises(rng: str, path: str, key: str, rose: Callable[[str, str], List[str]],
-                      repo: Optional[tool_git.GitRepo] = None, net_grew: bool = True, prefix: str = "") -> List[str]:
+                      repo: tool_git.GitRepo, net_grew: bool = True, prefix: str = "") -> List[str]:
     """The commits of `rng` whose own change to `path` grows it (`rose(its parent's text, its text)`, the ratchet's growth,
     non-empty) and that carry no `key:` trailer, oldest first: `<sha9> <subject>: <its rise>` each (THE ATTRIBUTION RULE,
     above). A commit creating or deleting `path` is no step (the range's own check has no baseline to compare). When no
@@ -169,7 +156,6 @@ def unjustified_rises(rng: str, path: str, key: str, rose: Callable[[str, str], 
     range changing `path` must carry the trailer (only when `net_grew`: the range's own text grew). A step's rise counts
     though a later commit of the push falls it back (net zero): the commit baked it in. Empty when every rise is
     justified where it was made. A `prefix` counts only a trailer starting with it (`Coupling: split of`)."""
-    repo = repository(repo)
     changed = repo.commits(rng, [path], reverse=True)
     rises = {sha: _own_rise(sha, path, rose, repo) for sha in changed}
     refused = [f"{sha[:9]} {repo.subject(sha)}: " + "; ".join(own)
@@ -179,31 +165,31 @@ def unjustified_rises(rng: str, path: str, key: str, rose: Callable[[str, str], 
     return refused
 
 
-def plumbing_only(paths: Iterable[str]) -> bool:
-    """Every path is CI or report plumbing (the registry's `plumbing` rows), or Markdown; never with no plumbing rows."""
-    paths, prefixes = list(paths), plumbing()
+def plumbing_only(paths: Iterable[str], plumbing: Tuple[str, ...]) -> bool:
+    """Every path is CI or report plumbing (the registry's `plumbing` rows, `plumbing` here), or Markdown; never with no plumbing rows."""
+    paths, prefixes = list(paths), plumbing
     return bool(paths) and bool(prefixes) and all(p.startswith(prefixes) or p.endswith(".md") for p in paths)
 
 
-def diagnoses_hint(sha: str, repo: tool_git.GitRepo) -> Optional[str]:
+def diagnoses_hint(sha: str, repo: tool_git.GitRepo, plumbing: Tuple[str, ...]) -> Optional[str]:
     """The suggestion for a `Fixes-Red:` commit of plumbing alone (DIAGNOSTICS ARE NO FIX), or None."""
     if not repo.trailer_values(sha, "Fixes-Red"):
         return None
     paths = repo.changed_in(sha)
-    if not plumbing_only(paths):
+    if not plumbing_only(paths, plumbing):
         return None
     return ("it says `Fixes-Red:` but touches only CI or report plumbing (" + ", ".join(paths[:3])
             + (", ..." if len(paths) > 3 else "") + "): if it only collects evidence, say `Diagnoses-Red: <run>` "
             "instead -- a Fixes-Red moves the red to fix-pending and stands its fixer down")
 
 
-def lint(ranges: List[str], repo: tool_git.GitRepo) -> List[str]:
+def lint(ranges: List[str], repo: tool_git.GitRepo, registry: config.Config) -> List[str]:
     """Every warning `lint` says of the ranges' commits, oldest first."""
     out: List[str] = []
     for rng in ranges:
         for sha in repo.commits(rng, reverse=True):
-            out += [f"trailers: {sha[:9]}: {explain(m)}" for m in misplaced(repo.message(sha), repo=repo)]
-            hint = diagnoses_hint(sha, repo)
+            out += [f"trailers: {sha[:9]}: {explain(m)}" for m in misplaced(repo.message(sha), registry.trailers, repo)]
+            hint = diagnoses_hint(sha, repo, registry.plumbing)
             if hint:
                 out.append(f"trailers: {sha[:9]}: {hint}")
     return out
@@ -220,9 +206,9 @@ def without_git_comments(text: str) -> str:
     return "\n".join(kept) + "\n"
 
 
-def refusal(text: str, repo: Optional[tool_git.GitRepo] = None) -> str:
+def refusal(text: str, keys: Iterable[str], repo: tool_git.GitRepo) -> str:
     """What the commit-msg hook says of a message being committed: empty when every known trailer is placed."""
-    found = misplaced(without_git_comments(text), repo=repo)
+    found = misplaced(without_git_comments(text), keys, repo)
     if not found:
         return ""
     lines = [f"commit-msg: {explain(m)}" for m in found]
@@ -241,8 +227,12 @@ def main(argv: List[str]) -> int:
         print("usage: trailers.py lint --range A..B [--range ...]", file=sys.stderr)
         return 2
     try:
-        for warning in lint(argv[2::2], tool_git.SubprocessGitRepo.here()):
+        registry = config.load(Files.here(), os.getcwd(), tool_process.environment())
+        for warning in lint(argv[2::2], tool_git.SubprocessGitRepo.here(), registry):
             print(warning, file=sys.stderr)
+    except (OSError, ValueError) as e:
+        print(f"trailers: could not read the registry: {e}", file=sys.stderr)
+        return 2
     except tool_git.Failed as e:
         print(f"trailers: could not read the range: {(e.stderr or '').strip() or e}", file=sys.stderr)
     return 0

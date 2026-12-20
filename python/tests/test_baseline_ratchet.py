@@ -10,7 +10,7 @@ import sys
 import tempfile
 import unittest
 
-from scratch_git import scratch_git, scratch_repo  # noqa: E402
+from scratch_git import real_checkout, real_files, scratch_git, scratch_repo  # noqa: E402
 from ratchets import baseline_ratchet
 
 
@@ -25,7 +25,7 @@ class NoBaselineTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as work:
             err = io.StringIO()
             with contextlib.redirect_stderr(err):
-                ok = baseline_ratchet.check(spec(os.path.join(work, "nowhere.tsv")), {("limit", "cognitive"): 10.0}, [])
+                ok = baseline_ratchet.check(spec("nowhere.tsv"), {("limit", "cognitive"): 10.0}, [], real_checkout(work))
         self.assertFalse(ok)
         self.assertIn("demo: no baseline", err.getvalue())
         self.assertIn("demo --update", err.getvalue())
@@ -46,7 +46,8 @@ class RiseOffsetByALaterFallTest(unittest.TestCase):
         baseline = baseline_ratchet.parse(f"limit\tcognitive\t10\ncognitive\ta.py:f\t{final}\n")
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
-            found = baseline_ratchet.unjustified_growth(spec("baseline.tsv"), rng, baseline, baseline_ratchet.Renames())
+            found = baseline_ratchet.unjustified_growth(spec("baseline.tsv"), rng, baseline, baseline_ratchet.Renames(),
+                                                        real_checkout(self.work).repo)
         return found, out.getvalue()
 
     def test_a_rise_the_next_commit_falls_back_is_refused_without_its_trailer(self) -> None:
@@ -76,7 +77,7 @@ class UpdateRisesTest(unittest.TestCase):
                 f.write(old)
             err = io.StringIO()
             with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
-                ok = baseline_ratchet.update_saying_rises(spec(path), current)
+                ok = baseline_ratchet.update_saying_rises(spec("baseline.tsv"), current, real_files(work))
             with open(path) as f:
                 return ok, err.getvalue(), f.read()
 
@@ -130,7 +131,7 @@ class UnadmittedKindTest(unittest.TestCase):
                 out = io.StringIO()
                 with contextlib.redirect_stdout(out):
                     ok = baseline_ratchet.check(self.unadmitting("baseline.tsv"), baseline_ratchet.parse(self.baseline(sync, lock)),
-                                                [f"{commits[0]}..{commits[1]}"])
+                                                [f"{commits[0]}..{commits[1]}"], real_checkout(work))
             finally:
                 os.chdir(cwd)
         return ok, out.getvalue()
@@ -157,7 +158,8 @@ class UnadmittedKindTest(unittest.TestCase):
             err = io.StringIO()
             with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
                 ok = baseline_ratchet.update_saying_rises(
-                    self.unadmitting(path), {("limit", "sync"): 0.0, ("limit", "lock"): 0.0, ("sync", "a.py"): 2.0, ("lock", "a.py"): 1.0})
+                    self.unadmitting("baseline.tsv"), {("limit", "sync"): 0.0, ("limit", "lock"): 0.0, ("sync", "a.py"): 2.0, ("lock", "a.py"): 1.0},
+                    real_files(work))
             with open(path) as f:
                 written = f.read()
         self.assertFalse(ok)

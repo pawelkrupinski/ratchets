@@ -18,6 +18,7 @@ import unittest
 from contextlib import redirect_stderr, redirect_stdout
 
 from ratchets import gate_base as gate
+from ratchets import tool_git, tool_http
 
 # Every scratch git command reads no user or system config, commits as a fixed, unsigned identity, and starts no
 # background gc or maintenance: a detached child writing into .git while tearDown removes it fails the cleanup with
@@ -47,6 +48,7 @@ class GateBaseTest(unittest.TestCase):
         self.first = self.commit("first")
         self.second = self.commit("second")
         self.git("update-ref", "refs/remotes/origin/main", self.second)
+        self.repo = tool_git.SubprocessGitRepo.here()
 
     def tearDown(self) -> None:
         os.chdir(self.old_cwd)
@@ -72,7 +74,7 @@ class GateBaseTest(unittest.TestCase):
         return self.git("rev-list", "--reverse", f"{base}..{after}").split()
 
     def test_a_cancelled_push_is_judged_by_the_next_run(self) -> None:
-        base = gate.gate_base(self.second, "main", lambda: [self.passed, self.root])
+        base = gate.gate_base(self.second, "main", self.repo, lambda: [self.passed, self.root])
         self.assertEqual(base, self.passed)
         self.assertEqual(self.judged(base, self.second), [self.first, self.second])
 
@@ -80,28 +82,28 @@ class GateBaseTest(unittest.TestCase):
         self.git("checkout", "-q", "-b", "gone", self.root)
         gone = self.commit("force-pushed away")
         self.git("checkout", "-q", "main")
-        self.assertEqual(gate.gate_base(self.second, "main", lambda: [gone, self.passed]), self.passed)
+        self.assertEqual(gate.gate_base(self.second, "main", self.repo, lambda: [gone, self.passed]), self.passed)
 
     def test_a_rerun_of_a_passed_commit_judges_from_the_pass_before(self) -> None:
-        self.assertEqual(gate.gate_base(self.second, "main", lambda: [self.second, self.passed]), self.passed)
+        self.assertEqual(gate.gate_base(self.second, "main", self.repo, lambda: [self.second, self.passed]), self.passed)
 
     def test_main_with_no_passed_ancestor_fails_loudly(self) -> None:
         with self.assertRaises(gate.NoBase):
-            gate.gate_base(self.second, "main", lambda: [])
+            gate.gate_base(self.second, "main", self.repo, lambda: [])
 
     def test_a_new_branch_is_judged_from_its_fork_point(self) -> None:
         self.git("checkout", "-q", "-b", "topic", self.second)
         topic = [self.commit("topic one"), self.commit("topic two")]
-        base = gate.gate_base(topic[-1], "topic", lambda: [])
+        base = gate.gate_base(topic[-1], "topic", self.repo, lambda: [])
         self.assertEqual(base, self.second)
         self.assertEqual(self.judged(base, topic[-1]), topic)
 
     def test_since_wins_and_must_be_an_ancestor(self) -> None:
         def unasked() -> list:
             raise AssertionError("the runs are not read when --since is given")
-        self.assertEqual(gate.gate_base(self.second, "main", unasked, since=self.root), self.root)
+        self.assertEqual(gate.gate_base(self.second, "main", self.repo, unasked, since=self.root), self.root)
         with self.assertRaises(gate.NoBase):
-            gate.gate_base(self.first, "main", unasked, since=self.second)
+            gate.gate_base(self.first, "main", self.repo, unasked, since=self.second)
 
     def test_cli_without_a_token_exits_2_and_prints_no_base(self) -> None:
         os.environ.pop("GITHUB_TOKEN", None)
@@ -130,12 +132,28 @@ class GateBaseTest(unittest.TestCase):
                                      "?branch=main&status=success&per_page=100"])
         self.assertEqual(api.authorization, ["Bearer t0ken"])
 
+    def test_the_runs_are_read_through_the_injected_http_with_the_token_and_a_failure_is_no_base(self) -> None:
+        url = gate.runs_url("https://api.example.test", "owner/example", "ci.yml", "main")
+        http = tool_http.FakeHttp({url: json.dumps({"total_count": 2, "workflow_runs": [{"head_sha": "b"}, {"head_sha": "a"}]}).encode()})
+        with redirect_stderr(io.StringIO()):
+            heads = gate.github_passed_heads(http, "owner/example", "ci.yml", "main", "t0ken", "https://api.example.test")
+        self.assertEqual(["b", "a"], heads)
+        self.assertEqual([(url, "Bearer t0ken")], [(u, h["Authorization"]) for u, h in http.requests])
+        for answer in (tool_http.HttpError("HTTP Error 500"), b"not json", b'{"workflow_runs": [{"id": 1}]}'):
+            with self.subTest(answer=answer), self.assertRaises(gate.NoBase):
+                gate.github_passed_heads(tool_http.FakeHttp({url: answer}), "owner/example", "ci.yml", "main", "t0ken",
+                                         "https://api.example.test")
+
+    def test_passed_heads_need_the_token_and_repository_in_the_environment(self) -> None:
+        with self.assertRaisesRegex(gate.NoBase, "GITHUB_TOKEN"):
+            gate.passed_heads_from({}, tool_http.FakeHttp({}), "ci.yml", "main")
+
     def test_an_unreadable_or_malformed_runs_answer_is_no_base(self) -> None:
         for status, body in [(500, {"message": "boom"}), (200, {"total_count": 0}), (200, ["not", "an", "object"]),
                              (200, {"workflow_runs": [{"id": 1}]})]:
             with self.subTest(status=status, body=body), FakeRunsApi(status, body) as api:
                 with self.assertRaises(gate.NoBase), redirect_stderr(io.StringIO()):
-                    gate.github_passed_heads("owner/example", "ci.yml", "main", "t0ken", api.url)
+                    gate.github_passed_heads(tool_http.UrllibHttp(), "owner/example", "ci.yml", "main", "t0ken", api.url)
 
     def test_cli_reads_the_workflow_and_main_branch_from_the_registry(self) -> None:
         with open("ratchets.tsv", "w") as f:

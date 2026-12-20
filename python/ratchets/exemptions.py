@@ -16,21 +16,16 @@ stale), the reason lint, and whether a measured key with no row is refused (the 
 `refusals` is the one check every table's tool runs."""
 from __future__ import annotations
 
-import os
 import re
 from dataclasses import dataclass, field
 from typing import Callable, Dict, List, Mapping, Optional, Sequence, Set, Tuple
 
 from ratchets import baseline_ratchet
-from ratchets import config
 from ratchets import reasons as coupling_reasons
+from ratchets import tool_git
 from ratchets import trailers
+from ratchets.seams.tool_files import Files
 
-
-
-def design_table(root: Optional[str] = None) -> str:
-    """The design exemptions' table of the checkout `root` (the registry's `design-exemptions` setting)."""
-    return config.load(root).setting("design-exemptions")
 Key = Tuple[str, str]
 Reason = Callable[[str, str], List[str]]  # (key, why) -> what is wrong with the why
 
@@ -52,12 +47,9 @@ def measured_rows(text: str) -> Dict[Key, float]:
     return baseline_ratchet.parse_rows(text, float)
 
 
-def text_of(root: str, table: Optional[str] = None) -> str:
-    path = os.path.join(root, table or design_table(root))
-    if not os.path.isfile(path):
-        return ""
-    with open(path, encoding="utf-8") as f:
-        return f.read()
+def text_of(files: Files, table: str) -> str:
+    """The table's text ("" when the file is absent)."""
+    return files.read_text_or(table, "")
 
 
 def show(value: float) -> str:
@@ -76,12 +68,12 @@ def limit_problems(table_limits: Mapping[Key, Optional[float]], measured: Mappin
 limit_verdict = coupling_reasons.limit_verdict  # why one exempted key's measure is refused against its row's limit
 
 
-def read(root: str, table: Optional[str] = None) -> Dict[Key, Tuple[str, str]]:
-    return parse(text_of(root, table))
+def read(files: Files, table: str) -> Dict[Key, Tuple[str, str]]:
+    return parse(text_of(files, table))
 
 
-def keys(root: str, table: Optional[str] = None) -> Set[Key]:
-    return set(read(root, table))
+def keys(files: Files, table: str) -> Set[Key]:
+    return set(read(files, table))
 
 
 def specific_reason(key: str, why: str) -> List[str]:
@@ -135,20 +127,26 @@ def loosened(before: Optional[float], after: Optional[float]) -> bool:
     return before is not None and (after is None or after > before)
 
 
-def trailer_problems(ranges: Sequence[str], trailer_kinds: Mapping[str, Tuple[str, ...]], table: Optional[str] = None) -> List[str]:
-    """Each row of `table` a commit of `ranges` added or loosened with no trailer of its kind in its final block."""
-    table = table or design_table()
+def trailer_problems(ranges: Sequence[str], trailer_kinds: Mapping[str, Tuple[str, ...]], table: str,
+                     repo: Optional[tool_git.GitRepo]) -> List[str]:
+    """Each row of `table` a commit of `ranges` added or loosened with no trailer of its kind in its final block. ValueError
+    when there are ranges and no `repo` to read them from."""
+    if not ranges:
+        return []
+    if repo is None:
+        raise ValueError(f"the ranges {', '.join(ranges)} need the repository to read their commits from")
     out: List[str] = []
     for rng in ranges:
         for trailer, kinds in trailer_kinds.items():
-            if not added_rows(kinds)(trailers.text_at(rng.split("..")[0], table), trailers.text_at(rng.split("..")[1] or "HEAD", table)):
+            if not added_rows(kinds)(trailers.text_at(rng.split("..")[0], table, repo), trailers.text_at(rng.split("..")[1] or "HEAD", table, repo)):
                 continue
-            out += [f"{u} (no `{trailer}:` trailer)" for u in trailers.unjustified_rises(rng, table, trailer, added_rows(kinds))]
+            out += [f"{u} (no `{trailer}:` trailer)" for u in trailers.unjustified_rises(rng, table, trailer, added_rows(kinds), repo)]
     return out
 
 
-def problems(root: str, ranges: List[str], trailer_kinds: Dict[str, Tuple[str, ...]], table: Optional[str] = None) -> List[str]:
-    return row_problems(read(root, table)) + trailer_problems(ranges, trailer_kinds, table)
+def problems(files: Files, ranges: List[str], trailer_kinds: Dict[str, Tuple[str, ...]], table: str,
+             repo: Optional[tool_git.GitRepo] = None) -> List[str]:
+    return row_problems(read(files, table)) + trailer_problems(ranges, trailer_kinds, table, repo)
 
 
 @dataclass(frozen=True)
@@ -186,12 +184,12 @@ def measure_problems(table: Table, text: str, measured: Mapping[Key, float], jud
 
 
 def refusals(table: Table, text: str, measured: Mapping[Key, float], ranges: Sequence[str] = (),
-             judged: Callable[[str], bool] = lambda _: True) -> List[str]:
+             judged: Callable[[str], bool] = lambda _: True, repo: Optional[tool_git.GitRepo] = None) -> List[str]:
     """THE ONE EXCEPTION CHECK: why `table` (its `text`) refuses the measure -- every row past a rule, excepted or not,
     of the keys `judged` -- and the pushed `ranges`: a row's date or why, a row of a kind the table does not hold, a
     measured key with no row (a table that lists every one), a key off its row's limit or a presence row gone stale, and
-    a row added or loosened without its kind's trailer."""
+    a row added or loosened without its kind's trailer (read from `repo`, needed when there are `ranges`)."""
     rows = parse(text)
     out = row_problems(rows, table.reason)
     out += [f"{kind} {key}: not a {' / '.join(table.kinds)} row" for kind, key in sorted(rows) if kind not in table.kinds]
-    return out + measure_problems(table, text, measured, judged) + trailer_problems(ranges, table.trailers, table.path)
+    return out + measure_problems(table, text, measured, judged) + trailer_problems(ranges, table.trailers, table.path, repo)

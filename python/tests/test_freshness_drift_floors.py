@@ -10,8 +10,8 @@ import tempfile
 import unittest
 from typing import Dict, Tuple
 
-from ratchets import baseline_ratchet, config, drift, floors, freshness
-from scratch_git import commit_all, scratch_repo
+from ratchets import baseline_ratchet, config, drift, floors, freshness, tool_git
+from scratch_git import commit_all, real_checkout, real_files, scratch_repo
 
 RULES = {"suffix": (".scala",), "prefix": ("project/",), "path": ("tables/layers.tsv",)}
 
@@ -41,9 +41,10 @@ class FreshnessTest(unittest.TestCase):
         write(self.root, "README.md", "doc\n", 1000)
         write(self.root, "target/rows.tsv", "x\ty\t1\n", 2000)
         os.utime(self.root, (1000, 1000))
+        self.files, self.git = real_files(self.root), tool_git.Git.here(self.root)
 
     def check(self) -> Tuple[int, str]:
-        return quiet(lambda: freshness.check(self.root, ["target/rows.tsv"], RULES))
+        return quiet(lambda: freshness.check(self.files, self.git, ["target/rows.tsv"], RULES))
 
     def test_rows_measured_after_every_input_are_fresh(self) -> None:
         code, said = self.check()
@@ -63,13 +64,13 @@ class FreshnessTest(unittest.TestCase):
         self.assertEqual(2, self.check()[0])
 
     def test_a_missing_measured_file_or_no_input_rows_cannot_be_judged(self) -> None:
-        self.assertEqual(2, quiet(lambda: freshness.check(self.root, ["target/none.tsv"], RULES))[0])
-        code, said = quiet(lambda: freshness.check(self.root, ["target/rows.tsv"], {"suffix": (), "prefix": (), "path": ()}))
+        self.assertEqual(2, quiet(lambda: freshness.check(self.files, self.git, ["target/none.tsv"], RULES))[0])
+        code, said = quiet(lambda: freshness.check(self.files, self.git, ["target/rows.tsv"], {"suffix": (), "prefix": (), "path": ()}))
         self.assertEqual(2, code)
         self.assertIn("names no measurement input", said)
 
     def test_a_tree_with_no_input_cannot_be_judged(self) -> None:
-        code, said = quiet(lambda: freshness.check(self.root, ["target/rows.tsv"], {"suffix": (".kt",), "prefix": (), "path": ()}))
+        code, said = quiet(lambda: freshness.check(self.files, self.git, ["target/rows.tsv"], {"suffix": (".kt",), "prefix": (), "path": ()}))
         self.assertEqual(2, code)
         self.assertIn("no measurement input found", said)
 
@@ -86,10 +87,11 @@ class DriftTest(unittest.TestCase):
         os.chdir(self.root)
         self.addCleanup(os.chdir, self.old)
         scratch_repo(self.root)
+        self.files, self.repo = real_files(self.root), real_checkout(self.root).repo
         os.makedirs("baselines")
         self.spec = spec("baselines/complexity.tsv")
         self.measured = {("limit", "cognitive"): 10.0, ("cognitive", "a.py:f"): 12.0, ("cognitive", "a.py:g"): 3.0}
-        self.write(drift.expected_text(self.spec, self.measured))
+        self.write(drift.expected_text(self.spec, self.measured, self.files))
         with open("baselines/layers.tsv", "w") as f:
             f.write("hand\n")
         self.base = commit_all(self.root, "base")
@@ -101,7 +103,7 @@ class DriftTest(unittest.TestCase):
 
     def check(self, measured: Dict, ranges=()) -> Tuple[int, str]:
         family = drift.spec_family(self.spec)
-        return quiet(lambda: drift.check({family: drift.expected_text(self.spec, measured)}, self.registry, list(ranges)))
+        return quiet(lambda: drift.check({family: drift.expected_text(self.spec, measured, self.files)}, self.registry, list(ranges), self.files, self.repo))
 
     def test_a_baseline_as_update_writes_it_passes_and_the_hand_written_file_is_said(self) -> None:
         code, said = self.check(self.measured)
@@ -114,7 +116,7 @@ class DriftTest(unittest.TestCase):
         self.assertEqual(1, code)
         self.assertIn("UNRECORDED FALL: cognitive a.py:f committed 12, measured 11", said)
         self.assertIn("Fix: run t --update", said)
-        self.write(drift.expected_text(self.spec, {**self.measured, ("cognitive", "a.py:f"): 14.0}))
+        self.write(drift.expected_text(self.spec, {**self.measured, ("cognitive", "a.py:f"): 14.0}, self.files))
         commit_all(self.root, "hand edit")
         code, said = self.check(self.measured, [f"{self.base}..HEAD"])
         self.assertEqual(1, code)
@@ -127,7 +129,7 @@ class DriftTest(unittest.TestCase):
         self.assertIn("NOT RECORDED: cognitive b.py:h measured 11", said)
 
     def test_the_same_rows_in_another_text_fail(self) -> None:
-        self.write(drift.expected_text(self.spec, self.measured) + "# a comment\n")
+        self.write(drift.expected_text(self.spec, self.measured, self.files) + "# a comment\n")
         code, said = self.check(self.measured)
         self.assertEqual(1, code)
         self.assertIn("the rows are equal but the text is not", said)
@@ -144,7 +146,7 @@ class DriftTest(unittest.TestCase):
         with self.assertRaises(Exception):
             self.check(self.measured, ["0123456789abcdef0123456789abcdef01234567..HEAD"])
         with self.assertRaises(ValueError):
-            drift.check({}, self.registry, [])
+            drift.check({}, self.registry, [], self.files, self.repo)
 
 
 class FloorsTest(unittest.TestCase):
@@ -174,19 +176,20 @@ class FloorsTest(unittest.TestCase):
         with open("ratchets.tsv", "w") as f:
             f.write("floor\tbase.tsv:sources\t100\n")
         s = spec("base.tsv")
+        checkout = real_checkout(root, config.load(real_files(root), root, {}))
         with open("base.tsv", "w") as f:
             f.write("limit\tcognitive\t10\ncognitive\ta.py:f\t12\n")
         with open("rows.tsv", "w") as f:
             f.write("scanned\tsources\t3\nlimit\tcognitive\t10\n")
         for command in ("check", "update"):
-            code, said = quiet(lambda: baseline_ratchet.run(s, command, "rows.tsv", []))
+            code, said = quiet(lambda: baseline_ratchet.run(s, command, "rows.tsv", [], checkout))
             self.assertEqual(2, code, said)
             self.assertIn("could not measure: the measure read 3 sources", said)
         with open("base.tsv") as f:
             self.assertIn("a.py:f", f.read())  # update wrote nothing
         with open("rows.tsv", "w") as f:
             f.write("scanned\tsources\t300\nlimit\tcognitive\t10\ncognitive\ta.py:f\t12\n")
-        code, said = quiet(lambda: baseline_ratchet.run(s, "check", "rows.tsv", []))
+        code, said = quiet(lambda: baseline_ratchet.run(s, "check", "rows.tsv", [], checkout))
         self.assertEqual(0, code, said)
 
 

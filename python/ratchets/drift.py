@@ -19,13 +19,12 @@ EXIT (the consumer's CLI): 0 every derived file equals its update; 1 a differenc
 file; 2 could not measure (a rows file or baseline unreadable, a vacuous measurement, a range git cannot read)."""
 from __future__ import annotations
 
-import glob
 import os
-import subprocess
 from dataclasses import dataclass
 from typing import Callable, Dict, List, Mapping, Optional, Sequence
 
-from ratchets import baseline_ratchet, config, trailers
+from ratchets import baseline_ratchet, config, tool_git, trailers
+from ratchets.seams.tool_files import Files
 
 Values = Dict[str, Optional[float]]  # `<row text>` -> its value; a presence row's value None
 
@@ -52,9 +51,9 @@ def spec_family(spec: baseline_ratchet.Spec) -> Family:
     return Family(spec.baseline, valued_rows, spec.update_command)
 
 
-def expected_text(spec: baseline_ratchet.Spec, measured: baseline_ratchet.Rows) -> str:
+def expected_text(spec: baseline_ratchet.Spec, measured: baseline_ratchet.Rows, files: Files) -> str:
     """What the engine's `update` writes for `spec` from `measured` (the exception table's keys left out)."""
-    current = baseline_ratchet.excepted_split(spec, measured, baseline_ratchet.exception_text(spec))[0]
+    current = baseline_ratchet.excepted_split(spec, measured, baseline_ratchet.exception_text(spec, files))[0]
     return baseline_ratchet.baseline_text(spec, current)
 
 
@@ -83,13 +82,14 @@ def difference(row: str, committed: Values, expected: Values, ranges: Sequence[s
     return f"{fall_kind(row, have, ranges, at_base)}: {label} committed {show(have)}, {what}"
 
 
-def base_texts(ranges: Sequence[str], path: str, root: str) -> List[str]:
-    """`path` at each range's base. CalledProcessError (exit 2): a base git does not have."""
+def base_texts(ranges: Sequence[str], path: str, repo: tool_git.GitRepo) -> List[str]:
+    """`path` at each range's base. ValueError (exit 2): a base git does not have."""
     out = []
     for rng in ranges:
         base = rng.split("..")[0]
-        subprocess.run(["git", "-C", root, "cat-file", "-e", f"{base}^{{commit}}"], check=True, capture_output=True)
-        out.append(trailers.text_at(base, path))
+        if repo.resolve(base) is None:
+            raise ValueError(f"{base} (the base of {rng}) is not a commit of this checkout")
+        out.append(trailers.text_at(base, path, repo))
     return out
 
 
@@ -106,9 +106,9 @@ def differences(family: Family, committed_text: str, expected_text: str, ranges:
     return out
 
 
-def present_files(root: str, directory: str) -> List[str]:
-    """The names of the *.tsv files of `directory` under `root`."""
-    return [os.path.basename(p) for p in glob.glob(os.path.join(root, directory, "*.tsv"))]
+def present_files(files: Files, directory: str) -> List[str]:
+    """The names of the *.tsv files of `directory` (none when there is no such directory)."""
+    return files.list(directory, ".tsv") if files.is_dir(directory) else []
 
 
 def strays(directory: str, present: Sequence[str], derived: Sequence[str], exempt: Mapping[str, str]) -> List[str]:
@@ -123,14 +123,9 @@ def strays(directory: str, present: Sequence[str], derived: Sequence[str], exemp
     return sorted(p for p in present if p not in names and p not in exempt)
 
 
-def unclassified(directory: str, derived: Sequence[str], exempt: Mapping[str, str]) -> List[str]:
+def unclassified(directory: str, derived: Sequence[str], exempt: Mapping[str, str], files: Files) -> List[str]:
     """The *.tsv files of `directory` neither derived nor exempt."""
-    return strays(directory, present_files(".", directory), derived, exempt)
-
-
-def read(path: str) -> str:
-    with open(path, encoding="utf-8") as f:
-        return f.read()
+    return strays(directory, present_files(files, directory), derived, exempt)
 
 
 def print_differences(family: Family, found: List[str]) -> None:
@@ -149,25 +144,25 @@ def say_stray(directory: str, stray: List[str]) -> None:
         print("\n".join(f"  - {name}" for name in stray))
 
 
-def family_differences(family: Family, text: str, ranges: Sequence[str], root: str) -> List[str]:
+def family_differences(family: Family, text: str, ranges: Sequence[str], files: Files, repo: tool_git.GitRepo) -> List[str]:
     """The rows of the family's committed file that are not what its update writes (the file and its range bases read here)."""
-    return differences(family, read(os.path.join(root, family.path)), text, ranges, base_texts(ranges, family.path, root))
+    return differences(family, files.read_text(family.path), text, ranges, base_texts(ranges, family.path, repo))
 
 
-def stray_files(expected: Mapping[Family, str], registry: config.Config, root: str) -> List[str]:
+def stray_files(expected: Mapping[Family, str], registry: config.Config, files: Files) -> List[str]:
     directory = registry.setting("baselines-dir")
     derived = [f.path for f in expected]
-    return strays(directory, present_files(root, directory), derived, registry.drift_exempt)
+    return strays(directory, present_files(files, directory), derived, registry.drift_exempt)
 
 
-def check(expected: Mapping[Family, str], registry: config.Config, ranges: Sequence[str], root: str = ".") -> int:
+def check(expected: Mapping[Family, str], registry: config.Config, ranges: Sequence[str], files: Files, repo: tool_git.GitRepo) -> int:
     """0 when every family's committed file equals its expected text and every file of the baselines directory is
-    classified, 1 otherwise (each said). Raises ValueError / OSError / CalledProcessError for could-not-measure."""
+    classified, 1 otherwise (each said). Raises ValueError / OSError for could-not-measure."""
     if not expected:
         raise ValueError("no derived baseline given: a drift check of nothing would pass anything")
-    stray = stray_files(expected, registry, root)
+    stray = stray_files(expected, registry, files)
     say_stray(registry.setting("baselines-dir"), stray)
-    found = {family: family_differences(family, text, ranges, root) for family, text in expected.items()}
+    found = {family: family_differences(family, text, ranges, files, repo) for family, text in expected.items()}
     for family, items in found.items():
         if items:
             print_differences(family, items)

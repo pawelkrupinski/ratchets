@@ -132,7 +132,8 @@ class TrailerTest(unittest.TestCase):
             commit_table(root, before)
             commit_table(root, after, trailer)
             return exemptions.refusals(LIMITED, after, {("effect", "a.py:files"): 2.0, ("effect", "a.py:network"): 1.0},
-                                       ["HEAD~1..HEAD"], judged=lambda k: k == "a.py:files")
+                                       ["HEAD~1..HEAD"], judged=lambda k: k == "a.py:files",
+                                       repo=cli_harness.real_checkout(root).repo)
 
     def test_a_row_added_needs_its_kinds_trailer(self) -> None:
         added = row("effect", "a.py:files", "2")

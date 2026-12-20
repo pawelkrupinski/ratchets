@@ -18,11 +18,11 @@ the ratchets' verdict would be another tree's, so it is no verdict). Never 1: st
 from __future__ import annotations
 
 import os
-import subprocess
 import sys
 from typing import List, Mapping, Optional, Sequence, Tuple
 
-from ratchets import config
+from ratchets import config, tool_git, tool_process
+from ratchets.seams.tool_files import Files
 
 FIX = "measure this tree first, then judge it"
 
@@ -32,54 +32,53 @@ def is_input(path: str, inputs: Mapping[str, Tuple[str, ...]]) -> bool:
             or path in inputs.get("path", ()))
 
 
-def inputs(root: str, rules: Mapping[str, Tuple[str, ...]]) -> Tuple[List[str], List[str]]:
-    """(the input files, the directories holding them) of the checkout at `root`."""
-    listed = subprocess.run(["git", "-C", root, "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
-                            capture_output=True, check=True).stdout.decode("utf-8").split("\0")
-    files = sorted({p for p in listed if p and is_input(p, rules) and os.path.isfile(os.path.join(root, p))})
-    directories = sorted({os.path.dirname(p) for p in files} - {""})
-    return files, directories
+def inputs(files: Files, git: tool_git.Git, rules: Mapping[str, Tuple[str, ...]]) -> Tuple[List[str], List[str]]:
+    """(the input files, the directories holding them) of the checkout `git` and `files` look at."""
+    listed = git.text("ls-files", "-z", "--cached", "--others", "--exclude-standard").split("\0")
+    found = sorted({p for p in listed if p and is_input(p, rules) and files.is_file(p)})
+    directories = sorted({os.path.dirname(p) for p in found} - {""})
+    return found, directories
 
 
-def newest(root: str, paths: Sequence[str]) -> Optional[Tuple[int, str]]:
-    """(mtime ns, path) of the most recently modified of `paths`, or None for none."""
-    return max(((os.stat(os.path.join(root, p)).st_mtime_ns, p) for p in paths), default=None)
+def newest(files: Files, paths: Sequence[str]) -> Optional[Tuple[float, str]]:
+    """(mtime in seconds, path) of the most recently modified of `paths`, or None for none."""
+    return max(((files.mtime(p), p) for p in paths), default=None)
 
 
-def stale(root: str, measured: Sequence[str], last: Tuple[int, str]) -> List[str]:
+def stale(files: Files, measured: Sequence[str], last: Tuple[float, str]) -> List[str]:
     """A sentence for each measured file older than the newest input `last`."""
     out: List[str] = []
     for m in measured:
-        written = os.stat(os.path.join(root, m)).st_mtime_ns
+        written = files.mtime(m)
         if written < last[0]:
-            out.append(f"measured rows: {m} is STALE: {last[1]} changed {(last[0] - written) / 1e9:.1f} s after it was"
+            out.append(f"measured rows: {m} is STALE: {last[1]} changed {last[0] - written:.1f} s after it was"
                        " measured, so its rows are another tree's")
     return out
 
 
-def check(root: str, measured: Sequence[str], rules: Mapping[str, Tuple[str, ...]]) -> int:
+def check(files: Files, git: tool_git.Git, measured: Sequence[str], rules: Mapping[str, Tuple[str, ...]]) -> int:
     if not any(rules.values()):
         print("measured rows: the registry names no measurement input (`fresh-input` rows), so freshness was not judged")
         return 2
-    missing = [m for m in measured if not os.path.isfile(os.path.join(root, m))]
+    missing = [m for m in measured if not files.is_file(m)]
     if missing:
         print(f"measured rows: {', '.join(missing)} not found, so nothing was measured to judge; {FIX}")
         return 2
     try:
-        files, directories = inputs(root, rules)
-    except (OSError, subprocess.CalledProcessError) as e:
+        found, directories = inputs(files, git, rules)
+    except (OSError, tool_git.Failed) as e:
         print(f"measured rows: could not list the measurement's inputs ({e})")
         return 2
-    last = newest(root, files + directories)
+    last = newest(files, found + directories)
     if last is None:
         print("measured rows: no measurement input found in the checkout, so freshness was not judged")
         return 2
-    found = stale(root, measured, last)
-    if found:
-        print("\n".join(found))
+    late = stale(files, measured, last)
+    if late:
+        print("\n".join(late))
         print(f"measured rows: no ratchet judged stale rows; {FIX}")
         return 2
-    print(f"measured rows: {len(measured)} files fresh against {len(files)} inputs in {len(directories)} directories")
+    print(f"measured rows: {len(measured)} files fresh against {len(found)} inputs in {len(directories)} directories")
     return 0
 
 
@@ -88,12 +87,13 @@ def main(argv: Sequence[str]) -> int:
         print("usage: python3 -m ratchets.freshness check <measured file>...", file=sys.stderr)
         return 2
     root = os.getcwd()
+    files, git = Files.here(), tool_git.Git.here(root)
     try:
-        rules = config.load(root).fresh_inputs
+        rules = config.load(files, root, tool_process.environment()).fresh_inputs
     except (OSError, ValueError) as e:
         print(f"measured rows: could not read the registry: {e}")
         return 2
-    return check(root, argv[1:], rules)
+    return check(files, git, argv[1:], rules)
 
 
 if __name__ == "__main__":

@@ -21,9 +21,9 @@ from ratchets.model import Module
 Row = Tuple[str, str, float]
 
 
-def modules_of(trees: Dict[str, ast.AST], added: Set[str]) -> Dict[str, Module]:
+def modules_of(trees: Dict[str, ast.AST], added: Set[str], library: str) -> Dict[str, Module]:
     """Each parsed file read into a module, its imports resolved among the measured files."""
-    edges = imports.graph(trees)
+    edges = imports.graph(trees, library)
     out: Dict[str, Module] = {}
     for path, tree in trees.items():
         if isinstance(tree, ast.Module):

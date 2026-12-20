@@ -10,6 +10,10 @@ import tempfile
 import unittest
 from typing import Dict, Mapping, Optional
 
+from ratchets import config, tool_git
+from ratchets.checkout import Checkout
+from ratchets.seams.tool_files import Files, LocalDisk
+
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # this library's checkout
 DROPPED_PREFIXES = ("GIT_", "GITHUB_", "RUNNER_")
 ISOLATED = {
@@ -92,3 +96,13 @@ class ScratchRepositoryCase(unittest.TestCase):
         """`python3 -B <argv>` from the scratch repository with the library importable, no git config reaching it."""
         env = isolated_env(os.environ, {"PYTHONPATH": os.path.join(ROOT, "python")})
         return subprocess.run([sys.executable, "-B", *argv], cwd=self.repo, env=env, capture_output=True, text=True)
+
+
+def real_files(root: str) -> Files:
+    """The real disk, paths taken against `root`."""
+    return Files(LocalDisk(), root)
+
+
+def real_checkout(root: str, registry: Optional[config.Config] = None) -> Checkout:
+    """The checkout at `root` as a tool's entry point builds it: the real disk and the real git."""
+    return Checkout(real_files(root), tool_git.SubprocessGitRepo(tool_git.Git.here(root)), registry or config.Config())

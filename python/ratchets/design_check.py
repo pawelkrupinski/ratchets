@@ -28,7 +28,7 @@ from ratchets import rules_table
 from ratchets import tables
 from ratchets import thread_locals
 from ratchets import tool_git
-from ratchets.seams.tool_files import Files
+from ratchets.checkout import Checkout
 
 Row = Tuple[str, str, float]
 TRAILERS: Dict[str, Tuple[str, ...]] = {
@@ -79,12 +79,8 @@ def kept_rows(table: exemptions.Table, text: str, measured: List[Row]) -> List[R
     return [r for r in measured if (r[0], r[1]) not in admitted]
 
 
-def exemption_problems(table: exemptions.Table, text: str, measured: List[Row], ranges: List[str]) -> List[str]:
-    return exemptions.refusals(table, text, {(kind, key): value for kind, key, value in measured}, ranges)
-
-
-def read_text(path: str) -> str:
-    return exemptions.text_of(".", path)
+def exemption_problems(table: exemptions.Table, text: str, measured: List[Row], ranges: List[str], repo: tool_git.GitRepo) -> List[str]:
+    return exemptions.refusals(table, text, {(kind, key): value for kind, key, value in measured}, ranges, repo=repo)
 
 
 def say_refused(problems: List[str]) -> None:
@@ -97,17 +93,18 @@ def verdict(problems: List[str], status: int) -> int:
     return 1 if problems and status == 0 else status
 
 
-def ratchet_of_gate(git: tool_git.Git, registry: config.Config, command: str, ranges: List[str], files: Files) -> int:
+def ratchet_of_gate(git: tool_git.Git, checkout: Checkout, command: str, ranges: List[str]) -> int:
+    registry = checkout.registry
     sources = py_sources.read(git, registry)
     trees, unparsed = py_measure.parse_all(sources)
     py_measure.refuse_unparsed(unparsed)
-    rules = rules_table.load(git.root)
-    measured = design_measure.rows(design_measure.modules_of(trees, set()), rules)
+    rules = rules_table.load(checkout.files, registry.setting("design-rules"))
+    measured = design_measure.rows(design_measure.modules_of(trees, set(), registry.setting("python-library")), rules)
     table = table_for(registry)
-    text = read_text(table.path)
-    problems = exemption_problems(table, text, measured, ranges)
+    text = exemptions.text_of(checkout.files, table.path)
+    problems = exemption_problems(table, text, measured, ranges, checkout.repo)
     say_refused(problems)
-    status = gate_run.judge(spec_for(registry), limits(rules) + kept_rows(table, text, measured), len(sources), command, ranges, files)
+    status = gate_run.judge(spec_for(registry), limits(rules) + kept_rows(table, text, measured), len(sources), command, ranges, checkout)
     return verdict(problems, status)
 
 

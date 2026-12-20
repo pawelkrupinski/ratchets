@@ -48,6 +48,11 @@ GRACE = 2.0  # seconds a TERMed group has before it is KILLed
 Handler = Union[Callable[[int, Optional[FrameType]], object], int, signal.Handlers, None]
 
 
+def environment() -> Dict[str, str]:
+    """This process's environment, as a copy: read once at a tool's entry point and handed down."""
+    return dict(os.environ)
+
+
 @dataclass(frozen=True)
 class Command:
     argv: Sequence[str]

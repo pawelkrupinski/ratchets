@@ -6,3 +6,6 @@ adapter	py	python/ratchets/atomic.py	files
 adapter	py	python/ratchets/gate_run.py	files
 adapter	py	python/ratchets/git_renames.py	files process
 adapter	py	python/ratchets/py_sources.py	files
+adapter	py	python/ratchets/tool_process.py	process clock env files
+adapter	py	python/ratchets/tool_git.py	process env
+adapter	py	python/ratchets/tool_http.py	network

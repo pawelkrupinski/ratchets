@@ -30,6 +30,8 @@ import os
 from dataclasses import dataclass, field
 from typing import Callable, Dict, List, Mapping, Optional, Tuple
 
+from ratchets.seams.tool_files import Files
+
 FILE = "ratchets.tsv"
 ENV = "RATCHETS_CONFIG"
 # The trailers every ratchet of this library reads: a consumer adds its own (`trailer` rows).
@@ -229,27 +231,9 @@ def path_in(root: str, env: Mapping[str, str]) -> str:
     return os.path.join(root, env.get(ENV) or FILE)
 
 
-_LOADED: Dict[Tuple[str, Optional[Tuple[int, int]]], Config] = {}
-
-
-def stamp(path: str) -> Optional[Tuple[int, int]]:
-    """(mtime ns, size) of the registry file, None when there is none: what the cache is keyed on with the path."""
-    try:
-        status = os.stat(path)
-    except FileNotFoundError:
-        return None
-    return status.st_mtime_ns, status.st_size
-
-
-def load(root: Optional[str] = None, env: Mapping[str, str] = os.environ) -> Config:
-    """The registry of the checkout `root` (the working directory by default: every tool runs from the checkout's root),
-    parsed once per process for as long as the file is unchanged; the defaults when there is no file."""
-    path = os.path.abspath(path_in(root or os.getcwd(), env))
-    key = (path, stamp(path))
-    if key not in _LOADED:
-        if key[1] is None:
-            _LOADED[key] = Config()
-        else:
-            with open(path, encoding="utf-8") as f:
-                _LOADED[key] = parse(f.read(), path)
-    return _LOADED[key]
+def load(files: Files, root: str, env: Mapping[str, str]) -> Config:
+    """The registry of the checkout `root` (every tool runs from the checkout's root), read through `files` with the
+    environment `env` (the caller's, read once per run: `tool_process.environment()`); the defaults when there is no file.
+    A run reads it once and hands the Config down."""
+    path = path_in(root, env)
+    return parse(files.read_text(path), path) if files.is_file(path) else Config()

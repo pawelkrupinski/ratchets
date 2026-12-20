@@ -21,7 +21,7 @@ from ratchets import py_measure
 from ratchets import py_sources
 from ratchets import rules_table
 from ratchets import tool_git
-from ratchets.seams.tool_files import Files
+from ratchets.checkout import Checkout
 
 TRAILERS: Dict[str, Tuple[str, ...]] = {
     "Complexity": ("cognitive", "cyclomatic", "inner-defs"),
@@ -57,12 +57,12 @@ def limits_of(rules: rules_table.Rules) -> Dict[str, float]:
     return {**sized, **{kind: 0.0 for kind in py_measure.ZERO_LIMITS}}
 
 
-def ratchet_of_gate(git: tool_git.Git, registry: config.Config, command: str, ranges: List[str], files: Files) -> int:
-    sources = py_sources.read(git, registry)
-    rows, unparsed = py_measure.measure(sources)
+def ratchet_of_gate(git: tool_git.Git, checkout: Checkout, command: str, ranges: List[str]) -> int:
+    sources = py_sources.read(git, checkout.registry)
+    rows, unparsed = py_measure.measure(sources, checkout.registry.setting("python-library"))
     py_measure.refuse_unparsed(unparsed)
-    kept = py_measure.over_limit(rows, limits_of(rules_table.load(git.root)))
-    return gate_run.judge(spec_for(registry), kept, len(sources), command, ranges, files)
+    kept = py_measure.over_limit(rows, limits_of(rules_table.load(checkout.files, checkout.registry.setting("design-rules"))))
+    return gate_run.judge(spec_for(checkout.registry), kept, len(sources), command, ranges, checkout)
 
 
 def main(argv: List[str]) -> int:
