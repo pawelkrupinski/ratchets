@@ -200,12 +200,12 @@ function worst(title, rows, limit, cells) {
 
 function markdown(areas, summaries, functions, files, clones, couplings, coverage, scoped) {
   const header = ['area', 'files', 'lines', 'functions', `cognitive > ${Limits.cognitive}`, `cyclomatic > ${Limits.cyclomatic}`,
-    `inner defs > ${Limits.innerDefs}`, ...(scoped ? [`parameters > ${Limits.parameters}`] : []), `function > ${Limits.lines} lines`, `file > ${Limits.fileLines} lines`,
+    `inner defs > ${Limits.innerDefs}`, `function > ${Limits.lines} lines`, ...(scoped ? [`parameters > ${Limits.parameters}`] : []), `file > ${Limits.fileLines} lines`,
     `clone groups (${MinTokens}+ tokens)`, `fan-out > ${Limits.fanOut}`, 'module cycles', 'directory cycles',
     `D > ${Limits.distance} (dirs of ${Limits.distanceMinModules}+)`];
   const summaryRows = areas.map((area) => {
     const s = summaries.get(area.name);
-    return [`${area.name} (${area.kind})`, s.files, s.lines, s.functions, s.cognitive, s.cyclomatic, s.innerDefs, ...(scoped ? [s.parameters] : []), s.lines50,
+    return [`${area.name} (${area.kind})`, s.files, s.lines, s.functions, s.cognitive, s.cyclomatic, s.innerDefs, s.lines50, ...(scoped ? [s.parameters] : []),
       s.fileLines, s.clones, s.fanOut, s.moduleCycles, s.packageCycles, s.distance];
   });
   const fn = (field) => ({
@@ -231,8 +231,8 @@ function markdown(areas, summaries, functions, files, clones, couplings, coverag
     ...worst('Cognitive complexity', byField('cognitive'), Limits.cognitive, fn('cognitive')),
     ...worst('Cyclomatic complexity', byField('cyclomatic'), Limits.cyclomatic, fn('cyclomatic')),
     ...worst('Inner defs', byField('innerDefs'), Limits.innerDefs, fn('inner defs')),
-    ...(scoped ? worst('Parameters', byField('parameters'), Limits.parameters, fn('parameters')) : []),
     ...worst('Function length', byField('lines'), Limits.lines, fn('lines')),
+    ...(scoped ? worst('Parameters', byField('parameters'), Limits.parameters, fn('parameters')) : []),
     ...worst('File length', files.map((file) => ({ ...file, value: file.lines })), Limits.fileLines,
       { header: ['file', 'area', 'lines'], row: (row) => [`\`${row.file}\``, row.area, row.value] }),
     ...worst('Clone groups', clones.map((group) => ({ ...group, value: group.tokens })), MinTokens - 1,
