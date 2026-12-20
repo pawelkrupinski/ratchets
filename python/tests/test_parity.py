@@ -98,6 +98,19 @@ if subject.startswith("bad"):
 NEW_JUDGE = OLD_JUDGE
 ODD_JUDGE = OLD_JUDGE.replace('"bad"', '("bad", "odd")')
 WORDING_JUDGE = OLD_JUDGE.replace("refused: ", "REFUSED: ")
+# Says "together" when another call of it runs at the same time (each holds a file named by its pid while it runs; waits at most
+# 5 s for a second one), "alone" otherwise: the judges of `--jobs N` run concurrently, those of the default one at a time.
+TOGETHER_JUDGE = """import os, sys, time
+here = os.path.join("running", str(os.getpid()))
+os.makedirs("running", exist_ok=True)
+open(here, "w").close()
+deadline = time.monotonic() + 5
+while len(os.listdir("running")) < 2 and time.monotonic() < deadline:
+    time.sleep(0.05)
+print("together" if len(os.listdir("running")) >= 2 else "alone")
+time.sleep(0.5)
+os.remove(here)
+"""
 UPDATER = "import sys\nopen('baseline.tsv', 'w').write(sys.argv[1] + '\\n')\n"
 
 
@@ -105,7 +118,8 @@ class RunTest(ScratchRepositoryCase):
     def setUp(self) -> None:
         super().setUp()
         self.commit({"old.py": OLD_JUDGE, "new.py": NEW_JUDGE, "odd.py": ODD_JUDGE, "words.py": WORDING_JUDGE,
-                     "up.py": UPDATER, "same.tsv": "a\n"}, "first")
+                     "up.py": UPDATER, "same.tsv": "a\n",
+                     "together.py": TOGETHER_JUDGE, "always_together.py": "print('together')\n"}, "first")
         self.commit({"f": "1"}, "fine one")
         self.bad = self.commit({"f": "2"}, "bad two")
         self.odd = self.commit({"f": "3"}, "odd three")
@@ -145,6 +159,17 @@ class RunTest(ScratchRepositoryCase):
                                "--after", "python3 -B new.py {range}", "--branch", "main")
         self.assertEqual(2, done.returncode, done.stdout)
         self.assertIn("could not judge any range", done.stdout)
+
+    def test_jobs_judge_ranges_concurrently(self) -> None:
+        done = self.run_python("-m", "ratchets.parity_run", "verdicts", "--before", "python3 -B together.py {range}",
+                               "--after", "python3 -B always_together.py {range}", "--branch", "main", "--jobs", "4")
+        self.assertEqual((0, True), (done.returncode, "identical (4 ranges, 0 fixtures)" in done.stdout), done.stdout + done.stderr)
+
+    def test_concurrent_judges_still_name_the_range_that_differs(self) -> None:
+        done = self.verdicts("odd.py", "--fixtures", self.fixtures, "--jobs", "3")
+        self.assertEqual(1, done.returncode, done.stdout)
+        self.assertIn("before exit 0, after exit 1", done.stdout)
+        self.assertIn(self.odd[:8], done.stdout)
 
     def test_too_few_landed_ranges_cannot_be_compared(self) -> None:
         self.assertEqual(2, self.verdicts("new.py", "--min-ranges", "9").returncode)

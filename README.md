@@ -167,14 +167,15 @@ disposable consumer checkout with the candidate as its `vendor/ratchets`) compar
 with the library (after):
 
     bin/parity rows     --before DIR --after DIR [--expected FILE] [--ignore-scanned]
-    bin/parity verdicts --before CMD --after CMD [--branch origin/main] [--count 200] [--fixtures FILE] [--min-ranges N]
+    bin/parity verdicts --before CMD --after CMD [--branch origin/main] [--count 200] [--fixtures FILE] [--min-ranges N] [--jobs N]
     bin/parity updates  --before CMD --after CMD --file BASELINE...
 
 - `rows`: every measured TSV equal as a multiset of lines; a file only one side wrote is a difference. `--ignore-scanned`
   drops the vacuity floors' `scanned` counts (only when the floor rule changed).
 - `verdicts`: both judges run (`{range}` becomes `SHA^..SHA`) over the newest N first-parent commits of the branch and over
   each fixture row (`name<TAB>range<TAB>refused|held`); exit code and every line said must match. A fixture the before judge
-  does not answer as its row says, or a judge that could not judge any range, is exit 2, not a pass.
+  does not answer as its row says, or a judge that could not judge any range, is exit 2, not a pass. `--jobs N` runs N
+  calls at a time (default 1): a judge that measures the whole tree on every call takes tens of seconds, times ~400 calls.
 - `updates`: each command runs in its own copy of the checkout; the named baselines must be byte-identical, and the commands
   must exit alike.
 - An intended difference is a row of the consumer's expected-diff TSV (kept in the consumer repository, passed as `--expected`) (`file<TAB>-|+<TAB>line<TAB>why`; the why is
