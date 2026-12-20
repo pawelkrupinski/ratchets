@@ -5,7 +5,7 @@ from __future__ import annotations
 import argparse
 import os
 import sys
-from typing import Callable, List, Tuple
+from typing import Callable, List, Mapping, Tuple
 
 from ratchets import baseline_ratchet
 from ratchets import config
@@ -18,11 +18,12 @@ SCANNED = "python-files"
 Row = Tuple[str, str, float]
 
 
-def current_text(rows: List[Row], scanned: int) -> str:
-    return "".join(f"{k}\t{key}\t{baseline_ratchet.show(v)}\n" for k, key, v in rows + [("scanned", SCANNED, scanned)])
+def current_text(rows: List[Row], scanned: Mapping[str, int]) -> str:
+    """The rows, then a `scanned` row for each name the measure counted (`python-files`, ...)."""
+    return "".join(f"{k}\t{key}\t{baseline_ratchet.show(v)}\n" for k, key, v in rows + [("scanned", name, n) for name, n in scanned.items()])
 
 
-def judge(spec: baseline_ratchet.Spec, rows: List[Row], scanned: int, command: str, ranges: List[str], checkout: Checkout) -> int:
+def judge(spec: baseline_ratchet.Spec, rows: List[Row], scanned: Mapping[str, int], command: str, ranges: List[str], checkout: Checkout) -> int:
     """`check` or `update` of the spec over the measured rows: the engine's exit code (0 holds, 1 violation, 2 could not measure)."""
     with checkout.files.scratch("ratchet-") as scratch:
         current = os.path.join(scratch, "current.tsv")

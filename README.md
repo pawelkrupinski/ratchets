@@ -52,6 +52,7 @@ Everything repository-specific is a row of the consumer's `ratchets.tsv` at its 
                   main-ref | baselines-dir | python-library | scala-modules | scala-support-trees |
                   python-roots | python-test-markers | design-baseline | quality-baseline | quality-exceptions |
                   quality-unadmitted | design-unadmitted      <value>   (the last two: kinds no trailer admits a rise of; `none` for none)
+                  design-languages | design-introductions | design-split-credit      (the design gate over several languages, below)
     trailer       <Key>  <what it admits>          (beside Coupling, Complexity, Duplication, Length, Typing, Design, Naming)
     plumbing      <path prefix>  <why>
     table         <path>  trailers=Design:k1,k2;kinds=..;limited=yes|no;reason=specific|data-table;key.<kind>=<form>;only-keys.<kind>=..
@@ -59,12 +60,31 @@ Everything repository-specific is a row of the consumer's `ratchets.tsv` at its 
     share-floor   <baseline>:<kind>  <fraction>
     fresh-input   suffix|prefix|path  <value>
     drift-exempt  <file name>  <why>
+    design-source <language>:<prefix|contains|suffix>  <text>     which files of swift, kotlin or js (js: its roots) the design gate holds
+    design-modules <language>  <command>                           js: the command whose stdout is the modules' facts as JSON
 
 A malformed row is exit 2 for every tool reading it.
 
 CLIs (run from the consumer's checkout root with `PYTHONPATH=vendor/ratchets/python`):
 `python3 -m ratchets.tables check|staged|list`, `python3 -m ratchets.freshness check <rows>...`,
 `python3 -m ratchets.gate_base --after SHA --branch B [--since SHA]`, `python3 -m ratchets.trailers lint --range A..B`.
+
+## The design gate over several languages (`design_languages.py`)
+
+`python3 -m ratchets.design_check` reads the languages of the `design-languages` setting (default `py`, so a registry that says
+nothing keeps the Python-only gate): `py` (the tracked files under `python-roots`), `scala` (`scala-modules`,
+`scala-support-trees`: names and three-state booleans from the text), `swift` and `kotlin` (the tracked `.swift` / `.kt` files,
+narrowed by `design-source <language>:prefix|contains|suffix <text>` rows; a file is held when it matches a row of each match kind
+the language has) and `js` (no parser here: `design-modules js <command>` names a command run from the checkout's root whose
+stdout is a JSON array of module facts, the shape in `design_js.py`; `design-source js:prefix` rows say which keys are JS). One
+baseline holds every enabled language's rows; `check --languages A,B` holds only those (`update` always measures all). Each
+language reads a `scanned` row (`python-files`, `scala-files`, ...) for the vacuity floors.
+
+Two more behaviours, both off by default. `design-introductions <path>` (a registered `table` row with `trailers=Design:scope`)
+is THE INTRODUCTION: a push adding a `scope <path prefix>` row (date, a specific why, its limit) may freeze up to that many NEW
+findings under the prefix in the baseline, once (`design_scopes.py`). `design-split-credit yes` lets a commit whose final trailer
+block says `Coupling: split of <X> into <A>[, <B>]` raise its importers' fan-out where `splits.py` proves the use moved, measuring
+both sides of the commit in detached worktrees (`design_split.py`); with it on, no other `Coupling:` trailer raises a Coupling kind.
 
 ## Consuming
 
@@ -192,6 +212,12 @@ A consumer compiles the library's `jvm/src/main/resources` into the same module 
 - Opt-in ports' decorators (`port-bare-impl`, `private-transport`, `port-subclass-client`): `port` rows of
   `quality/baselines/port-rules.tsv` (`port<TAB><trait> <variant>...<TAB><base><TAB><transport>...<TAB><fake>...<TAB><Type.constructor>...<TAB><why>`)
   register a port; its implementations must extend the forwarding base. No file, no rows.
+- The design gate is a superset of the one the movies repository ran on its own: `design-languages` enables `scala`, `swift`,
+  `kotlin` and `js` beside `py`; `design-source` rows say which files; `design-modules js` names a consumer's JS extractor;
+  `design-introductions` and `design-split-credit` turn on the introductions and the split credit (README, "The design gate over
+  several languages"). `check --languages` holds a subset. `gate_run.judge` takes the `scanned` counts as a mapping
+  (`{"python-files": n}`), one per language read. Defaults are today's behaviour: a registry with none of the new rows
+  measures, judges and writes exactly what v0.5.0 did.
 
 ### v0.5.0
 
