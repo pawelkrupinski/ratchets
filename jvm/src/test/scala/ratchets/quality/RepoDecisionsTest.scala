@@ -122,4 +122,9 @@ class RepoDecisionsTest extends AnyFlatSpec with Matchers {
     counted("collectionLambda") shouldBe Some(6) // the same operators with no lift: a Scala collection's filter
     counted("scalaCollection") shouldBe Some(5) // one plus four `&&` outside a quote
   }
+
+  "a table with no repository row" should "leave the measure off: no rules, no rows" in {
+    RepoDecisions.Rules.parseIfDeclared(Seq("# a table", "adapter\t*/clients/**\ta reason of more than twenty characters")) shouldBe None
+    RepoDecisions.Rules.parseIfDeclared(Seq("repository\t**/repo/**\ta reason", "limit\trepo-decisions\t5")).map(_.threshold) shouldBe Some(5)
+  }
 }

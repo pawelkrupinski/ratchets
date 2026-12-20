@@ -192,6 +192,10 @@ A consumer compiles the library's `jvm/src/main/resources` into the same module 
 `EffectSites` reads `--measure-rules` too, for its profiles.
 
 ## Changelog
+### v0.7.1
+
+- `repo-decisions` is opt-in: an effect-rules table with no `repository` row leaves the measure off (no rows, no floor) instead of refusing the run.
+
 ### v0.7.0
 
 - BREAKING: none for a caller (the snapshot line of `QualityReport.main` gained the `--collaborators` flag; the guard reads a changed line as a break, so the minor moves).
