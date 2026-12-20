@@ -6,8 +6,6 @@ import java.nio.file.{Files, Path}
 import ratchets.config.ExceptionTable
 
 import scala.meta.*
-import scala.meta.inputs.Input
-import scala.meta.parsers.{Parse, Parsed}
 
 /**
  * THE DATA TABLES (opt-in: a consumer's `quality/baselines/quality-data-tables.tsv`; none, no table and no row): the
@@ -48,12 +46,12 @@ object DataTables {
   def of(path: String, text: String, keys: Set[String]): Seq[Verdict] = {
     val wanted = keys.filter(_.startsWith(s"$path:"))
     if (wanted.isEmpty) Nil
-    else Parse.parseSource(Input.VirtualFile(path, text), dialects.Scala3) match {
-      case Parsed.Success(source) => members(source).collect {
-          case (name, v) if wanted(s"$path:$name") => Verdict(s"$path:$name", v.pos.startLine + 1, v.pos.endLine + 1, offence(v.rhs))
-        }
-      case _: Parsed.Error => Nil
-    }
+    else
+      MethodMeasures.parse(path, text).toSeq.flatMap(source =>
+        members(source).collect {
+          case (name, v) if wanted(s"$path:$name") =>
+            Verdict(s"$path:$name", v.pos.startLine + 1, v.pos.endLine + 1, offence(v.rhs))
+        })
   }
 
   /** Every single-name member val of an object, by its dotted owner and name. */
