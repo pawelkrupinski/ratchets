@@ -247,6 +247,12 @@ every row. The table's `root` rows name the directories scanned for repositories
 run (exit 2), so no consumer is silently left behind.
 
 ## Changelog
+### v0.11.2
+
+- BREAKING: none (no API change). A declared data table holding a call that runs something (`Seq(Files.readString(path))`) is no
+  longer measured as data: only a capitalised constructor or collection factory, a method chained on data, or a value factory over
+  literals (`Duration.ofSeconds(5)`) is data. Every data table of the two consumers still reads as data.
+
 ### v0.11.1
 
 - BREAKING: none (no API change). `EffectMeasures` reads the effect-rules table once per run (it read it twice); rows unchanged.

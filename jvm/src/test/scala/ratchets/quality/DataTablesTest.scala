@@ -40,6 +40,18 @@ class DataTablesTest extends AnyFlatSpec with Matchers with LoneElement {
     verdict("  val table = Seq(\"a\").map(s => s -> s.length)").isData shouldBe false
   }
 
+  "a table holding a call that reads or runs something" should "not be data, whatever its arguments" in {
+    verdict("  val table = Seq(Files.readString(path))").isData shouldBe false
+    verdict("  val table = Seq(Files.readString(\"rows.txt\"))").isData shouldBe false
+    verdict("  val table = Seq(Files.readString(Paths.get(\"rows.txt\")))").isData shouldBe false
+    verdict("  val table = Row(\"a\", System.getenv(\"HOME\"))").isData shouldBe false
+  }
+
+  "a value factory of literals" should "stay data" in {
+    verdict("  val table = Seq(Row(Duration.ofSeconds(5), Duration.ofMillis(1400), HttpClient.Version.HTTP_2, Locale.forLanguageTag(\"pl\")))").isData shouldBe true
+    verdict("  val table = Seq(Row(\"a\").record.note(Prefix, \"x\" + \"y\"))").isData shouldBe true
+  }
+
   "a key naming a def, or no member" should "have no verdict" in {
     DataTables.of("A.scala", "object Rows { def table = Seq(1) }", Set("A.scala:Rows.table", "A.scala:Rows.gone")) shouldBe Nil
   }
