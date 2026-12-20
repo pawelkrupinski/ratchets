@@ -413,6 +413,8 @@ class ScopedJsGateCase(JsGateFixture):
             handle.write(table)
         commit_all(self.root, "exception")
         self.assertEqual(0, self.gate("update", SCOPED_LIMITS + "distance\tweb/src/lib\t0.93\n")[0])
+        with open(os.path.join(self.root, "quality/js.tsv"), encoding="utf-8") as handle:
+            self.assertNotIn("web/src/lib", handle.read(), "an exception-held directory never reaches the baseline")
         self.assertEqual(0, self.gate("check", SCOPED_LIMITS + "distance\tweb/src/lib\t0.93\n")[0])
         code, said, _ = self.gate("check", SCOPED_LIMITS + "distance\tweb/src/lib\t0.97\n")
         self.assertEqual(1, code, said)

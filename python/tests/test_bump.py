@@ -111,6 +111,10 @@ class PinTest(unittest.TestCase):
         self.assertEqual(bump_plan.current_pin(self.vendored, "warning\nv0.6.2\n", {}), "v0.6.2")
         self.assertIsNone(bump_plan.current_pin(self.vendored, "\n", {}))
 
+    def test_a_scan_that_finds_nothing_is_a_problem_even_with_no_rows(self):
+        self.assertEqual(1, len(bump_plan.coverage_problems([], [])))
+        self.assertEqual([], bump_plan.coverage_problems(["/work/a"], ["/work/a"]))
+
     def test_what_pins_the_library(self):
         self.assertTrue(bump_plan.pins_library("a\nvendor/ratchets\n", "", "owner/lib"))
         self.assertTrue(bump_plan.pins_library("a\nvendor/ratchets/VENDORED.tsv\n", "", "owner/lib"))
