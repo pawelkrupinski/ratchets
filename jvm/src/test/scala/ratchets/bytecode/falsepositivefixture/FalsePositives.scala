@@ -5,7 +5,7 @@ import java.time.{Clock, Instant}
 
 /* THE FALSE-POSITIVE PAIRS of the `mixed` and `clock-reads` measures (FalsePositivesSpec): each a shape a measure once
  * counted that is not what it measures (`// must not count: <kind>`) beside its twin that is (`// must count: <kind>`).
- * Ported with movies' fixes of 2026-12-20 (its commit 312e6d19d93), the library's own copy of its fixture pairs. */
+ * Ported from a consumer's fixes of 2026-12-20: the library's own copy of its fixture pairs. */
 
 /** A method applying one thunk its constructor was handed evaluates that thunk only, the one its field holds (`every`, a
   * `=> Duration`), never the `() => Instant` handed beside it, which it keeps for another method.

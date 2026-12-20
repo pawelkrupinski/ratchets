@@ -1,33 +1,60 @@
 #!/usr/bin/env python3
-"""Refuse consumer-private names and IP literals in tracked files (exit 1 on a hit, 2 if it scanned nothing).
+"""Refuse consumer-private names in tracked files (exit 1 on a hit, 2 if it could not check).
 
-Consumer specifics belong in each consuming repo's config, never in this library. Two lists: PRIVATE (hostnames, a
-private product's names, IP literals) in every tracked file; CODE_NAMES (a consumer's layout and tool names: its module,
-type and tool names) in the library's code (jvm/src/main, python/ratchets, sbt, defaults, bin), where a hard-coded one is a
-setting that was never made a row. `consumers/`, `parity/`, the README and the specs name consumers by design.
-Usage: bin/check-private-names [--root DIR]   (scans `git ls-files` of DIR, default: repo root)
+The library carries no consumer name, so the name list is not in this repository. It is read, first found wins, from:
+  --names FILE | $RATCHETS_PRIVATE_NAMES (the list itself; CI feeds it from a secret) | $RATCHETS_PRIVATE_NAMES_FILE
+  | <root>/.ratchets-private/private-names.txt (gitignored) | ~/.config/ratchets/private-names.txt
+One case-insensitive regex per line; `#` starts a comment; a `code:` prefix limits the regex to library code
+(jvm/src/main, python/ratchets, sbt, defaults, bin), where a hard-coded consumer layout name is a setting that was never
+made a row. No list, an empty list or no files = exit 2 ("could not check"), never a pass.
+Usage: bin/check-private-names [--root DIR] [--names FILE]   (scans `git ls-files` of DIR, default: repo root)
 """
-import argparse, pathlib, re, subprocess, sys
+import argparse, os, pathlib, re, subprocess, sys
 
-PRIVATE = re.compile(
-    r"private-name|private-name|private-name|private-name|private-name|private-name"
-    r"|\b(?:\d{1,3}\.){3}\d{1,3}\b",
-    re.IGNORECASE,
-)
-CODE_NAMES = re.compile(
-    r"private-name|private-name|private-name|private-name|private-name|private-name|private-name|private-name|private-name"
-    r"|private-name|private-name",
-    re.IGNORECASE,
-)
 CODE_ROOTS = ("jvm/src/main/", "python/ratchets/", "sbt/", "defaults/", "bin/")
-# Documentation of this very rule and the licence holder are the only places allowed to mention names.
-SKIP = {"bin/check-private-names", "LICENSE", "bin/secret-scan"}
+CODE_PREFIX = "code:"
+SKIP = {"LICENSE"}  # the copyright holder's name is public by design
 ALLOWED_IP = {"0.0.0.0", "127.0.0.1"}
+
+def read_list(root: pathlib.Path, names_file):
+    """The list's text and where it came from, or (None, why not)."""
+    if names_file:
+        path = pathlib.Path(names_file)
+        return (path.read_text(encoding="utf-8"), str(path)) if path.is_file() else (None, f"--names {path} is not a file")
+    if os.environ.get("RATCHETS_PRIVATE_NAMES"):
+        return os.environ["RATCHETS_PRIVATE_NAMES"], "$RATCHETS_PRIVATE_NAMES"
+    candidates = [os.environ.get("RATCHETS_PRIVATE_NAMES_FILE"), root / ".ratchets-private" / "private-names.txt",
+                  pathlib.Path.home() / ".config" / "ratchets" / "private-names.txt"]
+    for candidate in filter(None, candidates):
+        if pathlib.Path(candidate).is_file():
+            return pathlib.Path(candidate).read_text(encoding="utf-8"), str(candidate)
+    return None, "no private-name list (see --help)"
+
+def parse_list(text: str):
+    """(everywhere, code-only) compiled patterns."""
+    everywhere, code_only = [], []
+    for line in text.splitlines():
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        target = code_only if line.startswith(CODE_PREFIX) else everywhere
+        target.append(re.compile(line.removeprefix(CODE_PREFIX), re.IGNORECASE))
+    return everywhere, code_only
 
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--root", default=str(pathlib.Path(__file__).resolve().parent.parent))
-    root = pathlib.Path(ap.parse_args().root)
+    ap.add_argument("--names")
+    args = ap.parse_args()
+    root = pathlib.Path(args.root)
+    text, source = read_list(root, args.names)
+    if text is None:
+        print(f"check-private-names: {source} (cannot judge)", file=sys.stderr)
+        return 2
+    everywhere, code_only = parse_list(text)
+    if not everywhere and not code_only:
+        print(f"check-private-names: the list from {source} has no patterns (cannot judge)", file=sys.stderr)
+        return 2
     files = subprocess.run(["git", "-C", str(root), "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
                            capture_output=True, text=True, check=True).stdout.split("\0")
     files = [f for f in files if f and f not in SKIP]
@@ -37,18 +64,18 @@ def main() -> int:
     hits = []
     for name in files:
         try:
-            text = (root / name).read_text(encoding="utf-8")
+            content = (root / name).read_text(encoding="utf-8")
         except (UnicodeDecodeError, FileNotFoundError):
             continue
-        patterns = (PRIVATE, CODE_NAMES) if name.startswith(CODE_ROOTS) else (PRIVATE,)
-        for number, line in enumerate(text.splitlines(), 1):
+        patterns = everywhere + code_only if name.startswith(CODE_ROOTS) else everywhere
+        for number, line in enumerate(content.splitlines(), 1):
             for pattern in patterns:
                 for match in pattern.finditer(line):
                     if match.group(0) not in ALLOWED_IP:
-                        hits.append(f"{name}:{number}: {match.group(0)}")
+                        hits.append(f"{name}:{number}")  # the matched text is a private name: never printed
     for hit in hits:
         print(hit, file=sys.stderr)
-    print(f"check-private-names: scanned {len(files)} files, {len(hits)} hits")
+    print(f"check-private-names: scanned {len(files)} files with {len(everywhere) + len(code_only)} patterns from {source}, {len(hits)} hits")
     return 1 if hits else 0
 
 if __name__ == "__main__":

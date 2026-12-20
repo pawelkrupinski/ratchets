@@ -14,8 +14,7 @@ here; `bin/check-private-names` enforces that.
 - `sbt/` one small source file, `RatchetsExport.scala`, that exports each module's class directories and Zinc record for the
   measures (sbt 1 and 2; below).
 - `defaults/` shared default limits (`design-rules.defaults.tsv`).
-- `bin/` `test` (runs all suites), `ratchets` (the repository's own gates, with `api_guard`), `parity` (the consumer parity harness), `secret-scan`, `check-private-names`.
-- `parity/` each consumer's `expected-diff.<consumer>.tsv` for the release; `consumers/` the workflows the consumers add (below).
+- `bin/` `test` (runs all suites), `ratchets` (the repository's own gates, with `api_guard`), `parity` (the consumer parity harness), `secret-scan`, `check-private-names` (its name list is not in the repository; see Checks).
 
 The Python engine is in place (v0.1.0); `jvm/` holds the Scala measures (v0.4.0), `sbt/` the export (v0.2.1). The Python quality and design gates
 (below) and the repository holding itself to them are v0.1.1. v0.2.0 injects every file, git, network and environment
@@ -157,7 +156,7 @@ A release must not move a consumer's rows, verdicts or baselines unless the rele
 disposable consumer checkout with the candidate as its `vendor/ratchets`) compares the consumer's own measuring code (before)
 with the library (after):
 
-    bin/parity rows     --before DIR --after DIR [--expected parity/expected-diff.<consumer>.tsv] [--ignore-scanned]
+    bin/parity rows     --before DIR --after DIR [--expected FILE] [--ignore-scanned]
     bin/parity verdicts --before CMD --after CMD [--branch origin/main] [--count 200] [--fixtures FILE] [--min-ranges N]
     bin/parity updates  --before CMD --after CMD --file BASELINE...
 
@@ -168,14 +167,13 @@ with the library (after):
   does not answer as its row says, or a judge that could not judge any range, is exit 2, not a pass.
 - `updates`: each command runs in its own copy of the checkout; the named baselines must be byte-identical, and the commands
   must exit alike.
-- An intended difference is a row of `parity/expected-diff.<consumer>.tsv` (`file<TAB>-|+<TAB>line<TAB>why`; the why is
+- An intended difference is a row of the consumer's expected-diff TSV (kept in the consumer repository, passed as `--expected`) (`file<TAB>-|+<TAB>line<TAB>why`; the why is
   linted like an exemption's). A row no difference matches is stale and fails.
 - Exit 0 identical, 1 a difference (printed), 2 could not compare.
 
-The consumer workflows are in `consumers/`: one belongs in a private consumer repository (its sources must not be printed in this
-public repository's logs), one in a public consumer. Each swaps `vendor/ratchets` to a
-tag (the newest by default, nightly and on dispatch) and runs the three comparisons through the consumer's
-`bin/library-parity` contract, written in the file's header.
+The consumer's parity workflow and its expected-diff TSV live in the consumer repository, not here (a private consumer's
+sources must not be printed in this public repository's logs). The workflow swaps `vendor/ratchets` to a tag (the newest by
+default, nightly and on dispatch) and runs the three comparisons through the consumer's own `bin/library-parity` script.
 
 ## Self-hosting
 
@@ -188,7 +186,9 @@ library's own Python. CI's `ratchets` job runs it on every push from the last co
 - `bin/test` Python (`unittest`) and JVM suites; fails when any test fails.
 - `bin/secret-scan` gitleaks over the working tree and history (`nix shell nixpkgs#gitleaks` if not installed);
   `bin/secret-scan-self-test` first proves it finds a credential planted at run time (CI runs this one).
-- `bin/check-private-names` refuses known private names and IP literals in tracked files.
+- `bin/check-private-names` refuses the private names of a list that is not in the repository (one regex per line; `code:` limits a
+  line to library code): `--names FILE`, `$RATCHETS_PRIVATE_NAMES` (CI: the `RATCHETS_PRIVATE_NAMES` Actions secret), the
+  gitignored `.ratchets-private/private-names.txt`, or `~/.config/ratchets/private-names.txt`. No list = exit 2.
 
 ## The JVM measures (`jvm/`)
 
@@ -224,7 +224,7 @@ A consumer compiles the library's `jvm/src/main/resources` into the same module 
 ## Changelog
 ### v0.8.1
 
-- The `mixed` and `clock-reads` measures take five shapes the way the movies fork learned to on 2026-12-20, each a false
+- The `mixed` and `clock-reads` measures take five shapes the way a consumer's fork learned to on 2026-12-20, each a false
   positive the library still counted (jvm/src/test/.../falsepositivefixture, a pair per shape). Always on (rows only fall;
   a consumer without task armers, reread markers on clock reads or such matches sees none move): a task armer's member
   called on a production subtype of its owner is that member; `// reread: <why>` leaves out a clock read as it leaves out a
@@ -236,7 +236,7 @@ A consumer compiles the library's `jvm/src/main/resources` into the same module 
 
 ### v0.8.0
 
-- Opt-in file-level quality gates ported from the movies fork's own (2026-12-20), none of them measured without a `quality-language`
+- Opt-in file-level quality gates ported from a consumer's own (2026-12-20), none of them measured without a `quality-language`
   row: `file_quality` (Swift and Kotlin through a pinned lizard: cognitive, cyclomatic, function and file lines, clone groups,
   generated blocks left out; Nix, Terraform and Twirl markup: file lines and clone groups) and `js_quality` (the library's node
   package under `node/js-quality/`; `extra-rows` for what it does not measure). New settings `quality-language-unadmitted` and
@@ -266,24 +266,24 @@ A consumer compiles the library's `jvm/src/main/resources` into the same module 
   signatures) and of the JVM entry points and their flags. A line of the base commit's snapshot that is gone or changed needs a newer
   version whose breaking part moved (the minor while 0.x) and a `BREAKING:` line in its section here. It would have refused v0.6.0's
   `gate_run.judge(scanned: int -> Mapping)`, which shipped without an announcement. No compatibility shim: `judge` has one caller
-  outside the library (agentctl's types gate), already adapted.
+  outside the library (a consumer's own types gate), already adapted.
 
 ### v0.6.2
 
 - Python design measure: constructing or raising an exception class (`subprocess.CalledProcessError(...)`, a name ending in
-  `Error`, `Exception` or `Expired`) is no effect; only a call that runs a process counts. Ported from the movies fork's
+  `Error`, `Exception` or `Expired`) is no effect; only a call that runs a process counts. Ported from a consumer's fork's
   a3550861b43 (2026-12-20), which came after v0.6.0's parity measurement. A consumer whose Python builds such an exception sees
   its `effect` row fall (the exemption row for it is struck).
 
 ### v0.6.1
 
-- v0.6.0 did not compile under core's flags: `DataTables` matched scalameta's `Parsed` on two cases, which
+- v0.6.0 did not compile under a consumer's flags: `DataTables` matched scalameta's `Parsed` on two cases, which
   `-Ycheck-all-patmat -Werror` refuses. It now parses through `MethodMeasures.parse`. The library's main sources now
-  compile under the strictest consumer's flags (core's sbt-tpolecat set and `-Werror`), so a warning fails here first.
+  compile under the strictest consumer's flags (an sbt-tpolecat set and `-Werror`), so a warning fails here first.
 
 ### v0.6.0
 
-- Settings ported from the movies fork, each off by default (a consumer without the row measures as before):
+- Settings ported from a consumer's fork, each off by default (a consumer without the row measures as before):
   `infrastructure<TAB><package><TAB><why>` rows of the layer table (a repository's own shared helpers judged as the JDK's
   concurrency types: never a collaborator, a field of one is state); the `abstractness` measure row (`types`, the default, or
   `collaborators`: A over the collaborator types only); the exemption table read in the one exception model's shape
@@ -303,7 +303,7 @@ A consumer compiles the library's `jvm/src/main/resources` into the same module 
 - Opt-in ports' decorators (`port-bare-impl`, `private-transport`, `port-subclass-client`): `port` rows of
   `quality/baselines/port-rules.tsv` (`port<TAB><trait> <variant>...<TAB><base><TAB><transport>...<TAB><fake>...<TAB><Type.constructor>...<TAB><why>`)
   register a port; its implementations must extend the forwarding base. No file, no rows.
-- The design gate is a superset of the one the movies repository ran on its own: `design-languages` enables `scala`, `swift`,
+- The design gate is a superset of the one a consumer repository ran on its own: `design-languages` enables `scala`, `swift`,
   `kotlin` and `js` beside `py`; `design-source` rows say which files; `design-modules js` names a consumer's JS extractor;
   `design-introductions` and `design-split-credit` turn on the introductions and the split credit (README, "The design gate over
   several languages"). `python-extensionless yes` reads a repository's command-line tools (no extension, a python `#!` line) as
@@ -317,11 +317,10 @@ A consumer compiles the library's `jvm/src/main/resources` into the same module 
   layout moved to `measure-rules.tsv` rows: `excluded-module` and `test-kit-module` (were `common_test`/`quality`),
   `wire-module-suffix` / `wire-path-contains` / `wire-path-suffix` (were `_endpoints`, `/endpoints/`, `Endpoints.scala`),
   `not-entity-id` (was `instanceId`), `total-get-holder` (was `SerialRunner`). A repository without these rows gets the JDK's
-  knowledge and no layout: a consumer must add the rows that reproduce its rows (core: bin/library-parity shows none differ).
+  knowledge and no layout: a consumer must add the rows that reproduce its rows (a consumer's library-parity run shows none differ).
 - `EffectSites` takes `--measure-rules`. `CouplingAnalysis.graph`, `Coupling.Collaborators.classify`, `QualityReport.measureAll`,
   `productionSources`, `TestClones.testSources`, `MethodMeasures.methods`, `PartialCalls.of` and `TypedIds.of` take the rules.
-- `bin/check-private-names` also refuses consumer-layout names in code (`common_test`, `_endpoints`, `SerialRunner`, `movies`,
-  `agentctl`), outside `consumers/` and `parity/`, which name their consumers by design.
+- `bin/check-private-names` also refuses consumer-layout names in library code (the `code:` lines of the private list).
 
 ### v0.4.2
 
@@ -353,8 +352,8 @@ A consumer compiles the library's `jvm/src/main/resources` into the same module 
 
 ### v0.2.2
 
-- `bin/parity` (`ratchets.parity`, `ratchets.parity_run`): the parity harness above, `parity/expected-diff.*.tsv`, and the two
-  consumer workflows under `consumers/` (the consumers add them; nothing here touches them).
+- `bin/parity` (`ratchets.parity`, `ratchets.parity_run`): the parity harness above (the consumers keep their own
+  expected-diff tables and workflows).
 
 ### v0.2.1
 

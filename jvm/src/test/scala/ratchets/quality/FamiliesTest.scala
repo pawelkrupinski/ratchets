@@ -6,7 +6,7 @@ import java.nio.file.{Files, Path}
 import org.scalatest.matchers.should.Matchers
 import org.scalatest.wordspec.AnyWordSpec
 
-/** A family of implementations, measured as one (ported from movies' FamiliesSpec, 2026-12-15): a clean family scores
+/** A family of implementations, measured as one (ported from a consumer's spec, 2026-12-15): a clean family scores
   * low however large, its canned stubs and shared constructor shape no smell; a small one holding a repeated predicate,
   * a fake copying the production logic and a decorator bypassing its forwarding base scores high, each finding named,
   * its dominant component and top members said.
@@ -24,7 +24,7 @@ class FamiliesTest extends AnyWordSpec with Matchers {
 
   private val limits = Families.Limits.Default
 
-  /** The overload predicate, copied: the same shape in every member that classifies (movies' HttpFetch case). */
+  /** The overload predicate, copied: the same shape in every member that classifies (a consumer's fetch case). */
   private val overloaded =
     """  private def overloaded(error: Throwable): Boolean = error match {
       |    case e: java.io.IOException => e.getMessage.contains("429") || e.getMessage.contains("503")

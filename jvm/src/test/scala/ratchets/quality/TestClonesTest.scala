@@ -7,7 +7,7 @@ import org.scalatest.wordspec.AnyWordSpec
 
 import java.nio.file.Files
 
-/** The test-clone rows (core standards lane R5, 2026-12-10): which sources are read, and why a row is a file's lines.
+/** The test-clone rows: which sources are read, and why a row is a file's lines.
   */
 class TestClonesTest extends AnyWordSpec with Matchers {
 

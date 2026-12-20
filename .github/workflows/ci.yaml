@@ -24,6 +24,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: bin/check-private-names
+        env:
+          # The list of private names is not in the repository; an absent secret leaves no list: exit 2, never a pass.
+          RATCHETS_PRIVATE_NAMES: ${{ secrets.RATCHETS_PRIVATE_NAMES }}
   secret-scan:
     runs-on: ubuntu-latest
     steps:

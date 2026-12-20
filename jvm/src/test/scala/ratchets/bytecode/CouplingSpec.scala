@@ -17,23 +17,23 @@ class CouplingSpec extends AnyFlatSpec with Matchers {
 
   private def t(name: String, module: String = "common", isAbstract: Boolean = false) = Type(name, module, isAbstract)
 
-  // models <-> services.movies is a cycle; services.movies -> tools is not; worker.Main uses all three
+  // models <-> services.items is a cycle; services.items -> tools is not; worker.Main uses all three
   private val graph = Graph(
     Seq(
       t("models.Film"),
       t("models.Codec", isAbstract = true),
-      t("services.movies.MovieService"),
-      t("services.movies.MovieRepository", isAbstract = true),
+      t("services.items.ItemService"),
+      t("services.items.ItemRepository", isAbstract = true),
       t("tools.Slugify", "base"),
       t("worker.Main", "worker")
     ),
     Set(
       "models.Film" -> "models.Codec",
-      "models.Codec" -> "services.movies.MovieRepository",
-      "services.movies.MovieService" -> "models.Film",
-      "services.movies.MovieService" -> "tools.Slugify",
-      "services.movies.MovieService" -> "services.movies.MovieRepository",
-      "worker.Main" -> "services.movies.MovieService",
+      "models.Codec" -> "services.items.ItemRepository",
+      "services.items.ItemService" -> "models.Film",
+      "services.items.ItemService" -> "tools.Slugify",
+      "services.items.ItemService" -> "services.items.ItemRepository",
+      "worker.Main" -> "services.items.ItemService",
       "worker.Main" -> "models.Film",
       "worker.Main" -> "tools.Slugify",
       "worker.Main" -> "worker.Main",
@@ -170,7 +170,7 @@ class CouplingSpec extends AnyFlatSpec with Matchers {
 
   "package stats" should "give Ca and Ce as distinct outside classes, and I, A, D from them" in {
     val byName = Coupling.packages(graph).map(p => p.name -> p).toMap
-    val movies = byName("services.movies")
+    val movies = byName("services.items")
     movies.ce shouldBe 2 // models.Film, tools.Slugify
     movies.cePackages shouldBe 2 // models, tools
     movies.ca shouldBe 2 // models.Codec, worker.Main
@@ -285,9 +285,9 @@ class CouplingSpec extends AnyFlatSpec with Matchers {
 
   "a package cycle" should "be a strongly connected component, with every edge inside it" in {
     val cycles = Coupling.cycles(graph)
-    cycles.map(_.packages) shouldBe Seq(Seq("models", "services.movies"))
-    cycles.head.edges.map(_._1) shouldBe Seq("models" -> "services.movies", "services.movies" -> "models")
-    cycles.head.edges.head._2 shouldBe Seq("models.Codec" -> "services.movies.MovieRepository")
+    cycles.map(_.packages) shouldBe Seq(Seq("models", "services.items"))
+    cycles.head.edges.map(_._1) shouldBe Seq("models" -> "services.items", "services.items" -> "models")
+    cycles.head.edges.head._2 shouldBe Seq("models.Codec" -> "services.items.ItemRepository")
   }
 
   "the components" should "find every cycle of a graph, a long one and a self-contained pair alike" in {
@@ -323,13 +323,13 @@ class CouplingSpec extends AnyFlatSpec with Matchers {
       "module-edge\tcommon->base\t1",
       "module-edge\tworker->base\t1",
       "module-edge\tworker->common\t2",
-      "cycle-edge\tmodels->services.movies\t1",
-      "cycle-edge\tservices.movies->models\t1",
+      "cycle-edge\tmodels->services.items\t1",
+      "cycle-edge\tservices.items->models\t1",
       "ce\tmodels\t1",
-      "ce\tservices.movies\t2",
+      "ce\tservices.items\t2",
       "ce\ttools\t0",
       "ce\tworker\t3",
-      "fanout\tservices.movies.MovieService\t3",
+      "fanout\tservices.items.ItemService\t3",
       "fanout\tworker.Main\t3"
     )
   }
@@ -392,7 +392,7 @@ class CouplingSpec extends AnyFlatSpec with Matchers {
     val byRole = Coupling.Exemptions.parse(
       Seq("package\tservices.metrics\texempt\tcoupling\tmetric bundles: concrete series, none swapped"))
     byRole.distanceLimit("services.metrics", 20) shouldBe None
-    byRole.distanceLimit("services.movies", 20) shouldBe Some(20)
+    byRole.distanceLimit("services.items", 20) shouldBe Some(20)
     byRole.fanOutLimit("services.metrics", 9) shouldBe Some(9) // a package's distance, never a class's fan-out
   }
 
@@ -483,12 +483,12 @@ class CouplingSpec extends AnyFlatSpec with Matchers {
   "the edge rows" should "give every class reference with its package edge, a package's own included" in {
     Coupling.edgeRows(graph) shouldBe Seq(
       "models->models\tmodels.Film->models.Codec",
-      "models->services.movies\tmodels.Codec->services.movies.MovieRepository",
-      "services.movies->models\tservices.movies.MovieService->models.Film",
-      "services.movies->services.movies\tservices.movies.MovieService->services.movies.MovieRepository",
-      "services.movies->tools\tservices.movies.MovieService->tools.Slugify",
+      "models->services.items\tmodels.Codec->services.items.ItemRepository",
+      "services.items->models\tservices.items.ItemService->models.Film",
+      "services.items->services.items\tservices.items.ItemService->services.items.ItemRepository",
+      "services.items->tools\tservices.items.ItemService->tools.Slugify",
       "worker->models\tworker.Main->models.Film",
-      "worker->services.movies\tworker.Main->services.movies.MovieService",
+      "worker->services.items\tworker.Main->services.items.ItemService",
       "worker->tools\tworker.Main->tools.Slugify"
     )
   }
@@ -497,8 +497,8 @@ class CouplingSpec extends AnyFlatSpec with Matchers {
     val report = Coupling.report(graph, Map("worker" -> Set("common"), "common" -> Set("base", "geodata")))
     report should include("`worker -> base` (1 refs) is used but not declared")
     report should not include "`worker -> common` (2 refs) is used but not declared"
-    report should include("| `services.movies` | common | 2 | 1 | 2 | 2 | 2 | 0.50 | 0.50 | 0.00 |")
-    report should include("1. `models`, `services.movies`")
+    report should include("| `services.items` | common | 2 | 1 | 2 | 2 | 2 | 0.50 | 0.50 | 0.00 |")
+    report should include("1. `models`, `services.items`")
   }
 
   private val layers = Coupling.Layers.parse(
@@ -512,7 +512,7 @@ class CouplingSpec extends AnyFlatSpec with Matchers {
     ))
 
   "a package's layer" should "be the longest prefix row naming it, none when no row does" in {
-    layers.layerOf("services.movies") shouldBe Some(2)
+    layers.layerOf("services.items") shouldBe Some(2)
     layers.layerOf("models") shouldBe Some(1)
     layers.layerOf("modelsx") shouldBe None
     Coupling.Layers
@@ -522,13 +522,13 @@ class CouplingSpec extends AnyFlatSpec with Matchers {
 
   "the layering" should "forbid a package edge into a higher layer and a package without one, unless allowed with a why" in {
     Coupling.layerViolations(graph, layers) shouldBe Seq(
-      ("models", "services.movies") -> Seq("models.Codec" -> "services.movies.MovieRepository"))
+      ("models", "services.items") -> Seq("models.Codec" -> "services.items.ItemRepository"))
     val allowing = Coupling.Layers.parse(
       Seq(
         "layer\t0\ttools\tu",
         "layer\t1\tmodels\td",
         "layer\t2\tservices\ta",
-        "allow\tmodels->services.movies\tthe codec reads the repository"))
+        "allow\tmodels->services.items\tthe codec reads the repository"))
     Coupling.layerViolations(graph, allowing) shouldBe Seq(("worker", "?") -> Nil)
     Coupling.baselineRows(graph, fanOutLimit = 3, layers = Some(allowing)).last shouldBe "layer-violation\tworker->?\t0"
   }
@@ -848,7 +848,7 @@ class CouplingSpec extends AnyFlatSpec with Matchers {
     Seq("Booking", "Title", "Stamp").filter(kindReasons.contains) shouldBe empty
   }
 
-  it should "include core's idioms: a self-minting id, a duration, an example or a trait val computed while initialising, a lambda-implemented type class" in {
+  it should "include a consumer's idioms: a self-minting id, a duration, an example or a trait val computed while initialising, a lambda-implemented type class" in {
     Seq("LinkId", "Timing", "Quote", "Params", "Endpoints", "Example").filter(kindReasons.contains) shouldBe empty
     // the clock the examples read is a collaborator itself: a class calling it at run time counts it
     kindReasons("WallClock") shouldBe s"effect: $kinds.WallClock$$ calls java.time.Instant#now()"
@@ -932,7 +932,7 @@ class CouplingSpec extends AnyFlatSpec with Matchers {
       "services.titles.TitleNormalizer",
       "services.titles.TitleForms",
       "services.identity.Resolver",
-      "services.movies.MovieCache")
+      "services.items.ItemCache")
     val supertypes = Coupling.supertypeClosure(Map(normalizer -> Set(forms), forms -> Set.empty))
     val g = Graph(
       Seq(t(normalizer), t(forms, isAbstract = true), t(resolver), t(cache, isAbstract = true)),

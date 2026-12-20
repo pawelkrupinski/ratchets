@@ -4,7 +4,7 @@ import ratchets.TestRules
 import org.scalatest.matchers.should.Matchers
 import org.scalatest.wordspec.AnyWordSpec
 
-/** The string ids, one shape each that counts and its twin that does not (core standards lane R5, 2026-12-10). The
+/** The string ids, one shape each that counts and its twin that does not. The
   * shapes core's hand-classified sample showed are no typing choice of the code (wire, database row, configuration, a
   * process's own identity) each have the pair: the shape that must not count and the one in a service that must.
   */
