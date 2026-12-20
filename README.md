@@ -157,6 +157,13 @@ row: `measure-rules.tsv` (`root-package`, `controller-type`, `route-interpreter`
 
 ## Changelog
 
+### v0.4.2
+
+- Every `bin/` script starts `#!/usr/bin/env bash` (NixOS builders have no `/bin/bash`); `test_shebangs` fails for any that does not.
+- The baseline header and the refusal hint of `py_quality` / `design_check` state what the consumer's `quality-unadmitted` /
+  `design-unadmitted` settings say, not a fixed "no trailer raises a row". A consumer's baseline header therefore changes on its
+  next `update`: an intended parity diff (comment lines only, no row).
+
 ### v0.4.1
 
 - `quality-unadmitted` / `design-unadmitted` settings: the kinds the Python gates refuse a rise of whatever trailer a commit

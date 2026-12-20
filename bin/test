@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 # Runs every suite that exists. Python: unittest discovery. JVM: sbt test once jvm/build.sbt exists.
 set -euo pipefail
 cd "$(dirname "$0")/.."

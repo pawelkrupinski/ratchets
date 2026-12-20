@@ -162,6 +162,17 @@ class UnadmittedSettingTest(unittest.TestCase):
         self.assertEqual(("effect",), design.unadmitted)
         self.assertEqual(("cognitive", "cyclomatic", "inner-defs"), quality.admitted["Complexity"])
 
+    def test_the_header_states_what_the_settings_say(self) -> None:
+        default_quality, default_design = self.specs("")
+        none_quality, none_design = self.specs("setting\tquality-unadmitted\tnone\nsetting\tdesign-unadmitted\tnone\n")
+        some_quality, _ = self.specs("setting\tquality-unadmitted\tcopies cycle\n")
+        self.assertIn("NO trailer adds or raises a row, nor a limit", default_quality.header)
+        self.assertIn("NO trailer raises suffix, abbreviation", default_design.header)
+        self.assertIn("rises only in a commit carrying its kind's trailer", none_quality.header)
+        self.assertNotIn("NO trailer", none_design.header)
+        self.assertNotIn("no trailer adds a baseline row", none_design.hint)
+        self.assertIn("NO trailer raises copies, cycle; the other kinds rise only", some_quality.header)
+
     def test_an_unknown_kind_or_an_empty_list_is_refused(self) -> None:
         for row in ("quality-unadmitted\tcognitve", "quality-unadmitted\tnone cycle", "design-unadmitted\tnope", "design-unadmitted\t"):
             with self.assertRaises(ValueError, msg=row):

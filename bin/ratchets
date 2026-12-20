@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 # The repository holds itself to its own ratchets (ratchets.tsv, quality/): every gate of the library over the library's own
 # Python. Usage: bin/ratchets [BASE..HEAD]   (the range CI judges: the last green run's head to the push; none = tables and
 # rows only). Exit 0 holds, 1 a violation, 2 could not measure.
