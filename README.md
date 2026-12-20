@@ -10,11 +10,12 @@ here; `bin/check-private-names` enforces that.
 - `python/ratchets/` the engine: baseline ratchet, exemption tables, trailers, gate base, drift,
   freshness, floors, quality and coupling ratchets, design rules, reports, lane tools. Tests in `python/tests/`.
 - `jvm/` Scala 3 module with every Scala measure (source-level and bytecode-level) and config readers.
-- `sbt/` one small source file that exports per-module class dirs, classpaths and Zinc relations for the measures (sbt 1 and 2).
+- `sbt/` one small source file, `RatchetsExport.scala`, that exports each module's class directories and Zinc record for the
+  measures (sbt 1 and 2; below).
 - `defaults/` shared default limits (`design-rules.defaults.tsv`).
 - `bin/` `test` (runs all suites), `ratchets` (the repository's own gates), `secret-scan`, `check-private-names`.
 
-The Python engine is in place (v0.1.0); `jvm/` and `sbt/` are still empty. The Python quality and design gates
+The Python engine is in place (v0.1.0); `jvm/` is still empty, `sbt/` holds the export (v0.2.1). The Python quality and design gates
 (below) and the repository holding itself to them are v0.1.1. v0.2.0 injects every file, git, network and environment
 read (the repository's own design baseline is empty); see the changelog.
 
@@ -70,8 +71,32 @@ Pin as a git submodule at a tag (`vX.Y.Z`):
     git submodule add https://github.com/pawelkrupinski/ratchets vendor/ratchets
     git -C vendor/ratchets checkout v0.2.0 && git add vendor/ratchets
 
-Python: run with `PYTHONPATH=vendor/ratchets/python`. sbt: point the quality subproject's source dirs at
-`vendor/ratchets/jvm/...` and `vendor/ratchets/sbt`. CI: `actions/checkout` with `submodules: true`.
+Python: run with `PYTHONPATH=vendor/ratchets/python`. sbt: compile `vendor/ratchets/sbt` into the meta-build (a
+`project/ratchets.sbt` holding `Compile / unmanagedSourceDirectories += baseDirectory.value.getParentFile / "vendor" /
+"ratchets" / "sbt"`) and point the quality subproject's source dirs at `vendor/ratchets/jvm/...`. CI: `actions/checkout`
+with `submodules: true`.
+
+## The build export (`sbt/RatchetsExport.scala`)
+
+An auto plugin on every JVM module: `<module> / ratchetsExport` compiles the module and writes its Compile analysis to
+`<build root>/target/ratchets/<module id>.tsv`, so the bytecode measures read a plain file instead of Zinc's API (which
+differs between sbt 1 and 2). The same source compiles in sbt 1 (Scala 2.12) and sbt 2 (Scala 3). `RatchetsExport.read(file)`
+gives an `ExportedModule` back and refuses (fails the task) a file of another format or a malformed row.
+
+    ratchets-export<TAB>1                  first line; the format's version
+    module<TAB><id>
+    class-directory<TAB><path>             Compile's class directory
+    class<TAB><source><TAB><class>         a class (source name) a source defines        (Relations.classes)
+    product<TAB><source><TAB><class file>  a class file compiled from a source           (Relations.products)
+    binary<TAB><class><TAB><binary name>                                                 (Relations.productClassName)
+    internal<TAB><class><TAB><class>       a dependency inside the module                (Relations.internalClassDep)
+    external<TAB><class><TAB><binary name> a dependency on another module's class        (Relations.externalClassDep)
+    abstract<TAB><class>                   its recorded API is a trait or abstract class (Analysis.apis)
+    uses<TAB><class><TAB><name>            a name the class uses                         (Relations.names)
+
+A source is its path from the build root (absolute when outside it); class files and directories are absolute. Rows keep
+Zinc's own order: a measure that keeps the first of several (a collaborator's example implementation) then reads what it
+read from Zinc directly.
 
 ## Self-hosting
 
@@ -87,6 +112,11 @@ library's own Python. CI's `ratchets` job runs it on every push from the last co
 - `bin/check-private-names` refuses known private names and IP literals in tracked files.
 
 ## Changelog
+
+### v0.2.1
+
+- `sbt/RatchetsExport.scala`: the `ratchetsExport` task and `RatchetsExport.read` (format above). Proven against both
+  consumers: their coupling tasks reading the export give byte-identical outputs to reading Zinc directly.
 
 ### v0.2.0 (API changes; no consumer pins v0.1.x yet)
 
