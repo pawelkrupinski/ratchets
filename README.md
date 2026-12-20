@@ -164,7 +164,7 @@ quoted SQL body is) lives in data, `jvm/src/main/resources/ratchets/profiles/<na
 and the Scala standard library) is always on; a consumer enables the rest with `profile` rows (`profile<TAB>zio,quill<TAB>why`):
 `zio quill hikari caffeine prometheus micrometer slf4j scala-logging logback sttp3 sttp4 tapir pekko web3j tron-trident grpc
 bitcoin-s aws-sdk auth0 quartz flyway sentry mail xchange resilience4j typesafe-config pureconfig mongo-scala-driver play play-ws
-akka`. An unknown profile is an error. A `driver-run` owner may be a glob (`com.mongodb.*MongoCollection`) and its methods may
+akka play-json`. An unknown profile is an error. A `driver-run` owner may be a glob (`com.mongodb.*MongoCollection`) and its methods may
 leave names out (`*,-with*,-get*`: every call but the accessors).
 A consumer compiles the library's `jvm/src/main/resources` into the same module as its sources (an
 `unmanagedResourceDirectories` entry). The row kinds a profile file may hold are in `ratchets.config.Knowledge`.
@@ -187,6 +187,8 @@ A consumer compiles the library's `jvm/src/main/resources` into the same module 
 - Opt-in data tables: `quality/baselines/quality-data-tables.tsv` (`table<TAB><path>:<Owner.member><TAB><added><TAB><why>`, the one
   exception model) declares object vals kept as Scala literals; one read as data is no method and its lines are not its source's
   (`data-table` rows), one that is not a `not-data-table` row. No file, no rows. `ratchets.config.ExceptionTable` reads the model's rows.
+- Opt-in `hand-json` measure (JSON read by hand instead of decoded: lookups, node matches, raw decodes, kept parses), its names
+  profile data (`json-*` rows); the `play-json` profile enables it. No profile naming `json-lookup`, no rows.
 
 ### v0.5.0
 

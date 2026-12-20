@@ -35,14 +35,9 @@ object JsonCursors {
       .sortBy(_.line)
 
   /** The `json-cursor` rows: limit 0, and a source's count. */
-  def rows(jsonCursors: Map[String, Seq[Safety.Finding]]): Seq[String] =
-    "limit\tjson-cursor\t0" +: jsonCursors.toSeq.filter(_._2.nonEmpty).sortBy(_._1).map { (path, found) =>
-      s"json-cursor\t$path\t${found.size}"
-    }
+  def rows(jsonCursors: Map[String, Seq[Safety.Finding]]): Seq[String] = SafetyRows.perSource("json-cursor", jsonCursors)
 
   /** One line an instance: why its row counts (bin/ratchet-explain). */
   def explained(jsonCursors: Map[String, Seq[Safety.Finding]]): Seq[String] =
-    jsonCursors.toSeq
-      .sortBy(_._1)
-      .flatMap((path, found) => found.map(f => s"json-cursor\t$path\tfinding\t$path:${f.line}\t${f.what}"))
+    SafetyRows.perSourceExplained("json-cursor", jsonCursors)
 }

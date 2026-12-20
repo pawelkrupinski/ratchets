@@ -45,7 +45,8 @@ import scala.jdk.CollectionConverters.*
   *
   * OPT-IN (off unless the consumer asks; with none, the rows above alone): data-table / not-data-table a declared
   * data table (DataTables, quality/baselines/quality-data-tables.tsv) read as data, its lines, left out of method-lines
-  * and of its source's file-lines; one that is no data, the line where it stops being data (0: not found); construction-io a type reaching IO while
+  * and of its source's file-lines; one that is no data, the line where it stops being data (0: not found); hand-json a
+  * source's JSON read by hand (HandJson, when a profile names `json-lookup` rows: `play-json`; limit 0); construction-io a type reaching IO while
   * it is built (ConstructionIo, over `--construction`, `EffectSites`' third output; limit 0)
   *
   * ratchets.quality.QualityReport --root <repository> --rows <out> --tasty-inputs <in> --effects <in> --touches
@@ -147,6 +148,7 @@ object QualityReport {
         ListEmpties.rows(everySource.size, listEmpties) ++ ListAppends.rows(listAppends) ++
         JsonCursors.rows(measurement.jsonCursors) ++ Families.rows(families, familyLimits) ++
         PointMarkers.rows(pointMarkers) ++ OptionalBooleans.rows(optionalBooleans) ++ effects.rows ++
+        HandJson.rows(measurement.handJson, rules.knowledge.json) ++
         construction.toSeq.flatMap(ConstructionIo.rows)
     )
     options
@@ -158,6 +160,7 @@ object QualityReport {
             measurement.stringIds) ++ ListEmpties.explained(listEmpties) ++ ListAppends.explained(listAppends) ++
             JsonCursors.explained(measurement.jsonCursors) ++ FamilyReport.explained(families, familyLimits) ++
             PointMarkers.explained(pointMarkers) ++ OptionalBooleans.explained(optionalBooleans) ++ effects.explained ++
+            HandJson.explained(measurement.handJson) ++
             construction.toSeq.flatMap(ConstructionIo.explained)
         ))
     options
@@ -241,7 +244,8 @@ object QualityReport {
       partialCalls: Map[String, Seq[Safety.Finding]],
       stringIds: Map[String, Seq[Safety.Finding]],
       jsonCursors: Map[String, Seq[Safety.Finding]],
-      trees: Map[String, scala.meta.Source]
+      trees: Map[String, scala.meta.Source],
+      handJson: Map[String, Seq[Safety.Finding]] = Map.empty
   )
 
   /** Each source's methods, keyed; a source scalameta cannot parse fails the measure, naming it (a source left out
@@ -264,7 +268,8 @@ object QualityReport {
         keyedConstructors(path, Safety.constructors(tree)),
         PartialCalls.of(tree, declared, rules),
         TypedIds.of(path, tree, rules),
-        JsonCursors.of(tree)
+        JsonCursors.of(tree),
+        HandJson.of(tree, rules.knowledge.json)
       )
     }
     Measurement(
@@ -273,7 +278,8 @@ object QualityReport {
       measured.map((path, each) => path -> each._3).toMap,
       measured.map((path, each) => path -> each._4).toMap,
       measured.map((path, each) => path -> each._5).toMap,
-      trees.toMap
+      trees.toMap,
+      measured.map((path, each) => path -> each._6).toMap
     )
   }
 

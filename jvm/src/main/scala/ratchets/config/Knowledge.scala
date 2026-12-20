@@ -26,7 +26,13 @@ import scala.io.Source
   *     and `endpoint-qualifier <name>` the name a selection of an `endpoint-name` must be qualified by (`config.endpoint` is
   *     a field, `tapir.endpoint` the definition);
   *   - `request-builder <name>` a name starting an HTTP request, whose `.get` is a verb;
-  *   - `higher-order <name>` a call a lookup's `get` is handed to as a function (`ids.mapZIO(repo.get)`).
+  *   - `higher-order <name>` a call a lookup's `get` is handed to as a function (`ids.mapZIO(repo.get)`);
+  *   - the hand-parsed JSON measure's names (quality.HandJson; it runs only when a profile names a `json-lookup`):
+  *     `json-lookup <operator>` a lookup of a JSON value's field (`\`), `json-path-root <name>` the root of a path a
+  *     decoder is built from (whose lookups are the mapping itself), `json-node-type <type>` a raw JSON node type,
+  *     `json-node-extractor <name>` a node pattern, `json-decode <method>` a decode into a type, `json-decoder-type <type>`
+  *     a decoder being defined (a node match or raw decode inside one is a lenient scalar decoder),
+  *     `json-decoder-method <name>` a method defining one, `json-parse <Object.method>` a parse of text into a node.
   *
   * A repository that enables no profile gets the JDK's knowledge alone: nothing here names a consumer or a framework.
   * An unknown profile, an unknown row kind or a row of the wrong shape is an error naming the file and line.
@@ -45,7 +51,8 @@ final case class Knowledge(
     sql: Knowledge.SqlNames,
     endpoints: Knowledge.EndpointNames,
     requestBuilders: Set[String],
-    higherOrder: Set[String]) {
+    higherOrder: Set[String],
+    json: Knowledge.JsonNames = Knowledge.JsonNames.Empty) {
 
   /** The owners whose requests only [[driverRuns]] count as IO. */
   def driverOwners: Seq[String] = driverRuns.map(_.owner)
@@ -78,7 +85,8 @@ final case class Knowledge(
       endpoints.suffixes ++ other.endpoints.suffixes,
       endpoints.qualifiers ++ other.endpoints.qualifiers),
     requestBuilders ++ other.requestBuilders,
-    higherOrder ++ other.higherOrder)
+    higherOrder ++ other.higherOrder,
+    json ++ other.json)
 }
 
 object Knowledge {
@@ -102,6 +110,32 @@ object Knowledge {
 
   final case class SqlNames(quote: Set[String], lift: Set[String])
 
+  /** The hand-parsed JSON measure's names ([[Knowledge]]'s `json-*` rows); none, no measure. */
+  final case class JsonNames(
+      lookups: Set[String],
+      pathRoots: Set[String],
+      nodeTypes: Set[String],
+      nodeExtractors: Set[String],
+      decodes: Set[String],
+      decoderTypes: Set[String],
+      decoderMethods: Set[String],
+      parses: Set[(String, String)]) {
+    def enabled: Boolean = lookups.nonEmpty
+    def ++(other: JsonNames): JsonNames = JsonNames(
+      lookups ++ other.lookups,
+      pathRoots ++ other.pathRoots,
+      nodeTypes ++ other.nodeTypes,
+      nodeExtractors ++ other.nodeExtractors,
+      decodes ++ other.decodes,
+      decoderTypes ++ other.decoderTypes,
+      decoderMethods ++ other.decoderMethods,
+      parses ++ other.parses)
+  }
+
+  object JsonNames {
+    val Empty: JsonNames = JsonNames(Set.empty, Set.empty, Set.empty, Set.empty, Set.empty, Set.empty, Set.empty, Set.empty)
+  }
+
   final case class EndpointNames(names: Set[String], suffixes: Seq[String], qualifiers: Set[String]) {
     def matches(name: String): Boolean = names(name) || suffixes.exists(name.endsWith)
   }
@@ -112,7 +146,9 @@ object Knowledge {
   private val Kinds =
     Set(
       "stateful", "parent", "effect-call", "log-call", "client-call", "driver-run", "dynamic-run", "route-builder",
-      "environment-touch", "sql-quote", "sql-lift", "endpoint-name", "endpoint-suffix", "endpoint-qualifier", "request-builder", "higher-order")
+      "environment-touch", "sql-quote", "sql-lift", "endpoint-name", "endpoint-suffix", "endpoint-qualifier", "request-builder", "higher-order",
+      "json-lookup", "json-path-root", "json-node-type", "json-node-extractor", "json-decode", "json-decoder-type",
+      "json-decoder-method", "json-parse")
 
   private def resource(name: String): Seq[String] = {
     val path = s"/ratchets/profiles/$name.tsv"
@@ -157,6 +193,20 @@ object Knowledge {
       SqlNames(values("sql-quote").toSet, values("sql-lift").toSet),
       EndpointNames(values("endpoint-name").toSet, values("endpoint-suffix"), values("endpoint-qualifier").toSet),
       values("request-builder").toSet,
-      values("higher-order").toSet)
+      values("higher-order").toSet,
+      JsonNames(
+        values("json-lookup").toSet,
+        values("json-path-root").toSet,
+        values("json-node-type").toSet,
+        values("json-node-extractor").toSet,
+        values("json-decode").toSet,
+        values("json-decoder-type").toSet,
+        values("json-decoder-method").toSet,
+        values("json-parse").map { call =>
+          val dot = call.lastIndexOf('.')
+          if (dot <= 0) throw new IllegalArgumentException(s"profile $name: a `json-parse` row is `<Object>.<method>`, not `$call`")
+          call.take(dot) -> call.drop(dot + 1)
+        }.toSet
+      ))
   }
 }
