@@ -30,6 +30,7 @@ read (the repository's own design baseline is empty); see the changelog.
   every baseline file is derived or named hand-written), `gate_base` (the last green run of the gating workflow).
 - Design-rules core: `rules_table` (+ `defaults/design-rules.defaults.tsv`), `model`, `naming`, `collaborators`,
   `design_lint`, `packages`, `splits`, `optional_booleans`, `thread_locals`, `python_facts`, `imports`, `scala_names`,
+  `families`, `family_rows`, `family_python`, `family_python_run` (the family measure over Python),
   `mobile_facts`, `shell_measure`, `workflow_runs`, `nosync_measure`, `sleep_rule`.
 - Python gates, each `python3 -m ratchets.<gate> check|update [--root DIR] [--range A..B]...` (exit 0 holds, 1 violation,
   2 could not measure): `py_quality` (cognitive, cyclomatic, inner-defs, method-lines, file-lines, clone `copies`,
@@ -248,6 +249,15 @@ every row. The table's `root` rows name the directories scanned for repositories
 run (exit 2), so no consumer is silently left behind.
 
 ## Changelog
+### v0.12.0
+
+- BREAKING: none (additive). The Python half of the family measure: `families` (the pure measure over `TypeDef`s: clones, concepts,
+  bypass, over-limit, drift, the score; `Rules.one_family_per_clone`), `family_rows` (rows, ranked report, `family` explain lines, the
+  families kept on purpose), `family_python` (the `ast` extractor, one reader with two dialects, `SPELLED` and `STRUCTURAL`, each the
+  rules a consumer's earlier copy read) and `family_python_run` (`python3 -m ratchets.family_python_run --root DIR --dialect ... [--rows
+  OUT] [--merge ROWS --out OUT]`). `clone_groups.Token` may carry columns (`(text, line, column, end column)`) and a `Copy` then knows
+  where it starts and ends (`start_column`, `end_column`; 0 without them).
+
 ### v0.11.2
 
 - BREAKING: none (no API change). A declared data table holding a call that runs something (`Seq(Files.readString(path))`) is no
