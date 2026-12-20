@@ -192,8 +192,9 @@ A consumer compiles the library's `jvm/src/main/resources` into the same module 
 `EffectSites` reads `--measure-rules` too, for its profiles.
 
 ## Changelog
-### v0.6.3
+### v0.7.0
 
+- BREAKING: none for a caller (the snapshot line of `QualityReport.main` gained the `--collaborators` flag; the guard reads a changed line as a break, so the minor moves).
 - Four opt-in measure rows, each off or today's behaviour without the row (a consumer that gives none sees no change):
   `id-name` (an exact parameter or field name that is an entity's id though it does not end in `Id`, a slug: the `string-id`
   measure counts it), `test-tree` (a source tree such as `src/it/scala` beside `src/test/scala` that holds test code: the test
