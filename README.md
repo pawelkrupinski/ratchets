@@ -9,6 +9,7 @@ here; `bin/check-private-names` enforces that.
 
 - `python/ratchets/` the engine: baseline ratchet, exemption tables, trailers, gate base, drift,
   freshness, floors, quality and coupling ratchets, design rules, reports, lane tools. Tests in `python/tests/`.
+- `node/js-quality/` the JS/TS measure (a node package: ESLint, sonarjs, jscpd, dependency-cruiser pinned by its lock), run by `js_quality`.
 - `jvm/` Scala 3 module with every Scala measure (source-level and bytecode-level) and config readers.
 - `sbt/` one small source file, `RatchetsExport.scala`, that exports each module's class directories and Zinc record for the
   measures (sbt 1 and 2; below).
@@ -86,6 +87,35 @@ is THE INTRODUCTION: a push adding a `scope <path prefix>` row (date, a specific
 findings under the prefix in the baseline, once (`design_scopes.py`). `design-split-credit yes` lets a commit whose final trailer
 block says `Coupling: split of <X> into <A>[, <B>]` raise its importers' fan-out where `splits.py` proves the use moved, measuring
 both sides of the commit in detached worktrees (`design_split.py`); with it on, no other `Coupling:` trailer raises a Coupling kind.
+
+## The file-level quality gates (`file_quality.py`, `js_quality.py`)
+
+Opt-in, one `quality-language<TAB><language><TAB><options>` row each (`quality_languages.py` documents the options); a registry
+with no such row measures and holds none of them. Each language has its own baseline (`baseline=`, default
+`quality/<language>-quality-baseline.tsv`) and is held by the Python gates' engine; the limits are the design rules'
+(`cognitive`, `cyclomatic`, `method-lines`, `file-lines`, `clone-tokens`, and for JS `inner-defs`, `fanout`, `distance`,
+`distance-min-modules`); a key kept on purpose is a dated row of the `quality-exceptions` table (its `table` row names the
+trailers; a row's owner is its first file's suffix). `quality-language-unadmitted` (default `all`: no trailer admits a rise),
+`lizard-version` (the one lizard the Swift and Kotlin measures run under) and `floor` rows `<baseline>:<language>-files` are the
+other settings.
+
+    python3 -m ratchets.file_quality check|update [--languages swift,kotlin,nix,terraform,twirl] [--range A..B]...
+    python3 -m ratchets.js_quality   check|update [--range A..B]...
+
+- `swift`, `kotlin`: each function's cognitive and cyclomatic complexity and lines through lizard (the consumer's environment
+  installs it; `import lizard` must find it), each file's lines, clone groups of 50+ tokens (comments and `import` / `package`
+  lines left out). `generated-start=` / `generated-end=` regexes mark a generated block inside a hand-written source: its lines
+  count toward no file's length, its tokens toward no clone. `held-prefix` / `held-contains` / `held-suffix` say which files are
+  gated; the rest are measured and reported only.
+- `nix`, `terraform`, `twirl`: file lines and clone groups (comments left out of the tokens; a Twirl file's inline style and script
+  comments too). A declarative file has no exception row.
+- `js`: `areas=<file>` (`name<TAB>kind<TAB>path path ...`, kind `globals` for classic browser scripts coupled through
+  `/* global */` lines or `imports` for ES modules, CommonJS and TypeScript) names the production areas; the library's node package
+  measures them (cognitive, cyclomatic, inner defs, function and file length, jscpd clone groups, dependency-cruiser module cycles)
+  and its pinned tools install once per lock into `$RATCHETS_TOOL_CACHE` (else `$XDG_CACHE_HOME/ratchets`, else `~/.cache/ratchets`).
+  `extra-rows=<command>` adds `kind<TAB>key<TAB>value` rows from a command run at the checkout's root: what this library does not
+  measure (families of implementations, scripts inlined in templates). Fan-out and distance are `design_check`'s;
+  `report.js` also writes the `modules.json` facts (`facts.js`) a consumer's `design-modules js` command can print.
 
 ## Consuming
 
@@ -209,6 +239,16 @@ A consumer compiles the library's `jvm/src/main/resources` into the same module 
   `parameters`, one data parameter and it counts them all; `QualityReport --collaborators <in>` is required with it).
 
 ### Unreleased
+
+### v0.8.0
+
+- Opt-in file-level quality gates ported from the movies fork's own (2026-12-20), none of them measured without a `quality-language`
+  row: `file_quality` (Swift and Kotlin through a pinned lizard: cognitive, cyclomatic, function and file lines, clone groups,
+  generated blocks left out; Nix, Terraform and Twirl markup: file lines and clone groups) and `js_quality` (the library's node
+  package under `node/js-quality/`; `extra-rows` for what it does not measure). New settings `quality-language-unadmitted` and
+  `lizard-version`; the Python quality gate leaves another enabled language's rows of the shared exception table to that language.
+  README, "The file-level quality gates". Not ported: the JS/TS family measure and the Twirl inline-script pass (a consumer plugs
+  them in through `extra-rows`), and the dashboard fork's Svelte, `!glob` exclusions, `alias` rows and `exemptions.tsv`.
 
 - `api_guard` (`api-snapshot.txt`, checked by `bin/ratchets`): a snapshot of the public Python API (module functions, classes and
   signatures) and of the JVM entry points and their flags. A line of the base commit's snapshot that is gone or changed needs a newer
