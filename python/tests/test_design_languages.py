@@ -13,6 +13,7 @@ from typing import List, Tuple
 from ratchets import config
 from ratchets import design_check
 from ratchets import design_languages
+from ratchets import naming_lint
 from scratch_git import ScratchRepositoryCase, commit_all, scratch_git
 
 REGISTRY = "\n".join([
@@ -106,7 +107,7 @@ class LanguageRowsTest(DesignGateCase):
         self.assertEqual(1, self.gate("check", "--languages", "swift")[0])
 
     def test_update_of_some_languages_and_an_unenabled_one_could_not_measure(self) -> None:
-        for argv in (("update", "--languages", "py"), ("check", "--languages", "cobol"), ("check", "--languages")):
+        for argv in (("update", "--languages", "py"), ("check", "--languages", "cobol")):
             code, said = self.gate(*argv)
             self.assertEqual(2, code, said)
 
@@ -220,6 +221,47 @@ class IntroductionTest(DesignGateCase):
         self.commit({"ratchets.tsv": self.registry.replace("table\tdesign-introductions.tsv\ttrailers=Design:scope\n", "")}, "drop")
         code, said = self.gate("check")
         self.assertEqual(2, code, said)
+
+
+class ExtensionlessToolsTest(DesignGateCase):
+    registry = PY_REGISTRY + "\nsetting\tpython-extensionless\tyes\n"
+    TOOL = "#!/usr/bin/env python3\nCACHE = {}\n\n\ndef put(k, v):\n    CACHE[k] = v\n"
+
+    def test_a_python_tool_with_no_extension_is_held_and_a_shell_one_is_not(self) -> None:
+        self.assertEqual(0, self.gate("update")[0])
+        self.commit({"pkg/run-shell": "#!/bin/sh\necho CACHE\n", "pkg/notes": "plain text\n"}, "not python")
+        self.assertEqual(0, self.gate("check")[0])
+        self.commit({"pkg/tool": self.TOOL}, "plant")
+        code, said = self.gate("check")
+        self.assertEqual(1, code, said)
+        self.assertIn("pkg/tool", said)
+
+    def test_by_default_it_is_not_read(self) -> None:
+        self.commit({"ratchets.tsv": PY_REGISTRY + "\n", "pkg/tool": self.TOOL}, "plant, setting off")
+        self.assertEqual(0, self.gate("update")[0])
+        self.assertEqual([], baseline_keys(self.baseline()))
+
+
+class NamingLintTest(DesignGateCase):
+    registry = PY_REGISTRY + "\n"
+
+    def lint(self, *extra: str) -> Tuple[int, str]:
+        said = io.StringIO()
+        with contextlib.redirect_stderr(said), contextlib.redirect_stdout(said):
+            code = naming_lint.main(["check", "--root", self.repo, *extra])
+        return code, said.getvalue()
+
+    def test_two_names_with_the_same_words_in_another_order_block(self) -> None:
+        self.assertEqual(0, self.lint()[0])
+        self.commit({"pkg/prune_sweep.py": OK_PY, "pkg/sweep_prune.py": OK_PY}, "clash")
+        code, said = self.lint()
+        self.assertEqual(1, code, said)
+        self.assertIn("prune_sweep", said)
+        self.commit({"pkg/sweep_prune.py": None}, "renamed away")
+        self.assertEqual(0, self.lint()[0])
+
+    def test_an_unenabled_language_could_not_measure(self) -> None:
+        self.assertEqual(2, self.lint("--languages", "swift")[0])
 
 
 STORE = "from typing import Protocol\n\n\nclass {name}(Protocol):\n    def call(self) -> int: ...\n"

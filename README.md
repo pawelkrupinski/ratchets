@@ -53,6 +53,7 @@ Everything repository-specific is a row of the consumer's `ratchets.tsv` at its 
                   python-roots | python-test-markers | design-baseline | quality-baseline | quality-exceptions |
                   quality-unadmitted | design-unadmitted      <value>   (the last two: kinds no trailer admits a rise of; `none` for none)
                   design-languages | design-introductions | design-split-credit      (the design gate over several languages, below)
+                  python-extensionless       yes: a tracked extension-less file whose `#!` line names python is Python too (default no)
     trailer       <Key>  <what it admits>          (beside Coupling, Complexity, Duplication, Length, Typing, Design, Naming)
     plumbing      <path prefix>  <why>
     table         <path>  trailers=Design:k1,k2;kinds=..;limited=yes|no;reason=specific|data-table;key.<kind>=<form>;only-keys.<kind>=..
@@ -215,7 +216,8 @@ A consumer compiles the library's `jvm/src/main/resources` into the same module 
 - The design gate is a superset of the one the movies repository ran on its own: `design-languages` enables `scala`, `swift`,
   `kotlin` and `js` beside `py`; `design-source` rows say which files; `design-modules js` names a consumer's JS extractor;
   `design-introductions` and `design-split-credit` turn on the introductions and the split credit (README, "The design gate over
-  several languages"). `check --languages` holds a subset. `gate_run.judge` takes the `scanned` counts as a mapping
+  several languages"). `python-extensionless yes` reads a repository's command-line tools (no extension, a python `#!` line) as
+  Python in both Python gates. `check --languages` holds a subset. `gate_run.judge` takes the `scanned` counts as a mapping
   (`{"python-files": n}`), one per language read. Defaults are today's behaviour: a registry with none of the new rows
   measures, judges and writes exactly what v0.5.0 did.
 

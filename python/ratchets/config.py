@@ -58,6 +58,7 @@ SETTINGS: Dict[str, str] = {
     "scala-modules": "",                         # space-separated top-level sbt module directories holding production Scala
     "scala-support-trees": "",                   # space-separated test-support source trees (fixtures, testkits)
     "python-roots": "",                          # space-separated path prefixes of the Python the quality gates hold (tracked files)
+    "python-extensionless": "no",                # yes: a tracked file with no extension whose `#!` line names python is Python too
     "python-test-markers": "_test.py",           # space-separated path fragments marking a self-test: reported, never held
     "design-languages": "py",                    # space-separated languages the design gate reads: py scala js swift kotlin
     "design-introductions": "",                  # the design gate's introductions table (a `table` row, trailer Design:scope): none by default

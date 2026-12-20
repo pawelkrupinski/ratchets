@@ -178,26 +178,9 @@ def ratchet_of_gate(git: tool_git.Git, checkout: Checkout, command: str, ranges:
     return verdict(problems, status)
 
 
-def languages_option(argv: List[str]) -> Tuple[Optional[str], List[str]]:
-    """`--languages A,B` taken out of the command line: (its value or None, the rest)."""
-    rest = list(argv)
-    if "--languages" not in rest:
-        return None, rest
-    at = rest.index("--languages")
-    if at + 1 >= len(rest):
-        raise ValueError("--languages needs a value: a comma-separated list")
-    value = rest[at + 1]
-    del rest[at:at + 2]
-    return value, rest
-
-
 def main(argv: List[str]) -> int:
-    try:
-        asked, rest = languages_option(argv)
-    except ValueError as e:
-        print(f"design check: {e}", file=sys.stderr)
-        return 2
-    return gate_run.main("design check", __doc__, lambda git, checkout, command, ranges: ratchet_of_gate(git, checkout, command, ranges, asked), rest)
+    return gate_run.main_languages("design check", __doc__, lambda git, checkout, args: ratchet_of_gate(
+        git, checkout, args.command, args.range, args.languages), argv, ("check", "update"))
 
 
 if __name__ == "__main__":
