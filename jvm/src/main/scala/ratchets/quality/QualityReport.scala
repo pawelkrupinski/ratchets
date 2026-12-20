@@ -43,7 +43,9 @@ import scala.jdk.CollectionConverters.*
   * twice (MixedMethods, over `--effects`, `sbt effectSites`' sites; limits 0, 1, 1); effect a source touching the
   * clock, a process or the environment outside an adapter (EffectTouches, over `--touches`; limit 0)
   *
-  * OPT-IN (off unless the consumer asks; with none, the rows above alone): construction-io a type reaching IO while
+  * OPT-IN (off unless the consumer asks; with none, the rows above alone): data-table / not-data-table a declared
+  * data table (DataTables, quality/baselines/quality-data-tables.tsv) read as data, its lines, left out of method-lines
+  * and of its source's file-lines; one that is no data, the line where it stops being data (0: not found); construction-io a type reaching IO while
   * it is built (ConstructionIo, over `--construction`, `EffectSites`' third output; limit 0)
   *
   * ratchets.quality.QualityReport --root <repository> --rows <out> --tasty-inputs <in> --effects <in> --touches
@@ -139,7 +141,7 @@ object QualityReport {
       Set.empty)
     write(
       options("--rows"),
-      rows(sources, measured) ++ cloneRows(groups) ++ valueClassRows(valueClassLambdas) ++ SafetyRows.rows(
+      rows(sources, measured, dataTables(sources, DataTables.declared(root))) ++ cloneRows(groups) ++ valueClassRows(valueClassLambdas) ++ SafetyRows.rows(
         measurement) ++
         TestClones.rows(testSources.size, testGroups) ++ TypedIds.rows(measurement.stringIds) ++
         ListEmpties.rows(everySource.size, listEmpties) ++ ListAppends.rows(listAppends) ++
@@ -303,12 +305,31 @@ object QualityReport {
   }
 
   /** The scanned counts and the limit rows, then every method past a limit, then every source past one. */
-  def rows(sources: Seq[SourceFile], measured: Map[String, Seq[Measured]]): Seq[String] = {
+  def rows(
+      sources: Seq[SourceFile],
+      measured: Map[String, Seq[Measured]],
+      tables: Seq[DataTables.Verdict] = Nil): Seq[String] = {
     val all = measured.values.flatten.toSeq
+    val data = tables.filter(_.isData).map(_.key).toSet
+    val limited = all.filterNot(m => data(m.key))
     Seq(s"scanned\tsources\t${sources.size}", s"scanned\tmethods\t${all.size}") ++
       (MethodLimits ++ FileLimits).map((kind, limit) => s"limit\t$kind\t$limit") ++
-      MethodLimits.flatMap((kind, limit) => past(kind, limit, all.map(m => m.key -> valueOf(kind, m.method)))) ++
-      FileLimits.flatMap((kind, limit) => past(kind, limit, sources.map(s => s.path -> s.lineCount)))
+      MethodLimits.flatMap((kind, limit) => past(kind, limit, limited.map(m => m.key -> valueOf(kind, m.method)))) ++
+      FileLimits.flatMap((kind, limit) => past(kind, limit, sources.map(s => s.path -> countedLines(s, tables)))) ++
+      tables
+        .sortBy(_.key)
+        .map(t =>
+          if (t.isData) s"data-table\t${t.key}\t${t.lines}" else s"not-data-table\t${t.key}\t${t.offence.getOrElse(0)}")
+  }
+
+  /** A source's lines, less the lines of its declared data tables read as data ([[DataTables]]). */
+  private def countedLines(source: SourceFile, tables: Seq[DataTables.Verdict]): Int =
+    source.lineCount - tables.filter(t => t.isData && t.key.startsWith(s"${source.path}:")).map(_.lines).sum
+
+  /** Each declared data table's verdict, read from its source; a key naming no production source is not found. */
+  def dataTables(sources: Seq[SourceFile], declared: Set[String]): Seq[DataTables.Verdict] = {
+    val read = sources.flatMap(s => DataTables.of(s.path, s.text, declared))
+    read ++ (declared -- read.map(_.key)).toSeq.sorted.map(DataTables.Verdict(_, 0, 0, None, found = false))
   }
 
   /** Every source, `path<TAB>lines<TAB>cognitive`: its lines and its methods' summed cognitive complexity

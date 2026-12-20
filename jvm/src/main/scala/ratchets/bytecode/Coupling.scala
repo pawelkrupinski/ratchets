@@ -1,6 +1,6 @@
 package ratchets.bytecode
 
-import ratchets.config.{AbstractnessBase, Knowledge}
+import ratchets.config.{AbstractnessBase, ExceptionTable, Knowledge}
 
 /** COUPLING, MEASURED FROM THE COMPILER'S RECORD (`sbt couplingReport`, bin/coupling-report): the production code's
   * class graph -- every top-level class of a module's `src/main`, and the class->class dependencies Zinc records
@@ -875,8 +875,6 @@ object Coupling {
       FanOutKinds ++ DistanceKinds ++ DataKinds ++ ContractKinds + ContractSizeKind + ModulePairKind + CeFoundationKind
     val empty: Exemptions = Exemptions(Nil)
 
-    private def isDate(text: String): Boolean = text.matches("""\d{4}-\d{2}-\d{2}""")
-
     def matches(pattern: String, name: String): Boolean =
       (pattern.endsWith(".*") && name == pattern.dropRight(2)) ||
         name.matches(pattern.split("\\*", -1).map(java.util.regex.Pattern.quote).mkString(".*"))
@@ -900,14 +898,14 @@ object Coupling {
         if (line.trim.isEmpty || line.startsWith("#")) None
         else {
           val cols: Array[String] = line.split("\t", -1)
-          val model = cols.length == 5 && isDate(cols(2))
+          val model = cols.length == 5 && ExceptionTable.isDate(cols(2))
           if (!model && cols.length != 5 && cols.length != 6)
             bad(
               "not `kind<TAB>pattern<TAB>added<TAB>why<TAB>limit|exempt` (nor `kind<TAB>pattern<TAB>limit|exempt<TAB>owner<TAB>why[<TAB>added]`)")
           val row =
             if (model) Exemption(cols(0), cols(1), cols(4), owner = "", why = cols(3), added = cols(2))
             else Exemption(cols(0), cols(1), cols(2), cols(3), cols(4), if (cols.length == 6) cols(5) else "")
-          if (!model && cols.length == 6 && !isDate(row.added))
+          if (!model && cols.length == 6 && !ExceptionTable.isDate(row.added))
             bad(s"`${row.added}` is no date (YYYY-MM-DD)")
           if (SingleKinds(row.kind) && row.pattern.contains("*"))
             bad(s"a `${row.kind}` row names one ${row.kind}, no `*`")

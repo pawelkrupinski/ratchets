@@ -54,6 +54,33 @@ class QualityReportTest extends AnyWordSpec with Matchers {
     }
   }
 
+  "a declared data table" should {
+    "count in no method row and none of its source's lines; one that is no data, a row naming it" in {
+      val table = "  val table: Seq[String] = Seq(\n" + "    \"row\",\n" * 60 + "  )\n"
+      val source = s"package a\nobject Rows {\n$table  val logic: Seq[String] = Seq(\n" + "    \"row\",\n" * 59 +
+        "  ).map(_.trim)\n" + "  // pad\n" * 377 + "}\n"
+      withRoot(
+        "api/src/main/scala/a/Rows.scala" -> source,
+        DataTables.DeclaredPath -> ("# declared\ntable\tapi/src/main/scala/a/Rows.scala:Rows.table\t2026-11-22\twhy\n" +
+          "table\tapi/src/main/scala/a/Rows.scala:Rows.logic\t2026-11-22\twhy\n" +
+          "table\tapi/src/main/scala/a/Gone.scala:Gone.t\t2026-11-22\twhy\n")
+      ) { root =>
+        val sources = QualityReport.productionSources(root, TestRules.Everything)
+        sources.map(_.lineCount) shouldBe Seq(503)
+        val tables = QualityReport.dataTables(sources, DataTables.declared(root))
+        QualityReport.rows(sources, QualityReport.measure(sources), tables).filterNot(_.matches("(limit|scanned)\t.*")) shouldBe
+          Seq(
+            "method-lines\tapi/src/main/scala/a/Rows.scala:Rows.logic\t61",
+            "not-data-table\tapi/src/main/scala/a/Gone.scala:Gone.t\t0",
+            "not-data-table\tapi/src/main/scala/a/Rows.scala:Rows.logic\t125",
+            "data-table\tapi/src/main/scala/a/Rows.scala:Rows.table\t62"
+          )
+        // without the table file: no data table, the source's every line counted
+        QualityReport.dataTables(sources, DataTables.declared(root.resolve("nowhere"))) shouldBe empty
+      }
+    }
+  }
+
   "a method past 50 lines and a source past 500" should {
     "each be a length row, when a method of 50 lines and a source of 500 are none" in {
       def longMethod(name: String, lines: Int) =

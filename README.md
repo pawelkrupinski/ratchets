@@ -184,6 +184,9 @@ A consumer compiles the library's `jvm/src/main/resources` into the same module 
   itself an adapter wherever its source is (beside the `adapter` globs).
 - Opt-in `construction-io` measure: `EffectSites` writes the construction sites to an optional third file, and QualityReport's
   `--construction <file>` adds a row a type whose body (constructor, static initialiser, trait body) reaches IO.
+- Opt-in data tables: `quality/baselines/quality-data-tables.tsv` (`table<TAB><path>:<Owner.member><TAB><added><TAB><why>`, the one
+  exception model) declares object vals kept as Scala literals; one read as data is no method and its lines are not its source's
+  (`data-table` rows), one that is not a `not-data-table` row. No file, no rows. `ratchets.config.ExceptionTable` reads the model's rows.
 
 ### v0.5.0
 
