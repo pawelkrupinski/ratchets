@@ -41,6 +41,10 @@ class ExpectedDiffTest(unittest.TestCase):
         self.assertEqual([Difference("a.tsv", "-", "y")], refused)
         self.assertEqual(["b.tsv"], [a.file for a in stale])
 
+    def test_a_measured_row_with_tabs_of_its_own_is_the_line(self) -> None:
+        allowed = parity.parse_allowed(f"a.tsv\t-\tscanned\tfiles\t40\t{WHY}\n")
+        self.assertEqual(("scanned\tfiles\t40", WHY), (allowed[0].line, allowed[0].why))
+
     def test_a_generic_why_is_refused(self) -> None:
         with self.assertRaisesRegex(ValueError, "no specific reason"):
             parity.parse_allowed("a.tsv\t+\tz\ttemporary for now\n")
