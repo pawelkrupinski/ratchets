@@ -132,14 +132,17 @@ object CouplingReport {
   }
 }
 
-/** `--root R --exports E --effect-rules F [--measure-rules M] <sites out> <touches out>`: every call of the production class files that
-  * performs an effect, on its source line, outside the adapters and composition roots of the effect rules, and every
-  * direct touch of the clock, a process or the environment there.
+/** `--root R --exports E --effect-rules F [--measure-rules M] <sites out> <touches out> [<construction out>]`: every call of
+  * the production class files that performs an effect, on its source line, outside the adapters and composition roots of
+  * the effect rules, and every direct touch of the clock, a process or the environment there; given a third file, every
+  * construction site ([[MixedEffects.constructionSites]], what the `construction-io` measure reads).
   */
 object EffectSites {
   def main(args: Array[String]): Unit = {
     val a = arguments(args.toSeq)
-    require(a.positional.size == 2, "EffectSites <sites out> <touches out>")
+    require(
+      a.positional.size == 2 || a.positional.size == 3,
+      "EffectSites <sites out> <touches out> [<construction out>]")
     val started = System.nanoTime
     val (units, _) = productionExports(a.path("--exports"), "effectSites")
     val sources = CouplingAnalysis.sourceClasses(units)
@@ -151,8 +154,13 @@ object EffectSites {
       throw new IllegalStateException(s"effectSites: no effect site in ${sources.size} sources: the class files were not read")
     writeLines(Paths.get(a.positional(0)), sites.map(_.row))
     writeLines(Paths.get(a.positional(1)), touches.map(_.row))
+    val built = a.positional.lift(2).map { out =>
+      val construction = MixedEffects.constructionSites(sources, rules)
+      writeLines(Paths.get(out), construction.map(_.row))
+      s" and ${construction.size} construction sites"
+    }
     println(
-      s"effectSites: ${sites.size} effect sites and ${touches.size} touches in ${sources.size} sources, " +
+      s"effectSites: ${sites.size} effect sites and ${touches.size} touches${built.getOrElse("")} in ${sources.size} sources, " +
         s"${milliseconds(started)} ms after the compiles")
   }
 }

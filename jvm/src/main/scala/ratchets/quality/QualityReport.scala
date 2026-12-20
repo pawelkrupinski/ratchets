@@ -43,8 +43,11 @@ import scala.jdk.CollectionConverters.*
   * twice (MixedMethods, over `--effects`, `sbt effectSites`' sites; limits 0, 1, 1); effect a source touching the
   * clock, a process or the environment outside an adapter (EffectTouches, over `--touches`; limit 0)
   *
+  * OPT-IN (off unless the consumer asks; with none, the rows above alone): construction-io a type reaching IO while
+  * it is built (ConstructionIo, over `--construction`, `EffectSites`' third output; limit 0)
+  *
   * ratchets.quality.QualityReport --root <repository> --rows <out> --tasty-inputs <in> --effects <in> --touches
-  * <in> [--report <markdown out>] [--files <out>] [--explain <out>]
+  * <in> [--construction <in>] [--report <markdown out>] [--files <out>] [--explain <out>]
   *
   * `--explain` writes one line for each safety finding, test clone copy, string id, empty List, List append and json
   * cursor walk (SafetyRows, TestClones, TypedIds, ListEmpties, ListAppends and JsonCursors `explained`), what
@@ -79,7 +82,7 @@ object QualityReport {
   }
 
   private val Usage =
-    "ratchets.quality.QualityReport --root <repository> --rows <out> --tasty-inputs <in> --effects <in> --touches <in> [--report <markdown out>] [--files <out>] [--explain <out>]"
+    "ratchets.quality.QualityReport --root <repository> --rows <out> --tasty-inputs <in> --effects <in> --touches <in> [--construction <in>] [--report <markdown out>] [--files <out>] [--explain <out>]"
 
   def main(args: Array[String]): Unit = {
     val options = args.grouped(2).collect { case Array(key, value) => key -> value }.toMap
@@ -128,6 +131,8 @@ object QualityReport {
     val valueClassLambdas = ValueClassLambdas.of(everySource.map(s => s.path -> s.text))
     val listEmpties = ListEmpties.of(everySource.map(s => s.path -> s.text))
     val optionalBooleans = OptionalBooleans.of(everySource.map(s => s.path -> s.text))
+    val construction =
+      options.get("--construction").map(sites => ConstructionIo.sites(Files.readAllLines(Paths.get(sites)).asScala.toSeq))
     val listAppends = ListAppends.of(
       root,
       ListAppends.parseModules(Files.readAllLines(Paths.get(options("--tasty-inputs"))).asScala.toSeq),
@@ -139,7 +144,8 @@ object QualityReport {
         TestClones.rows(testSources.size, testGroups) ++ TypedIds.rows(measurement.stringIds) ++
         ListEmpties.rows(everySource.size, listEmpties) ++ ListAppends.rows(listAppends) ++
         JsonCursors.rows(measurement.jsonCursors) ++ Families.rows(families, familyLimits) ++
-        PointMarkers.rows(pointMarkers) ++ OptionalBooleans.rows(optionalBooleans) ++ effects.rows
+        PointMarkers.rows(pointMarkers) ++ OptionalBooleans.rows(optionalBooleans) ++ effects.rows ++
+        construction.toSeq.flatMap(ConstructionIo.rows)
     )
     options
       .get("--explain")
@@ -149,7 +155,8 @@ object QualityReport {
           SafetyRows.explained(measurement) ++ TestClones.explained(testGroups) ++ TypedIds.explained(
             measurement.stringIds) ++ ListEmpties.explained(listEmpties) ++ ListAppends.explained(listAppends) ++
             JsonCursors.explained(measurement.jsonCursors) ++ FamilyReport.explained(families, familyLimits) ++
-            PointMarkers.explained(pointMarkers) ++ OptionalBooleans.explained(optionalBooleans) ++ effects.explained
+            PointMarkers.explained(pointMarkers) ++ OptionalBooleans.explained(optionalBooleans) ++ effects.explained ++
+            construction.toSeq.flatMap(ConstructionIo.explained)
         ))
     options
       .get("--report")
@@ -157,7 +164,8 @@ object QualityReport {
         write(
           _,
           report(sources, measured) ++ cloneReport(groups) ++ TestClones.report(testGroups) ++
-            FamilyReport.report(families, familyLimits, FamilyReport.Shown) ++ effects.report
+            FamilyReport.report(families, familyLimits, FamilyReport.Shown) ++ effects.report ++
+            construction.toSeq.flatMap(ConstructionIo.report)
         ))
     options.get("--files").foreach(write(_, files(sources, measured)))
     val methodCount = measured.values.map(_.size).sum

@@ -43,6 +43,68 @@ class MixedEffectsSpec extends AnyWordSpec with Matchers {
   private lazy val sites = MixedEffects.sites(sources, rules)
   private def at(what: String): Seq[MixedEffects.Site] = sites.filter(_.line == marked(what))
 
+  // THE CONSTRUCTION SITES (MixedEffects.constructionSites): the IO reached while an object or class is built
+  private val built = "ratchets.bytecode.constructionfixture"
+  private val builtPath = "jvm/src/test/scala/ratchets/bytecode/constructionfixture/Built.scala"
+  private lazy val builtSource = MixedEffects.Source(builtPath, CouplingFixtures.compiled(built))
+  private lazy val builtMarked: Map[String, Int] =
+    Files
+      .readAllLines(LibraryTree.file(builtPath))
+      .asScala
+      .zipWithIndex
+      .collect { case (line, i) if line.contains("// built: ") => line.split("// built: ")(1).trim -> (i + 1) }
+      .toMap
+  // the fixture's adapter (FileSizes) is one by its shape
+  private val builtRules = rules.copy(adapterShapes = Set(MixedEffects.AdapterShape.PortWithIo))
+  private lazy val constructions = MixedEffects.constructionSites(Seq(builtSource), builtRules)
+  private def builtAt(what: String): Seq[String] =
+    constructions.filter(_.line == builtMarked(what)).map(_.typeName.stripPrefix(built + "."))
+
+  "a construction site" should {
+    "be every IO a type's body reaches, on its line, and nothing else" in {
+      builtMarked should have size 11
+      constructions.map(_.line).toSet shouldBe builtMarked.values.toSet
+    }
+
+    "be a class body's val, an object's body, a private method or a forced lazy val the body calls" in {
+      builtAt("class val") shouldBe Seq("ClockAtBirth")
+      builtAt("object val") shouldBe Seq("FilesAtLoad$")
+      builtAt("through a method") shouldBe Seq("LoadsInBody")
+      builtAt("forced lazy") shouldBe Seq("ForcesLazy")
+      constructions
+        .find(_.line == builtMarked("through a method"))
+        .map(_.reaches.split(" -> ").last.stripSuffix("()")) shouldBe Some("java.nio.file.Files#readAllLines")
+    }
+
+    "be a lambda a combinator runs at once, a pool started, a warning logged, another type built" in {
+      builtAt("combinator lambda") shouldBe Seq("MapsAtBirth")
+      builtAt("pool") shouldBe Seq("PoolAtBirth")
+      builtAt("warn log") shouldBe Seq("WarnsAtLoad$")
+      builtAt("built class") shouldBe Seq("BuildsClocked")
+      builtAt("adapter's method") shouldBe Seq("AsksSizes")
+    }
+
+    "charge a trait's or a parent's body to that type once, never to the classes extending it" in {
+      builtAt("trait body") shouldBe Seq("StampedAtMix")
+      builtAt("parent body") shouldBe Seq("ExistsAtBirth")
+      constructions.map(_.typeName.stripPrefix(built + ".")).filter(t => t == "MixesStamped" || t == "ExistsChild") shouldBe
+        empty
+    }
+
+    "leave out a lazy val never forced, a kept lambda, a method, a kept by-name or lambda, an anonymous class, an adapter built, info logging" in {
+      val none = Set(
+        "LazyOnly", "KeepsReader", "KeepsSizer$", "BuildsKeeper", "ReadsOnCall", "Later", "BuildsLater", "MakesAnonymous$",
+        "FileSizes", "BuildsSizes", "Pairing", "BuildsPairing", "PairsAtBirth", "TaskAtBirth", "ReturnsReader")
+      constructions.map(_.typeName.stripPrefix(built + ".")).filter(t => none(t) || t.contains("$anon")) shouldBe empty
+      constructions.filter(_.typeName.endsWith("WarnsAtLoad$")).map(_.line) shouldBe Seq(builtMarked("warn log"))
+    }
+
+    "leave out the composition roots' and the adapter rows' sources" in {
+      MixedEffects.constructionSites(Seq(builtSource), builtRules.copy(adapters = Seq(builtPath))) shouldBe empty
+      MixedEffects.constructionSites(Seq(builtSource), builtRules.copy(roots = Seq(builtPath))) shouldBe empty
+    }
+  }
+
   "the `adapter-by-shape port-with-io` rule" should {
     val shaped = Seq(MixedEffects.Source(s"$directory/shaped/Shaped.scala", CouplingFixtures.compiled(s"$fixture.shaped")))
     def owners(rules: MixedEffects.Rules): Set[String] =
