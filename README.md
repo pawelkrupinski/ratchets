@@ -237,7 +237,7 @@ every row. The table's `root` rows name the directories scanned for repositories
 run (exit 2), so no consumer is silently left behind.
 
 ## Changelog
-### v0.9.0
+### v0.10.0
 
 - `bin/ratchets-bump` (above): one command moving every consumer to the latest release or a given one, judged by each consumer's
   own parity, checks and landing, from a local consumer table. New modules `release_tags`, `bump_table`, `bump_plan`, `bump_run`,
