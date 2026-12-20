@@ -212,7 +212,8 @@ object MixedEffects {
       roots: Seq[String],
       taskArmers: Set[String] = Set.empty,
       routeBuilderPrefixes: Seq[String] = Nil,
-      knowledge: Knowledge = Knowledge.Base) {
+      knowledge: Knowledge = Knowledge.Base,
+      adapterShapes: Set[AdapterShape] = Set.empty) {
 
     /** What counts as IO here: the JDK's and the enabled profiles' calls. */
     lazy val judge: Judge = new Judge(knowledge)
@@ -232,23 +233,47 @@ object MixedEffects {
     def isRoot(path: String): Boolean = matches(path, rootMatchers)
   }
 
+  /** A type that is an ADAPTER by its shape, wherever its source is (the effect rules' `adapter-by-shape` rows; none by
+    * default): `PortWithIo` (`port-with-io`), a top-level type implementing a production PORT -- an abstract type
+    * declaring, itself or by inheritance, an operation beyond the [[LifecycleMethods]] -- and making an IO call itself.
+    */
+  enum AdapterShape(val name: String) {
+    case PortWithIo extends AdapterShape("port-with-io")
+  }
+
+  /** The lifecycle methods: a trait declaring only these (a `Stoppable`) is no port, it says nothing about what its
+    * implementation does.
+    */
+  val LifecycleMethods: Set[String] = Set("start", "stop", "stopWithin", "close", "drain")
+
+  /** The names of a class file's constructor, static initialiser and trait initialiser. */
+  val Constructors: Set[String] = Set("<init>", "<clinit>", "$init$")
+
   object Rules {
 
-    /** The table's `adapter<TAB><glob><TAB><why>`, `repository` (the repository layer: an adapter too) and
-      * `root<TAB><glob><TAB><why>` rows; a row without its why is refused, as is a table naming no adapter (an empty
-      * table would count every repository as mixed).
+    /** The table's `adapter<TAB><glob><TAB><why>`, `repository` (the repository layer: an adapter too),
+      * `root<TAB><glob><TAB><why>` and `adapter-by-shape<TAB><shape><TAB><why>` ([[AdapterShape]]) rows; a row without its
+      * why is refused, as is a table naming no adapter (an empty table would count every repository as mixed) and an
+      * unknown shape.
       */
     def parse(lines: Seq[String]): Rules = {
       val rows = lines.filterNot(l => l.trim.isEmpty || l.startsWith("#")).map(_.split("\t", -1).toSeq)
       val bad = rows.filter(r =>
-        Set("adapter", "repository", "root", "task-armer", "route-builder")(r.head) && (r.size < 3 || r(2).trim.length < 20))
+        Set("adapter", "repository", "root", "task-armer", "route-builder", "adapter-by-shape")(r.head) &&
+          (r.size < 3 || r(2).trim.length < 20))
       if (bad.nonEmpty)
         throw new IllegalArgumentException(s"effect-rules.tsv: rows without a reason: ${bad.map(_.mkString(" "))}")
       val rules = Rules(
         rows.collect { case r if r.head == "adapter" || r.head == "repository" => r(1) },
         rows.collect { case r if r.head == "root" => r(1) },
         rows.collect { case r if r.head == "task-armer" => r(1) }.toSet,
-        rows.collect { case r if r.head == "route-builder" => r(1) })
+        rows.collect { case r if r.head == "route-builder" => r(1) },
+        adapterShapes = rows.collect { case r if r.head == "adapter-by-shape" =>
+          AdapterShape.values
+            .find(_.name == r(1))
+            .getOrElse(throw new IllegalArgumentException(s"effect-rules.tsv: no adapter shape `${r(1)}`"))
+        }.toSet
+      )
       if (rules.adapters.isEmpty) throw new IllegalArgumentException("effect-rules.tsv names no adapter")
       rules
     }
@@ -468,6 +493,28 @@ object MixedEffects {
     steps.result().mkString(" -> ")
   }
 
+  /** The top-level types that are adapters by their shape ([[AdapterShape]]), for the shapes `rules` names. */
+  def shapedAdapters(sources: Seq[Source], rules: Rules): Set[String] =
+    if (!rules.adapterShapes(AdapterShape.PortWithIo)) Set.empty
+    else {
+      val all = sources.flatMap(_.classes).map(c => c.name -> c).toMap
+      def declares(c: ClassReferences.Compiled, seen: Set[String]): Boolean =
+        c.shape.methods.exists(m =>
+          !LifecycleMethods(m.name) && !Constructors(m.name) && !isLambda(m.name) && !m.name.contains("$")) ||
+          (c.shape.superName +: c.shape.interfaces).filterNot(seen).flatMap(all.get).exists(declares(_, seen + c.name))
+      def isPort(c: ClassReferences.Compiled): Boolean =
+        (c.shape.isInterface || c.shape.isAbstract) && declares(c, Set.empty)
+      sources.flatMap { s =>
+        s.classes.groupBy(c => topOf(c.name)).collect {
+          case (top, classes)
+              if classes.exists(_.shape.methods.exists(_.calls.exists(rules.judge.isIo))) &&
+                classes.exists(c =>
+                  (c.shape.superName +: c.shape.interfaces).exists(p => all.get(p).exists(isPort) && topOf(p) != top)) =>
+            top
+        }
+      }.toSet
+    }
+
   /** The top-level types of the sources `of` names (the adapters: each in a source an `adapter` row names). */
   def skippedTypes(sources: Seq[Source], of: String => Boolean): Set[String] =
     sources.filter(s => of(s.path)).flatMap(_.classes.map(c => topOf(c.name))).toSet
@@ -483,7 +530,8 @@ object MixedEffects {
   def sites(sources: Seq[Source], rules: Rules): Seq[Site] = {
     val index = new Index(sources, rules)
     val reach = reaching(index, rules.judge.isIo)
-    val adapters = skippedTypes(sources, rules.isAdapter)
+    val shaped = shapedAdapters(sources, rules)
+    val adapters = skippedTypes(sources, rules.isAdapter) ++ shaped
     // the methods reaching IO other than the clock: an adapter method among them stamps its OWN operation
     val reachesOther = reaching(index, c => (rules.judge.isIo(c) || rules.judge.runsDynamicQuery(c)) && !isClockCall(c))
     def evaluated(owner: String, method: String): Option[String] =
@@ -494,7 +542,7 @@ object MixedEffects {
       else index.targets(call).find(reach.contains).map(t => s"$t -> ${path(t, reach)}")
     val found = for {
       s <- sources if !rules.isAdapter(s.path) && !rules.isRoot(s.path)
-      c <- s.classes
+      c <- s.classes if !shaped(topOf(c.name))
       handedOn = index.deferredIn(c.name)
       m <- c.shape.methods if !handedOn(m.name)
       (call, line) <- m.sites if line > 0
@@ -539,10 +587,11 @@ object MixedEffects {
   }
 
   /** Every direct touch outside the adapters and composition roots, one a source line and kind. */
-  def touches(sources: Seq[Source], rules: Rules): Seq[Touch] =
+  def touches(sources: Seq[Source], rules: Rules): Seq[Touch] = {
+    val shaped = shapedAdapters(sources, rules)
     (for {
       s <- sources if !rules.isAdapter(s.path) && !rules.isRoot(s.path)
-      c <- s.classes
+      c <- s.classes if !shaped(topOf(c.name))
       m <- c.shape.methods
       (call, line) <- m.sites if line > 0
       kind <- rules.judge.touchOf(call)
@@ -552,4 +601,5 @@ object MixedEffects {
       .map(_.minBy(_.call))
       .toSeq
       .sortBy(t => (t.path, t.line, t.kind))
+  }
 }

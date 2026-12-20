@@ -180,6 +180,8 @@ A consumer compiles the library's `jvm/src/main/resources` into the same module 
   `collaborators`: A over the collaborator types only); the exemption table read in the one exception model's shape
   (`kind key added why limit|exempt`) beside the older `kind pattern limit|exempt owner why [added]`.
 - Profiles `mongo-scala-driver`, `play`, `play-ws`, `akka`; `driver-run` owner globs and left-out method names.
+- Effect rules: `adapter-by-shape<TAB>port-with-io<TAB>why` makes a top-level type implementing a production port and doing IO
+  itself an adapter wherever its source is (beside the `adapter` globs).
 
 ### v0.5.0
 

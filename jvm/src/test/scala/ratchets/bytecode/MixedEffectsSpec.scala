@@ -43,6 +43,29 @@ class MixedEffectsSpec extends AnyWordSpec with Matchers {
   private lazy val sites = MixedEffects.sites(sources, rules)
   private def at(what: String): Seq[MixedEffects.Site] = sites.filter(_.line == marked(what))
 
+  "the `adapter-by-shape port-with-io` rule" should {
+    val shaped = Seq(MixedEffects.Source(s"$directory/shaped/Shaped.scala", CouplingFixtures.compiled(s"$fixture.shaped")))
+    def owners(rules: MixedEffects.Rules): Set[String] =
+      MixedEffects.sites(shaped, rules).map(_.method.takeWhile(_ != '#').stripPrefix(s"$fixture.shaped.")).toSet
+
+    "leave out the sites of a port's implementation doing IO itself, and only when the rules name the shape" in {
+      owners(rules) should contain allOf ("SystemStamps", "Stopper")
+      val byShape = rules.copy(adapterShapes = Set(MixedEffects.AdapterShape.PortWithIo))
+      owners(byShape) should not contain "SystemStamps"
+      owners(byShape) should contain allOf ("Stopper", "Uses")
+      MixedEffects.sites(shaped, byShape).filter(_.method.contains("Uses#")).map(_.entry) shouldBe
+        Seq(s"$fixture.shaped.SystemStamps#now")
+    }
+
+    "be read from its row, an unknown shape refused" in {
+      MixedEffects.Rules
+        .parse(Seq("adapter\t**/repo/**\tthe repositories: database adapters", "adapter-by-shape\tport-with-io\ta port's implementation doing IO itself"))
+        .adapterShapes shouldBe Set(MixedEffects.AdapterShape.PortWithIo)
+      an[IllegalArgumentException] should be thrownBy MixedEffects.Rules.parse(
+        Seq("adapter\t**/repo/**\tthe repositories: database adapters", "adapter-by-shape\tby-name\tsome other shape of adapter"))
+    }
+  }
+
   "an effect site" should {
     "be every call reaching IO outside an adapter, and no other line" in {
       marked should have size 32
