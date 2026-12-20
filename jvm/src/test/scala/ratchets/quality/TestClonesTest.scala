@@ -36,6 +36,33 @@ class TestClonesTest extends AnyWordSpec with Matchers {
     }
   }
 
+  "the `test-tree` rows" should {
+    "add a tree beside src/test/scala to every module's test sources" in {
+      val root = Files.createTempDirectory("test-clones-trees")
+      Seq("api/src/test/scala/a/One.scala", "api/src/it/scala/a/Two.scala", "api/src/page/scala/a/Three.scala").foreach { path =>
+        val file = root.resolve(path)
+        Files.createDirectories(file.getParent)
+        Files.writeString(file, "object X\n")
+      }
+      TestClones.testSources(root, TestRules.Everything).map(_.path) shouldBe Seq("api/src/test/scala/a/One.scala")
+      TestClones.testSources(root, TestRules.Everything.copy(testTrees = Seq("src/it/scala", "src/page/scala"))).map(_.path) shouldBe
+        Seq("api/src/it/scala/a/Two.scala", "api/src/page/scala/a/Three.scala", "api/src/test/scala/a/One.scala")
+    }
+  }
+
+  "the `test-method-lines` rule" should {
+    def parsed(source: String) = Seq("a/LongTest.scala" -> MethodMeasures.parse("a/LongTest.scala", source))
+    val body = (1 to 4).map(n => s"    val v$n = $n").mkString("\n")
+
+    "list a test method past its limit, keyed with its lines, and none at it" in {
+      val source = s"class LongTest {\n  def long(): Unit = {\n$body\n  }\n  def short(): Unit = ()\n}"
+      val long = TestClones.longMethods(parsed(source), 5, TestRules.Everything)
+      long shouldBe Seq("a/LongTest.scala:LongTest.long" -> 6)
+      TestClones.longMethods(parsed(source), 6, TestRules.Everything) shouldBe empty
+      TestClones.lengthRows(5, long) shouldBe Seq("limit\ttest-method-lines\t5", "test-method-lines\ta/LongTest.scala:LongTest.long\t6")
+    }
+  }
+
   "a clone between two test files" should {
     val two =
       groups("a/OneTest.scala" -> source("One", block("f", 10)), "a/TwoTest.scala" -> source("Two", block("g", 10)))

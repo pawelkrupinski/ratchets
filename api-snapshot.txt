@@ -6,7 +6,7 @@ jvm ratchets.bytecode.EffectSites.main --effect-rules --exports
 jvm ratchets.bytecode.ExemptionSlackReport.main --baseline --root
 jvm ratchets.quality.Families.main --explain --report --root --rows --top
 jvm ratchets.quality.MethodSpans.main --out --root
-jvm ratchets.quality.QualityReport.main --construction --effects --explain --files --report --root --rows --tasty-inputs --touches
+jvm ratchets.quality.QualityReport.main --collaborators --construction --effects --explain --files --report --root --rows --tasty-inputs --touches
 py api_guard.CouldNotMeasure(Exception)
 py api_guard.announced(base_changelog: 'str', head_changelog: 'str') -> 'Optional[str]'
 py api_guard.breaking_part(version: 'Version') -> 'Version'

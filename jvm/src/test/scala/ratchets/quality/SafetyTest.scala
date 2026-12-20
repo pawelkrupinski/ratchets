@@ -103,6 +103,31 @@ class SafetyTest extends AnyWordSpec with Matchers {
     }
   }
 
+  "the `collaborators` parameters rule" should {
+    def collaboratorParameters(source: String, data: Set[String] = Set.empty): Seq[Int] = {
+      val parsed = tree(source)
+      Safety.constructors(parsed, Some(data ++ Safety.dataAliases(parsed, data))).map(_.signature.parameters)
+    }
+    val eight = "(a: Clock, b: Repo, c: Sink, d: Pool, e: Seq[Repo], f: Clock, g: Repo, h: Sink)"
+
+    "leave out a constructor of collaborators only, and count all of one with a data parameter" in {
+      collaboratorParameters(s"final class Wired$eight") shouldBe Seq(0)
+      collaboratorParameters("final class Wired(a: Clock, b: Repo, c: Sink, d: Pool, e: Seq[Repo], f: Clock, g: Repo, name: String)") shouldBe Seq(8)
+    }
+
+    "read a type the collaborators table records as data, and an opaque alias of a value, as data" in {
+      val withRecord = "final class W(a: Clock, b: Repo, c: Sink, d: Pool, e: Clock, f: Repo, country: Country)"
+      collaboratorParameters(withRecord) shouldBe Seq(0)
+      collaboratorParameters(withRecord, Set("Country")) shouldBe Seq(7)
+      collaboratorParameters("object Ids { opaque type FilmId = String }\nfinal class W(a: Clock, b: Repo, film: FilmId)") shouldBe Seq(3)
+    }
+
+    "differ from the default, whose dependencies are told by syntax: an id-named parameter is data there only" in {
+      parameters("class Worker(repo: Repo, clientIds: Seq[ClientId]) { def go = 1 }") shouldBe Seq(2)
+      collaboratorParameters("class Worker(repo: Repo, clientIds: Seq[ClientId]) { def go = 1 }") shouldBe Seq(0)
+    }
+  }
+
   "the rows" should {
     "key a constructor `<Owner.Class>.this` and hold every kind to its limit" in {
       val source = QualityReport.SourceFile(

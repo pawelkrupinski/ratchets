@@ -175,7 +175,7 @@ exemption slack, dead code, the move simulation) and `ratchets.config` (the rows
 `dead-code-modules.tsv` (`module<TAB>production|support`) and `library-jars.txt`. What was constants in the consumer's code is a
 row: `measure-rules.tsv` (`root-package`, `controller-type`, `route-interpreter`, `no-auth-route-interpreter`, `profile`,
 `excluded-module`, `test-kit-module`, `wire-module-suffix`, `wire-path-contains`, `wire-path-suffix`, `not-entity-id`,
-`total-get-holder`, `abstractness`; each `kind<TAB>value<TAB>why`) and the `task-armer` and `route-builder` rows of the effect rules.
+`total-get-holder`, `abstractness`, `id-name`, `test-tree`, `test-method-lines`, `parameters-rule`; each `kind<TAB>value<TAB>why`) and the `task-armer` and `route-builder` rows of the effect rules.
 `jvm/build.sbt` builds and tests the measures on their own.
 
 ### Framework profiles
@@ -192,6 +192,15 @@ A consumer compiles the library's `jvm/src/main/resources` into the same module 
 `EffectSites` reads `--measure-rules` too, for its profiles.
 
 ## Changelog
+### v0.6.3
+
+- Four opt-in measure rows, each off or today's behaviour without the row (a consumer that gives none sees no change):
+  `id-name` (an exact parameter or field name that is an entity's id though it does not end in `Id`, a slug: the `string-id`
+  measure counts it), `test-tree` (a source tree such as `src/it/scala` beside `src/test/scala` that holds test code: the test
+  clone, point-marker and family measures read it), `test-method-lines` (a line limit: `QualityReport` adds the
+  `test-method-lines` rows, every test method past it), and `parameters-rule` (`dependencies`, the default, or
+  `collaborators`: a class constructor whose every parameter is a collaborator by the `--collaborators` table counts no
+  `parameters`, one data parameter and it counts them all; `QualityReport --collaborators <in>` is required with it).
 
 ### Unreleased
 

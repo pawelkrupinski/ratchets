@@ -40,6 +40,16 @@ class TypedIdsTest extends AnyWordSpec with Matchers {
     }
   }
 
+  "a name given as an `id-name` rule" should {
+    "count as an id, the way a name ending in `Id` does, and only that exact name" in {
+      val slugs = TestRules.Everything.copy(idNames = Set("citySlug"))
+      def slugFound(source: String): Seq[String] =
+        TypedIds.of(Service, MethodMeasures.parse(Service, source).fold(fail(_), identity), slugs).map(_.what)
+      slugFound("object O { def f(citySlug: String, slug: String): Unit = () }") shouldBe Seq("citySlug: String")
+      found("object O { def f(citySlug: String): Unit = () }") shouldBe empty
+    }
+  }
+
   "a field naming an id" should {
     "count when declared a bare type, not when inferred or overriding" in {
       found("trait T { def x: Int; val walletId: String; var runId: Long }") shouldBe Seq(

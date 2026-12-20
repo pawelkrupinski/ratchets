@@ -131,4 +131,25 @@ class QualityReportTest extends AnyWordSpec with Matchers {
       error.getMessage should include("Broken.scala:1")
     }
   }
+
+  "the data types of the collaborators parameters rule" should {
+    val why = "a stated reason of more than twenty characters"
+    val table = {
+      val file = java.nio.file.Files.createTempFile("collaborators", ".tsv")
+      java.nio.file.Files.writeString(file, "# header\na.Country\tdata\nb.Country\tdata\na.Clock\tcollaborator\nb.Clock\tdata\n")
+      file
+    }
+
+    "be the simple names recorded as data and never as a collaborator" in {
+      val rules = ratchets.config.MeasureRules.parse(Seq(s"parameters-rule\tcollaborators\t$why"))
+      QualityReport.parameterDataTypes(rules, Some(table)) shouldBe Some(Set("Country"))
+    }
+
+    "be none under the default rule, and refuse a table without the rule or the rule without a table" in {
+      val rules = ratchets.config.MeasureRules.parse(Seq(s"parameters-rule\tcollaborators\t$why"))
+      QualityReport.parameterDataTypes(ratchets.config.MeasureRules.Empty, None) shouldBe None
+      an[IllegalArgumentException] should be thrownBy QualityReport.parameterDataTypes(ratchets.config.MeasureRules.Empty, Some(table))
+      an[IllegalArgumentException] should be thrownBy QualityReport.parameterDataTypes(rules, None)
+    }
+  }
 }
