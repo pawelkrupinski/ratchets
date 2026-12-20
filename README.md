@@ -13,7 +13,8 @@ here; `bin/check-private-names` enforces that.
 - `sbt/` one small source file, `RatchetsExport.scala`, that exports each module's class directories and Zinc record for the
   measures (sbt 1 and 2; below).
 - `defaults/` shared default limits (`design-rules.defaults.tsv`).
-- `bin/` `test` (runs all suites), `ratchets` (the repository's own gates), `secret-scan`, `check-private-names`.
+- `bin/` `test` (runs all suites), `ratchets` (the repository's own gates), `parity` (the consumer parity harness), `secret-scan`, `check-private-names`.
+- `parity/` each consumer's `expected-diff.<consumer>.tsv` for the release; `consumers/` the workflows the consumers add (below).
 
 The Python engine is in place (v0.1.0); `jvm/` is still empty, `sbt/` holds the export (v0.2.1). The Python quality and design gates
 (below) and the repository holding itself to them are v0.1.1. v0.2.0 injects every file, git, network and environment
@@ -98,6 +99,32 @@ A source is its path from the build root (absolute when outside it); class files
 Zinc's own order: a measure that keeps the first of several (a collaborator's example implementation) then reads what it
 read from Zinc directly.
 
+## Parity (`bin/parity`, `python/ratchets/parity.py` and `parity_run.py`)
+
+A release must not move a consumer's rows, verdicts or baselines unless the release says so. `bin/parity` (run from a
+disposable consumer checkout with the candidate as its `vendor/ratchets`) compares the consumer's own measuring code (before)
+with the library (after):
+
+    bin/parity rows     --before DIR --after DIR [--expected parity/expected-diff.<consumer>.tsv] [--ignore-scanned]
+    bin/parity verdicts --before CMD --after CMD [--branch origin/main] [--count 200] [--fixtures FILE] [--min-ranges N]
+    bin/parity updates  --before CMD --after CMD --file BASELINE...
+
+- `rows`: every measured TSV equal as a multiset of lines; a file only one side wrote is a difference. `--ignore-scanned`
+  drops the vacuity floors' `scanned` counts (only when the floor rule changed).
+- `verdicts`: both judges run (`{range}` becomes `SHA^..SHA`) over the newest N first-parent commits of the branch and over
+  each fixture row (`name<TAB>range<TAB>refused|held`); exit code and every line said must match. A fixture the before judge
+  does not answer as its row says, or a judge that could not judge any range, is exit 2, not a pass.
+- `updates`: each command runs in its own copy of the checkout; the named baselines must be byte-identical, and the commands
+  must exit alike.
+- An intended difference is a row of `parity/expected-diff.<consumer>.tsv` (`file<TAB>-|+<TAB>line<TAB>why`; the why is
+  linted like an exemption's). A row no difference matches is stale and fails.
+- Exit 0 identical, 1 a difference (printed), 2 could not compare.
+
+The consumer workflows are in `consumers/`: `core-library-parity.yaml` belongs in the private core repository (its sources must
+not be printed in this public repository's logs), `movies-library-parity.yaml` in movies. Each swaps `vendor/ratchets` to a
+tag (the newest by default, nightly and on dispatch) and runs the three comparisons through the consumer's
+`bin/library-parity` contract, written in the file's header.
+
 ## Self-hosting
 
 This repository is its own consumer: `ratchets.tsv` and `quality/` hold its registry, design rules, baselines and exception
@@ -112,6 +139,11 @@ library's own Python. CI's `ratchets` job runs it on every push from the last co
 - `bin/check-private-names` refuses known private names and IP literals in tracked files.
 
 ## Changelog
+
+### v0.2.2
+
+- `bin/parity` (`ratchets.parity`, `ratchets.parity_run`): the parity harness above, `parity/expected-diff.*.tsv`, and the two
+  consumer workflows under `consumers/` (the consumers add them; nothing here touches them).
 
 ### v0.2.1
 

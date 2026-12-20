@@ -1,0 +1,66 @@
+# TO BE ADDED to the private core repository as .github/workflows/library-parity.yaml by lane L4 (not run here: core is private
+# and its sources must not be printed in this public repository's logs). It checks a library tag against core's main: the
+# vendor/ratchets submodule is swapped to the candidate, and any row, verdict or baseline difference that the candidate's
+# parity/expected-diff.core.tsv does not list fails the run (exit 1; 2 = could not compare).
+#
+# The consumer contract L4 provides, bin/library-parity (a bash script; before = core's own measuring code, after = the
+# library's, both over the same compiled tree):
+#   bin/library-parity baselines             the baseline files `--update` writes, one path per line
+#   bin/library-parity rows before|after DIR write every measured TSV into DIR (one compile shared by both)
+#   bin/library-parity verdict before|after RANGE   the judge over RANGE (A..B): its exit code and lines
+#   bin/library-parity update before|after   rewrite the baselines in place
+# and parity/fixtures.tsv (`name<TAB>range<TAB>refused|held`: the known-refused cases of the mutation scripts, held ones too).
+name: library-parity
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: library tag to check (default the newest vX.Y.Z)
+        required: false
+  schedule:
+    - cron: "17 5 * * *"
+permissions:
+  contents: read
+jobs:
+  parity:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+          submodules: true
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      # L4: add the build setup the measure needs here (JDK, sbt cache)
+      - name: swap the submodule to the candidate
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          git -C vendor/ratchets fetch --tags --quiet origin
+          tag="${INPUT_TAG:-$(git -C vendor/ratchets tag --list 'v*' --sort=-v:refname | head -n 1)}"
+          [ -n "$tag" ] || { echo "no library tag to check" >&2; exit 2; }
+          git -C vendor/ratchets checkout --quiet "$tag"
+          echo "candidate: $tag ($(git -C vendor/ratchets rev-parse --short HEAD))"
+      - name: rows
+        run: |
+          set -euo pipefail
+          bin/library-parity rows before "$RUNNER_TEMP/rows-before"
+          bin/library-parity rows after "$RUNNER_TEMP/rows-after"
+          vendor/ratchets/bin/parity rows --before "$RUNNER_TEMP/rows-before" --after "$RUNNER_TEMP/rows-after" \
+            --expected vendor/ratchets/parity/expected-diff.core.tsv
+      - name: verdicts
+        run: |
+          vendor/ratchets/bin/parity verdicts --branch origin/main --count 200 --fixtures parity/fixtures.tsv \
+            --before "bin/library-parity verdict before {range}" --after "bin/library-parity verdict after {range}"
+      - name: baselines
+        run: |
+          set -euo pipefail
+          files=()
+          while read -r f; do files+=(--file "$f"); done < <(bin/library-parity baselines)
+          [ "${#files[@]}" -gt 0 ] || { echo "bin/library-parity baselines named no file" >&2; exit 2; }
+          vendor/ratchets/bin/parity updates "${files[@]}" \
+            --before "bin/library-parity update before" --after "bin/library-parity update after"
