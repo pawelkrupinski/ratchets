@@ -222,6 +222,16 @@ A consumer compiles the library's `jvm/src/main/resources` into the same module 
 `EffectSites` reads `--measure-rules` too, for its profiles.
 
 ## Changelog
+### v0.8.0
+
+- Opt-in file-level quality gates ported from the movies fork's own (2026-12-20), none of them measured without a `quality-language`
+  row: `file_quality` (Swift and Kotlin through a pinned lizard: cognitive, cyclomatic, function and file lines, clone groups,
+  generated blocks left out; Nix, Terraform and Twirl markup: file lines and clone groups) and `js_quality` (the library's node
+  package under `node/js-quality/`; `extra-rows` for what it does not measure). New settings `quality-language-unadmitted` and
+  `lizard-version`; the Python quality gate leaves another enabled language's rows of the shared exception table to that language.
+  README, "The file-level quality gates". Not ported: the JS/TS family measure and the Twirl inline-script pass (a consumer plugs
+  them in through `extra-rows`), and the dashboard fork's Svelte, `!glob` exclusions, `alias` rows and `exemptions.tsv`.
+
 ### v0.7.1
 
 - BREAKING: none for a caller; the gate judges the range since the last green commit, so this section repeats v0.7.0's note (`QualityReport.main` gained `--collaborators`).
@@ -239,16 +249,6 @@ A consumer compiles the library's `jvm/src/main/resources` into the same module 
   `parameters`, one data parameter and it counts them all; `QualityReport --collaborators <in>` is required with it).
 
 ### Unreleased
-
-### v0.8.0
-
-- Opt-in file-level quality gates ported from the movies fork's own (2026-12-20), none of them measured without a `quality-language`
-  row: `file_quality` (Swift and Kotlin through a pinned lizard: cognitive, cyclomatic, function and file lines, clone groups,
-  generated blocks left out; Nix, Terraform and Twirl markup: file lines and clone groups) and `js_quality` (the library's node
-  package under `node/js-quality/`; `extra-rows` for what it does not measure). New settings `quality-language-unadmitted` and
-  `lizard-version`; the Python quality gate leaves another enabled language's rows of the shared exception table to that language.
-  README, "The file-level quality gates". Not ported: the JS/TS family measure and the Twirl inline-script pass (a consumer plugs
-  them in through `extra-rows`), and the dashboard fork's Svelte, `!glob` exclusions, `alias` rows and `exemptions.tsv`.
 
 - `api_guard` (`api-snapshot.txt`, checked by `bin/ratchets`): a snapshot of the public Python API (module functions, classes and
   signatures) and of the JVM entry points and their flags. A line of the base commit's snapshot that is gone or changed needs a newer
