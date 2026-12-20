@@ -247,6 +247,10 @@ every row. The table's `root` rows name the directories scanned for repositories
 run (exit 2), so no consumer is silently left behind.
 
 ## Changelog
+### v0.11.1
+
+- BREAKING: none (no API change). `EffectMeasures` reads the effect-rules table once per run (it read it twice); rows unchanged.
+
 ### v0.11.0
 
 - BREAKING: none (additions only): the JS/TS quality gate serves a Svelte repository too. A SCOPED areas file (kinds `production` /
