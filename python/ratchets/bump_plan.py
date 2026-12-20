@@ -3,10 +3,12 @@ and the exit code (`bump_run.py` runs them, `bump_cli.py` wires it)."""
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import List, Mapping, Optional
+import json
+from typing import Dict, List, Mapping, Optional, Tuple
 
 from ratchets.bump_table import COMMAND, PLAIN, SUBMODULE, Consumer
-from ratchets.release_tags import tag_of_commit
+from ratchets.bump_ports import Reply
+from ratchets.release_tags import judge_ci, release_commits, tag_of_commit
 
 EXIT_STOPPED, EXIT_UNREAD, COULD_NOT_TELL = 1, 2, 2
 GITLINK_MODE = "160000"
@@ -100,3 +102,32 @@ def pins_library(tree_paths: str, gitmodules: str, library: str, submodule_path:
     paths = tree_paths.splitlines()
     return (any(path == submodule_path or path.startswith(submodule_path + "/") or path.rsplit("/", 1)[-1] == "VENDORED.tsv"
                 for path in paths) or library in gitmodules)
+
+
+def tags_from(reply: Reply, url: str) -> Dict[str, str]:
+    """{tag: commit} of `git ls-remote --tags`; ValueError when it failed or lists no release."""
+    found = release_commits(reply.out) if reply.code == 0 else {}
+    if not found:
+        raise ValueError(f"cannot read the release tags of {url} (git ls-remote rc {reply.code}): {tail(reply.text, 3)}")
+    return found
+
+
+def ci_from(reply: Reply, slug: str, commit: str) -> Tuple[str, str]:
+    """judge_ci of gh's JSON runs for `commit`; ValueError when gh did not answer a list."""
+    runs = json_list(reply.out) if reply.code == 0 else None
+    if runs is None:
+        raise ValueError(f"cannot read the CI runs of {slug}@{commit[:8]} (gh rc {reply.code}): {tail(reply.text, 3)}")
+    return judge_ci(runs)
+
+
+def json_list(text: str) -> Optional[list]:
+    try:
+        parsed = json.loads(text)
+    except ValueError:
+        return None
+    return parsed if isinstance(parsed, list) else None
+
+
+def listing_pins(listing: Reply, modules: Reply, library: str) -> bool:
+    """Whether the repository's origin/main pins the library; a listing that failed (no origin/main there) pins nothing."""
+    return listing.code == 0 and pins_library(listing.out, modules.out if modules.code == 0 else "", library)

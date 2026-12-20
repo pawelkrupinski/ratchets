@@ -94,19 +94,23 @@ def kind_and_value(name: str, key: str, text: Optional[str], kinds: Tuple[str, .
     return kind, value.strip()
 
 
-def consumer_of(name: str, facts: Dict[str, List[str]], home: str) -> Consumer:
-    repo = one(name, facts, "repo")
-    if repo is None:
-        raise ValueError(f"{name}: no `repo` row")
+def pin_and_paths(name: str, facts: Dict[str, List[str]]) -> Tuple[str, str, Optional[str], Tuple[str, ...]]:
+    """(pin kind, pin value, current command, paths); ValueError when a command pin lacks its `current` or `paths`."""
     pin_kind, pin_value = kind_and_value(name, "pin", one(name, facts, "pin"), (SUBMODULE, COMMAND))
-    worktree_kind, worktree_value = kind_and_value(name, "worktree", one(name, facts, "worktree"), (PLAIN, COMMAND))
     paths = (one(name, facts, "paths") or (pin_value if pin_kind == SUBMODULE else "")).split()
     current = one(name, facts, "current")
     if not paths or (pin_kind == COMMAND and current is None):
         raise ValueError(f"{name}: a `command` pin needs `current` and `paths` rows")
-    if not facts.get("parity"):
-        raise ValueError(f"{name}: no `parity` row: a pin moved with nothing judging it")
-    return Consumer(name, expand(repo, home), pin_kind, pin_value, current, tuple(paths), worktree_kind,
+    return pin_kind, pin_value, current, tuple(paths)
+
+
+def consumer_of(name: str, facts: Dict[str, List[str]], home: str) -> Consumer:
+    repo = one(name, facts, "repo")
+    if repo is None or not facts.get("parity"):
+        raise ValueError(f"{name}: needs a `repo` row and a `parity` row (a pin moved with nothing judging it)")
+    pin_kind, pin_value, current, paths = pin_and_paths(name, facts)
+    worktree_kind, worktree_value = kind_and_value(name, "worktree", one(name, facts, "worktree"), (PLAIN, COMMAND))
+    return Consumer(name, expand(repo, home), pin_kind, pin_value, current, paths, worktree_kind,
                     expand(worktree_value, home) if worktree_kind == PLAIN else worktree_value, tuple(facts.get("before", [])),
                     tuple(facts["parity"]), tuple(facts.get("check", [])), tuple(facts.get("land", [])),
                     one(name, facts, "subject") or DEFAULT_SUBJECT, one(name, facts, "trailer") or "",

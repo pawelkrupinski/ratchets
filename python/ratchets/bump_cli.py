@@ -19,19 +19,20 @@ Prints a summary table. Exit 0 all moved or already there, 1 a repository stoppe
 from __future__ import annotations
 
 import argparse
-import json
-import os
 import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
 from typing import Callable, List, Mapping, Optional, Sequence, Tuple
 
-from ratchets import bump_plan, bump_table, release_tags
-from ratchets.bump_plan import EXIT_STOPPED, EXIT_UNREAD, Row, tail
-from ratchets.bump_run import Bump
-from ratchets.bump_table import Table
+from ratchets import bump_plan, bump_table
+from ratchets.bump_host import RunnerHost
+from ratchets.bump_plan import EXIT_STOPPED, EXIT_UNREAD
+from ratchets.bump_ports import Host
+from ratchets.bump_run import Bump, Run
+from ratchets.bump_table import Consumer, Table
+from ratchets.release_tags import latest_release
 from ratchets.seams.tool_files import Files
-from ratchets.tool_process import Command, Runner, SubprocessRunner, environment
+from ratchets.tool_process import SubprocessRunner, environment
 
 LIBRARY_SLUG = "pawelkrupinski/ratchets"
 DEFAULT_TABLE = "~/.config/ratchets/consumers.tsv"
@@ -39,102 +40,64 @@ RUNS = "~/.cache/ratchets-bump"
 WORKERS = 2  # repositories bumped at once
 
 
-class Library:
-    """The library as the bump reads it: its release tags and its CI, through the injected runner."""
-
-    def __init__(self, runner: Runner, env: Mapping[str, str], url: str) -> None:
-        self.runner, self.env, self.url = runner, env, url
-
-    def releases(self) -> Mapping[str, str]:
-        """{tag: commit}; ValueError when origin cannot be read or has no release."""
-        done = self.runner.capture(Command(["git", "ls-remote", "--tags", self.url], self.env, timeout=120))
-        found = release_tags.release_commits(done.stdout) if done.code == 0 else {}
-        if not found:
-            raise ValueError(f"cannot read the release tags of {self.url} (git ls-remote rc {done.code}): {tail(done.stdout + done.stderr, 3)}")
-        return found
-
-    def ci(self, commit: str) -> Tuple[str, str]:
-        """release_tags.judge_ci of the runs for `commit`; ValueError when gh cannot answer."""
-        command = Command(["gh", "run", "list", "-R", LIBRARY_SLUG, "--commit", commit, "--limit", "50", "--json",
-                           "status,conclusion,workflowName,createdAt"], self.env, timeout=120)
-        done = self.runner.capture(command)
-        runs = self.parse_runs(done.stdout) if done.code == 0 else None
-        if runs is None:
-            raise ValueError(f"cannot read the CI runs of {LIBRARY_SLUG}@{commit[:8]} (gh rc {done.code}): {tail(done.stdout + done.stderr, 3)}")
-        return release_tags.judge_ci(runs)
-
-    @staticmethod
-    def parse_runs(text: str) -> Optional[List[dict]]:
-        try:
-            runs = json.loads(text)
-        except ValueError:
-            return None
-        return runs if isinstance(runs, list) else None
-
-
 def resolve_tag(requested: Optional[str], commits: Mapping[str, str]) -> Tuple[Optional[str], str]:
     """(tag, message): the requested release, else the highest one; None when there is none to use."""
     if requested is None:
-        latest = release_tags.latest_release(commits)
+        latest = latest_release(commits)
         return latest, f"latest release of {LIBRARY_SLUG}: {latest} ({commits[latest][:8]})" if latest else "no release tag"
     if requested in commits:
         return requested, f"release {requested} ({commits[requested][:8]})"
     return None, f"{requested} is not a release tag of {LIBRARY_SLUG}"
 
 
-class Scan:
-    """The repositories pinning the library below the table's roots, from what each one's origin/main holds."""
-
-    def __init__(self, files: Files, runner: Runner, env: Mapping[str, str], library: str) -> None:
-        self.files, self.runner, self.env, self.library = files, runner, env, library
-
-    def checkouts(self, roots: Sequence[str]) -> List[str]:
-        """Each root that is a checkout, and each directory directly below one (a worktree has a `.git` file, not a directory)."""
-        found = []
-        for root in roots:
-            candidates = [root] + [self.files.path(root, name) for name in self.files.list(root)] if self.files.is_dir(root) else []
-            found += [path for path in candidates if self.files.is_dir(self.files.path(path, ".git"))]
-        return sorted(set(found))
-
-    def pinning(self, roots: Sequence[str]) -> List[str]:
-        return [path for path in self.checkouts(roots) if self.pins(path)]
-
-    def pins(self, repo: str) -> bool:
-        listing = self.runner.capture(Command(["git", "-C", repo, "ls-tree", "-r", "--name-only", "origin/main"], self.env, timeout=120))
-        if listing.code != 0:
-            return False  # no origin/main there: nothing pinned on it
-        modules = self.runner.capture(Command(["git", "-C", repo, "show", "origin/main:.gitmodules"], self.env, timeout=60))
-        return bump_plan.pins_library(listing.stdout, modules.stdout if modules.code == 0 else "", self.library)
+def pinning(host: Host, roots: Sequence[str]) -> List[str]:
+    """The checkouts at or directly below a root whose origin/main pins the library (a worktree has a `.git` file, not a directory)."""
+    candidates = sorted({path for root in roots for path in [root, *host.children(root)]})
+    return [path for path in candidates if host.is_checkout(path) and bump_plan.listing_pins(
+        host.listing(path), host.modules(path), LIBRARY_SLUG)]
 
 
-def bump_all(table: Table, runner: Runner, files: Files, env: Mapping[str, str], requested: Optional[str], only: Sequence[str],
-             land: bool, *, now: Callable[[], float], say: Callable[[str], None], library_url: str, runs_root: str) -> int:
+def verify_coverage(host: Host, table: Table, say: Callable[[str], None]) -> None:
+    """Say what pins the library; ValueError when the table and the scan disagree."""
+    found = pinning(host, table.roots)
+    say(f"ratchets-bump: repositories pinning the library: {', '.join(found) or 'none'}")
+    problems = bump_plan.coverage_problems(found, sorted(consumer.repo for consumer in table.consumers))
+    if problems:
+        raise ValueError("; ".join(problems))
+
+
+def judge_tag(host: Host, requested: Optional[str], url: str, say: Callable[[str], None]) -> Tuple[Optional[str], Mapping[str, str], str]:
+    """(tag, commits, CI verdict): the tag None when it is no release; ValueError when the library cannot be read."""
+    commits = bump_plan.tags_from(host.tags(url), url)
+    tag, said = resolve_tag(requested, commits)
+    say(f"ratchets-bump: {said}")
+    if tag is None:
+        return None, commits, "none"
+    verdict, why = bump_plan.ci_from(host.ci_runs(LIBRARY_SLUG, commits[tag]), LIBRARY_SLUG, commits[tag])
+    say(f"ratchets-bump: CI of {tag} ({commits[tag][:8]}): {verdict}, {why}")
+    return tag, commits, verdict
+
+
+def bump_all(host: Host, table: Table, requested: Optional[str], only: Sequence[str], land: bool, *, now: Callable[[], float],
+             say: Callable[[str], None], library_url: str, runs_root: str) -> int:
     """The whole command. `now` is read once, at the start: the run's folder name and every deadline."""
     started = now()
     try:
-        found = Scan(files, runner, env, LIBRARY_SLUG).pinning(table.roots)
-        say(f"ratchets-bump: repositories pinning the library: {', '.join(found) or 'none'}")
-        problems = bump_plan.coverage_problems(found, sorted(c.repo for c in table.consumers))
-        if problems:
-            raise ValueError("; ".join(problems))
-        library = Library(runner, env, library_url)
-        commits = library.releases()
-        tag, said = resolve_tag(requested, commits)
-        say(f"ratchets-bump: {said}")
-        verdict, why = library.ci(commits[tag]) if tag else ("none", "")
+        verify_coverage(host, table, say)
+        tag, commits, verdict = judge_tag(host, requested, library_url, say)
     except (ValueError, OSError) as error:
         say(f"ratchets-bump: could not tell: {error}")
         return EXIT_UNREAD
-    if tag is None:
+    if tag is None or verdict != "green":
         return EXIT_STOPPED
-    say(f"ratchets-bump: CI of {tag} ({commits[tag][:8]}): {verdict}, {why}")
-    if verdict != "green":
-        return EXIT_STOPPED
-    chosen = [c for c in table.consumers if not only or c.name in only]
-    runs = f"{runs_root}/{tag}-{int(started)}"
+    chosen = [consumer for consumer in table.consumers if not only or consumer.name in only]
+
+    def one(consumer: Consumer) -> bump_plan.Row:
+        run = Run(tag, dict(commits), f"{runs_root}/{tag}-{int(started)}/{consumer.name}", library_url, started + consumer.timeout, land)
+        return Bump(host, consumer, run, now, say).go()
+
     with ThreadPoolExecutor(max_workers=WORKERS) as pool:
-        rows = list(pool.map(lambda c: Bump(runner, env, c, tag, commits, run=f"{runs}/{c.name}", library_url=library_url,
-                                            deadline=started + c.timeout, now=now, land=land, say=say).go(), chosen))
+        rows = list(pool.map(one, chosen))
     say("\n".join(bump_plan.table(rows)))
     return bump_plan.exit_code(rows)
 
@@ -149,20 +112,25 @@ def parser() -> argparse.ArgumentParser:
     return ap
 
 
+def load_table(path: str, home: str, files: Files, only: Sequence[str]) -> Table:
+    """The consumer table, its `--repo` names checked against it; ValueError or OSError when it cannot be used."""
+    table = bump_table.parse_table(files.read_text(bump_table.expand(path, home)), home)
+    unknown = sorted(set(only) - {consumer.name for consumer in table.consumers})
+    if unknown:
+        raise ValueError(f"no consumer named {', '.join(unknown)}")
+    return table
+
+
 def main(argv: Sequence[str]) -> int:
     args = parser().parse_args(argv)
     env = environment()
     home, files = env.get("HOME", ""), Files.here()
     try:
-        table = bump_table.parse_table(files.read_text(bump_table.expand(args.consumers, home)), home)
+        table = load_table(args.consumers, home, files, args.repo)
     except (OSError, ValueError) as error:
-        print(f"ratchets-bump: could not read the consumer table {args.consumers}: {error}", file=sys.stderr)
+        print(f"ratchets-bump: could not use the consumer table {args.consumers}: {error}", file=sys.stderr)
         return EXIT_UNREAD
-    unknown = [name for name in args.repo if name not in {c.name for c in table.consumers}]
-    if unknown:
-        print(f"ratchets-bump: no consumer named {', '.join(unknown)} in {args.consumers}", file=sys.stderr)
-        return EXIT_UNREAD
-    return bump_all(table, SubprocessRunner(), files, env, args.tag, args.repo, args.land, now=time.time,
+    return bump_all(RunnerHost(SubprocessRunner(), files, env), table, args.tag, args.repo, args.land, now=time.time,
                     say=lambda line: print(line, flush=True), library_url=args.library_url, runs_root=bump_table.expand(RUNS, home))
 
 

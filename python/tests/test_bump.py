@@ -6,6 +6,7 @@ import unittest
 from typing import Dict, List, Optional
 
 from ratchets import bump_cli, bump_plan, bump_table
+from ratchets.bump_host import RunnerHost
 from ratchets.release_tags import judge_ci, latest_release, release_commits, tag_of_commit
 from ratchets.seams.tool_files import Files
 from ratchets.tool_process import Captured, Command, RecordingRunner
@@ -172,10 +173,14 @@ def at(old: str, **kwargs) -> FakeRunner:
     return FakeRunner(pins={"/work/service-a": f"160000 commit {commits[old]}\tvendor/ratchets", "/work/service-b": f"{old}\n"}, **kwargs)
 
 
+def host_of(runner: FakeRunner) -> RunnerHost:
+    return RunnerHost(runner, workspace(), {"PATH": "/bin"})
+
+
 def bump(runner: FakeRunner, tag: Optional[str] = "v0.10.0", only=(), land: bool = False, table_text: str = TABLE):
     said: List[str] = []
-    code = bump_cli.bump_all(bump_table.parse_table(table_text, "/h"), runner, workspace(), {"PATH": "/bin"}, tag, only, land,
-                             now=lambda: 1000.0, say=said.append, library_url="https://example.invalid/lib", runs_root="/runs")
+    code = bump_cli.bump_all(host_of(runner), bump_table.parse_table(table_text, "/h"), tag, only, land, now=lambda: 1000.0,
+                             say=said.append, library_url="https://example.invalid/lib", runs_root="/runs")
     return code, "\n".join(said)
 
 
@@ -225,7 +230,8 @@ class RefusalTest(unittest.TestCase):
                 self.assert_nothing_touched(runner)
 
     def test_a_worktree_is_not_a_checkout_the_scan_reports(self):
-        found = bump_cli.Scan(workspace(), at("v0.8.1"), {}, "owner/lib").checkouts(["/work"])
+        runner = at("v0.8.1", pinning=("/work/service-a", "/work/service-b", "/work/unrelated", "/work/a-worktree"))
+        found = bump_cli.pinning(host_of(runner), ["/work"])
         self.assertEqual(found, ["/work/service-a", "/work/service-b", "/work/unrelated"], "`.git` a file: a worktree, skipped")
 
 
@@ -317,7 +323,7 @@ class MoveTest(unittest.TestCase):
         runner = at("v0.8.1")
         clock = iter([1000.0] + [1000.0 + 10 ** 6] * 60)
         said: List[str] = []
-        code = bump_cli.bump_all(bump_table.parse_table(TABLE, "/h"), runner, workspace(), {}, "v0.10.0", ["service-b"], False,
+        code = bump_cli.bump_all(host_of(runner), bump_table.parse_table(TABLE, "/h"), "v0.10.0", ["service-b"], False,
                                  now=lambda: next(clock), say=said.append, library_url="u", runs_root="/runs")
         self.assertEqual((code, "deadline" in "\n".join(said)), (1, True))
 
