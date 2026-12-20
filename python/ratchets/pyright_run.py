@@ -32,6 +32,8 @@ class Diagnostic:
     file: str            # relative to the checkout
     severity: str        # pyright's: error, warning, information
     rule: Optional[str]  # None for a syntax error
+    line: int = 0        # 1-based
+    message: str = ""    # its first line
 
 
 @dataclass(frozen=True)
@@ -94,7 +96,9 @@ def merged(reports: Sequence[Mapping[str, Any]], checkout: str, staged: Mapping[
 
 
 def diagnostic_of(raw: Mapping[str, Any], checkout: str, staged: Mapping[str, str]) -> Diagnostic:
-    return Diagnostic(staged.get(raw["file"]) or os.path.relpath(raw["file"], checkout), raw["severity"], raw.get("rule"))
+    lines = (raw.get("message") or "").splitlines() or [""]
+    return Diagnostic(staged.get(raw["file"]) or os.path.relpath(raw["file"], checkout), raw["severity"], raw.get("rule"),
+                      raw.get("range", {}).get("start", {}).get("line", -1) + 1, lines[0])
 
 
 class Pyright:

@@ -249,6 +249,11 @@ every row. The table's `root` rows name the directories scanned for repositories
 run (exit 2), so no consumer is silently left behind.
 
 ## Changelog
+### v0.13.1
+
+- BREAKING: none (additions). `py_types errors [--root DIR]` lists every strict error as `path:line: message  [rule]` (agentctl's
+  `typecheck.py --errors`); `pyright_run.Diagnostic` carries `line` and `message` (defaults 0 and "").
+
 ### v0.13.0
 
 - BREAKING: none (additions). `py_types`, the strict typing gate: strict pyright over the tracked Python under `pyright-roots`, per file

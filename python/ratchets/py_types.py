@@ -14,13 +14,15 @@ warnings in its `pyright-config` and not counted. A tracked file is Python by it
 yes`, by a `#!` line naming python. An unreadable measure is exit 2, never a pass: node or npm missing, fewer files analyzed than
 asked, or fewer files than the baseline's `floor` row (`floor<TAB><baseline>:python-files<TAB>N`).
 
-  python3 -m ratchets.py_types check|update [--root DIR] [--range A..B]...    exit 0 holds, 1 violation, 2 could not measure"""
+  python3 -m ratchets.py_types check|update [--root DIR] [--range A..B]...    exit 0 holds, 1 violation, 2 could not measure
+  python3 -m ratchets.py_types errors [--root DIR]                            every error, `path:line: message  [rule]`, no judgement"""
 from __future__ import annotations
 
+import argparse
 import os
 import sys
 from collections import Counter
-from typing import Callable, Iterable, List, Optional
+from typing import Callable, Iterable, List, Optional, Tuple
 
 from ratchets import baseline_ratchet
 from ratchets import config
@@ -38,7 +40,7 @@ HEADER = """# THE STRICT TYPING BASELINE (python3 -m ratchets.py_types update wr
 #   @DEBT@  <key>, its annotation debt: missing or unknown parameter types, bare generics. Only falls.
 #   pyright-other  <key>, every other error rule: kept at zero, so no row is ever written
 # A row may only fall (update records it, no trailer); @ADMISSION@; no exceptions row admits either kind."""
-HINT = "annotate it / fix the finding (a `pyright-other` error is fixed, never recorded)"
+HINT = "annotate it (`python3 -m ratchets.py_types errors` lists each error) / fix the finding (a `pyright-other` error is fixed, never recorded)"
 
 
 def kind_of(rule: Optional[str], debt: str) -> str:
@@ -90,19 +92,36 @@ def tracked_python(git: tool_git.Git, checkout: Checkout) -> List[str]:
                         checkout.files.is_file, lambda path: py_sources.is_tool(git, path))
 
 
-def ratchet_of_gate(git: tool_git.Git, checkout: Checkout, command: str, ranges: List[str],
-                    pyright: Callable[[], pyright_run.Pyright] = pyright_run.Pyright.here) -> int:
+def diagnostics_of(git: tool_git.Git, checkout: Checkout, pyright: Callable[[], pyright_run.Pyright]) -> Tuple[List[str], pyright_run.Diagnostics]:
+    """The tracked Python files asked and pyright's diagnostics over them; RuntimeError when it analyzed fewer than asked."""
     files = tracked_python(git, checkout)
     found = pyright().diagnostics(git.root, files, checkout.registry.setting("pyright-config"))
     if found.analyzed < len(files):
         raise RuntimeError(f"pyright analyzed {found.analyzed} of {len(files)} files: the config leaves some out")
-    rows = rows_of(files, found, checkout.registry.setting("pyright-key"),
-                   checkout.registry.setting("pyright-debt-kind"))
+    return files, found
+
+
+def error_lines(found: pyright_run.Diagnostics) -> List[str]:
+    return [f"{d.file}:{d.line}: {d.message}" + (f"  [{d.rule}]" if d.rule else "") for d in found.found if d.severity == "error"]
+
+
+def ratchet_of_gate(git: tool_git.Git, checkout: Checkout, command: str, ranges: List[str],
+                    pyright: Callable[[], pyright_run.Pyright] = pyright_run.Pyright.here) -> int:
+    files, found = diagnostics_of(git, checkout, pyright)
+    rows = rows_of(files, found, checkout.registry.setting("pyright-key"), checkout.registry.setting("pyright-debt-kind"))
     return gate_run.judge(spec_for(checkout.registry), rows, {gate_run.SCANNED: len(files)}, command, ranges, checkout)
 
 
+def run(git: tool_git.Git, checkout: Checkout, args: argparse.Namespace) -> int:
+    """`check`, `update` or `errors` (every error listed, nothing judged)."""
+    if args.command != "errors":
+        return ratchet_of_gate(git, checkout, args.command, args.range)
+    print("\n".join(error_lines(diagnostics_of(git, checkout, pyright_run.Pyright.here)[1])))
+    return 0
+
+
 def main(argv: List[str]) -> int:
-    return gate_run.main("py types", __doc__, ratchet_of_gate, argv)
+    return gate_run.run_in("py types", gate_run.arguments(__doc__, argv, ("check", "update", "errors"), False), run)
 
 
 if __name__ == "__main__":

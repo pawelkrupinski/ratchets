@@ -51,6 +51,13 @@ class Kinds(unittest.TestCase):
         self.assertEqual(("pyright", "alerts", 1.0), py_types.rows_of(["lib/x/alerts.py"], found, "module", "pyright")[2])
 
 
+    def test_the_errors_listing_names_each_error_with_its_line_and_rule_and_skips_warnings(self) -> None:
+        found = pyright_run.Diagnostics([pyright_run.Diagnostic("a.py", "error", DEBT_RULE, 3, "Type of parameter \"a\" is unknown"),
+                                         pyright_run.Diagnostic("a.py", "warning", "reportUnknownVariableType", 4, "x"),
+                                         pyright_run.Diagnostic("b.py", "error", None, 1, "invalid syntax")], 2)
+        self.assertEqual(['a.py:3: Type of parameter "a" is unknown  [reportMissingParameterType]', "b.py:1: invalid syntax"], py_types.error_lines(found))
+
+
 class Staging(unittest.TestCase):
     def test_a_hidden_directory_and_an_extension_less_tool_are_staged_not_read_in_place(self) -> None:
         self.assertTrue(pyright_run.needs_staging(".claude/hooks/x.py"))
@@ -65,8 +72,9 @@ class Staging(unittest.TestCase):
 
     def test_a_staged_copy_reports_under_its_originals_name(self) -> None:
         raw = {"file": "/s/staged__bin__tool.extensionless.py", "severity": "error", "rule": None}
-        self.assertEqual(pyright_run.Diagnostic("bin/tool", "error", None),
-                         pyright_run.diagnostic_of(raw, "/co", {"/s/staged__bin__tool.extensionless.py": "bin/tool"}))
+        self.assertEqual(pyright_run.Diagnostic("bin/tool", "error", None, 3, "bad"),
+                         pyright_run.diagnostic_of({**raw, "range": {"start": {"line": 2}}, "message": "bad\nmore"}, "/co",
+                                                   {"/s/staged__bin__tool.extensionless.py": "bin/tool"}))
 
 
 class FakeNode(tool_process.RecordingRunner):
