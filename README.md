@@ -50,7 +50,8 @@ Everything repository-specific is a row of the consumer's `ratchets.tsv` at its 
 
     setting       design-rules | design-exemptions | sleep-table | concurrency-table | gate-workflow | main-branch |
                   main-ref | baselines-dir | python-library | scala-modules | scala-support-trees |
-                  python-roots | python-test-markers | design-baseline | quality-baseline | quality-exceptions      <value>
+                  python-roots | python-test-markers | design-baseline | quality-baseline | quality-exceptions |
+                  quality-unadmitted | design-unadmitted      <value>   (the last two: kinds no trailer admits a rise of; `none` for none)
     trailer       <Key>  <what it admits>          (beside Coupling, Complexity, Duplication, Length, Typing, Design, Naming)
     plumbing      <path prefix>  <why>
     table         <path>  trailers=Design:k1,k2;kinds=..;limited=yes|no;reason=specific|data-table;key.<kind>=<form>;only-keys.<kind>=..
@@ -155,6 +156,12 @@ row: `measure-rules.tsv` (`root-package`, `controller-type`, `route-interpreter`
 `task-armer` and `route-builder` rows of the effect rules. `jvm/build.sbt` builds and tests the measures on their own.
 
 ## Changelog
+
+### v0.4.1
+
+- `quality-unadmitted` / `design-unadmitted` settings: the kinds the Python gates refuse a rise of whatever trailer a commit
+  carries. The defaults are the old hard-coded sets (every quality kind; the design gate's Naming and Design kinds), so a
+  consumer without the rows is unchanged; `none` hands every kind to its trailer; an unknown kind is exit 2.
 
 ### v0.4.0
 

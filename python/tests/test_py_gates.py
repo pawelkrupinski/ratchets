@@ -131,5 +131,55 @@ class GateTest(unittest.TestCase):
         self.assertEqual(self.gate(py_quality, "check")[0], 2)
 
 
+class UnadmittedSettingTest(unittest.TestCase):
+    """`quality-unadmitted` / `design-unadmitted`: the kinds no trailer admits a rise of. The default is what the gates always
+    refused (every quality kind; the design gate's Naming and Design kinds); `none` hands them to their trailers."""
+
+    def setUp(self) -> None:
+        self.old_cwd = os.getcwd()  # a gate run with --root enters the checkout
+        self.addCleanup(os.chdir, self.old_cwd)
+
+    def specs(self, rows: str) -> Tuple[object, object]:
+        registry = config.parse(rows)
+        return py_quality.spec_for(registry), design_check.spec_for(registry)
+
+    def test_the_default_is_every_quality_kind_and_the_naming_and_design_kinds(self) -> None:
+        quality, design = self.specs("")
+        self.assertEqual(py_quality.KINDS, quality.unadmitted)
+        self.assertEqual(design_check.TRAILERS["Naming"] + design_check.TRAILERS["Design"], design.unadmitted)
+        self.assertEqual({"Coupling": design_check.TRAILERS["Coupling"]}, {t: k for t, k in design.admitted.items() if k})
+
+    def test_none_admits_every_kind_by_its_trailer(self) -> None:
+        quality, design = self.specs("setting\tquality-unadmitted\tnone\nsetting\tdesign-unadmitted\tnone\n")
+        self.assertEqual((), quality.unadmitted)
+        self.assertEqual((), design.unadmitted)
+        self.assertEqual(py_quality.TRAILERS, quality.admitted)
+        self.assertEqual(design_check.TRAILERS, design.admitted)
+
+    def test_a_named_subset_stays_unadmitted(self) -> None:
+        quality, design = self.specs("setting\tquality-unadmitted\tcopies cycle\nsetting\tdesign-unadmitted\teffect\n")
+        self.assertEqual(("copies", "cycle"), quality.unadmitted)
+        self.assertEqual(("effect",), design.unadmitted)
+        self.assertEqual(("cognitive", "cyclomatic", "inner-defs"), quality.admitted["Complexity"])
+
+    def test_an_unknown_kind_or_an_empty_list_is_refused(self) -> None:
+        for row in ("quality-unadmitted\tcognitve", "quality-unadmitted\tnone cycle", "design-unadmitted\tnope", "design-unadmitted\t"):
+            with self.assertRaises(ValueError, msg=row):
+                self.specs("setting\t" + row + "\n")
+
+    def test_a_gate_with_an_unknown_kind_could_not_measure(self) -> None:
+        with tempfile.TemporaryDirectory() as work:
+            root = scratch_repo(os.path.join(work, "repo"))
+            for name, text in (("ratchets.tsv", REGISTRY + "setting\tquality-unadmitted\tbogus\n"), ("design-rules.tsv", ""),
+                               ("quality/design-exemptions.tsv", ""), ("quality/quality-exceptions.tsv", ""),
+                               ("pkg/ok.py", "def fine(x):\n    return x\n")):
+                os.makedirs(os.path.dirname(os.path.join(root, name)), exist_ok=True)
+                with open(os.path.join(root, name), "w", encoding="utf-8") as handle:
+                    handle.write(text)
+            commit_all(root, "start")
+            with contextlib.redirect_stderr(io.StringIO()), contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(2, py_quality.main(["check", "--root", root]))
+
+
 if __name__ == "__main__":
     unittest.main()
