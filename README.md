@@ -264,6 +264,13 @@ run (exit 2), so no consumer is silently left behind.
   own parity, checks and landing, from a local consumer table. New modules `release_tags`, `bump_table`, `bump_plan`, `bump_run`,
   `bump_cli`; an addition to the API, no break.
 
+### v0.9.0
+
+- BREAKING: none for a caller (the API snapshot is unchanged). The tracked tree carries no consumer name: `bin/check-private-names`
+  reads its patterns from a list outside the repository (see Checks) and exits 2 without one; the consumer parity workflows and
+  expected-diff tables left the library (each consumer keeps its own, passed to `bin/parity --expected FILE`). The `consumers/`
+  workflow files are gone, so a consumer copies its own parity workflow from its repository.
+
 ### v0.8.1
 
 - The `mixed` and `clock-reads` measures take five shapes the way a consumer's fork learned to on 2026-12-20, each a false
@@ -285,6 +292,8 @@ run (exit 2), so no consumer is silently left behind.
   `lizard-version`; the Python quality gate leaves another enabled language's rows of the shared exception table to that language.
   README, "The file-level quality gates". Not ported: the JS/TS family measure and the Twirl inline-script pass (a consumer plugs
   them in through `extra-rows`), and the dashboard fork's Svelte, `!glob` exclusions, `alias` rows and `exemptions.tsv`.
+
+(v0.7.0 and v0.7.1 were never tagged: no consumer pinned them; v0.8.0 is the next release after v0.6.2.)
 
 ### v0.7.1
 
