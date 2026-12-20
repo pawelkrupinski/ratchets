@@ -16,7 +16,7 @@ here; `bin/check-private-names` enforces that.
 - `bin/` `test` (runs all suites), `ratchets` (the repository's own gates), `parity` (the consumer parity harness), `secret-scan`, `check-private-names`.
 - `parity/` each consumer's `expected-diff.<consumer>.tsv` for the release; `consumers/` the workflows the consumers add (below).
 
-The Python engine is in place (v0.1.0); `jvm/` is still empty, `sbt/` holds the export (v0.2.1). The Python quality and design gates
+The Python engine is in place (v0.1.0); `jvm/` holds the Scala measures (v0.3.0), `sbt/` the export (v0.2.1). The Python quality and design gates
 (below) and the repository holding itself to them are v0.1.1. v0.2.0 injects every file, git, network and environment
 read (the repository's own design baseline is empty); see the changelog.
 
@@ -80,9 +80,9 @@ with `submodules: true`.
 ## The build export (`sbt/RatchetsExport.scala`)
 
 An auto plugin on every JVM module: `<module> / ratchetsExport` compiles the module and writes its Compile analysis to
-`<build root>/target/ratchets/<module id>.tsv`, so the bytecode measures read a plain file instead of Zinc's API (which
-differs between sbt 1 and 2). The same source compiles in sbt 1 (Scala 2.12) and sbt 2 (Scala 3). `RatchetsExport.read(file)`
-gives an `ExportedModule` back and refuses (fails the task) a file of another format or a malformed row.
+`<build root>/target/ratchets/<module id>.tsv` (`<module> / ratchetsExportTest` writes the Test analysis to `<module id>.test.tsv`), so the bytecode measures read a plain file instead of Zinc's API (which
+differs between sbt 1 and 2). The same source compiles in sbt 1 (Scala 2.12) and sbt 2 (Scala 3). `ExportedModule.read(file)`
+(in `jvm/`, `ratchets.bytecode.ExportedModule.read`) gives an `ExportedModule` back and refuses (fails the task) a file of another format or a malformed row.
 
     ratchets-export<TAB>1                  first line; the format's version
     module<TAB><id>
@@ -96,8 +96,8 @@ gives an `ExportedModule` back and refuses (fails the task) a file of another fo
     uses<TAB><class><TAB><name>            a name the class uses                         (Relations.names)
 
 A source is its path from the build root (absolute when outside it); class files and directories are absolute. Rows keep
-Zinc's own order: a measure that keeps the first of several (a collaborator's example implementation) then reads what it
-read from Zinc directly.
+Zinc's own order, which is not stable between compiles: a measure that keeps one of several (a collaborator's example
+implementation) sorts them by class name first.
 
 ## Parity (`bin/parity`, `python/ratchets/parity.py` and `parity_run.py`)
 
@@ -138,7 +138,30 @@ library's own Python. CI's `ratchets` job runs it on every push from the last co
   `bin/secret-scan-self-test` first proves it finds a credential planted at run time (CI runs this one).
 - `bin/check-private-names` refuses known private names and IP literals in tracked files.
 
+## The JVM measures (`jvm/`)
+
+Scala 3, packages `ratchets.quality` (the source-level rules: sizes, complexity, clones, list rules, families, the quality
+report), `ratchets.bytecode` (the class-file measures: coupling, data coupling, written code, mixed effects, class cycles,
+exemption slack, dead code, the move simulation) and `ratchets.config` (the rows a consumer sets). A consumer compiles
+`jvm/src/main/scala` into one of its own modules and runs the mains below with the export files of its modules in one directory:
+
+    CouplingReport    --root R --exports DIR --layers F --exemptions F --measure-rules F --effect-rules F <outputs...>
+    EffectSites, ClassCyclesReport, CouplingSimulate, ExemptionSlackReport, DeadCodeReport   (same options, their own outputs)
+    QualityReport     --root R --rows F --report F ...
+
+`DIR` holds `<module>.tsv` and `<module>.test.tsv` (the export above), `coupling-modules.tsv` (`module<TAB>deps,comma`),
+`dead-code-modules.tsv` (`module<TAB>production|support`) and `library-jars.txt`. What was constants in the consumer's code is a
+row: `measure-rules.tsv` (`root-package`, `controller-type`, `route-interpreter`, `no-auth-route-interpreter`) and the
+`task-armer` and `route-builder` rows of the effect rules. `jvm/build.sbt` builds and tests the measures on their own.
+
 ## Changelog
+
+### v0.3.0
+
+- `jvm/`: the measures moved from a consumer's project sources and quality module, parity-checked over every measure output.
+  The only difference by design: a collaborator's why-example and an exemption-slack example are chosen by sorted class name.
+- `ratchets.parity`: an expected-diff row's line may hold tabs (a measured TSV row).
+- `sbt/RatchetsExport.scala`: `ratchetsExportTest`; `ExportedModule` and its reader moved to `jvm/`.
 
 ### v0.2.2
 

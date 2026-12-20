@@ -1,0 +1,189 @@
+package ratchets.bytecode
+
+import java.nio.file.Files
+
+import scala.jdk.CollectionConverters.*
+
+import org.scalatest.matchers.should.Matchers
+import ratchets.LibraryTree
+import org.scalatest.wordspec.AnyWordSpec
+
+/** The effect sites and touches (project/MixedEffects.scala, `sbt effectSites`) of the fixture's class files
+  * (ratchets.bytecode.effectfixture, compiled into this test configuration): every call performing IO, on its line,
+  * outside the adapters the effect rules name, and every direct touch of the clock, a process or the environment.
+  */
+class MixedEffectsSpec extends AnyWordSpec with Matchers {
+
+  private val fixture = "ratchets.bytecode.effectfixture"
+  private val directory = "jvm/src/test/scala/ratchets/bytecode/effectfixture"
+  private val path = s"$directory/Shapes.scala"
+  private val sources = Seq(
+    MixedEffects.Source(path, CouplingFixtures.compiled(fixture)),
+    MixedEffects.Source(s"$directory/repo/Adapters.scala", CouplingFixtures.compiled(s"$fixture.repo"))
+  )
+  private val rules = MixedEffects.Rules(
+    adapters = Seq("**/repo/**"),
+    roots = Seq("**/Main.scala"),
+    routeBuilderPrefixes = Seq(s"$fixture."))
+
+  /** The fixture's lines marked `// site: <what>`, by what. */
+  private lazy val marked: Map[String, Int] = {
+    val file = LibraryTree.file(path)
+    Files
+      .readAllLines(file)
+      .asScala
+      .zipWithIndex
+      .collect {
+        case (line, i) if line.contains("// site: ") => line.split("// site: ")(1).trim -> (i + 1)
+      }
+      .toMap
+  }
+  private lazy val sites = MixedEffects.sites(sources, rules)
+  private def at(what: String): Seq[MixedEffects.Site] = sites.filter(_.line == marked(what))
+
+  "an effect site" should {
+    "be every call reaching IO outside an adapter, and no other line" in {
+      marked should have size 32
+      sites.map(_.line).toSet shouldBe marked.values.toSet
+      at("port").map(_.reaches) shouldBe
+        Seq(s"$fixture.repo.ClockStamps#now -> java.time.Clock#instant()")
+      at("direct clock").map(_.reaches) shouldBe Seq("java.lang.System#currentTimeMillis")
+      at("environment").map(_.reaches) shouldBe Seq("scala.sys.package$#env")
+      // resolving a name is IO; the predicates of an address already in hand (Shapes.isPrivate) are not
+      at("dns lookup").map(_.reaches.takeWhile(_ != '(')) shouldBe Seq("java.net.InetAddress#getByName")
+    }
+
+    "be a lambda's own, and a task's body, never the hand-over" in {
+      at("lambda").map(_.method).head should startWith(s"$fixture.Refresher#stamped$$$$anonfun$$")
+      at("task").map(s => (s.method.contains("$$anonfun$"), s.task)) shouldBe Seq(true -> "body")
+    }
+
+    "be a request handler's own, naming it, and only serving where a call builds a route" in {
+      def tasks(what: String): Seq[String] = at(what).map(_.task).sorted
+      val handlers = Seq("handler", "second handler").map(at(_).map(_.task).filter(_.startsWith("request:")).distinct)
+      handlers.map(_.size) shouldBe Seq(1, 1)
+      handlers.flatten.distinct should have size 2
+      handlers.flatten.foreach(_ should startWith(s"request:$fixture.Controller#"))
+      tasks("handler").filterNot(_.startsWith("request:")) shouldBe Seq("serving")
+      tasks("interpreter's read") shouldBe Seq("")
+      tasks("routes built elsewhere") shouldBe Seq("serving")
+      MixedEffects.isRouteBuilder("org.example.api.requestauth.EndpointInterpreter#toRoute1", Seq("org.example.")) shouldBe true
+      MixedEffects.isRouteBuilder("sttp.tapir.server.ServerEndpoint$#serverLogic", Seq("org.example.")) shouldBe true
+      MixedEffects.isRouteBuilder("org.example.api.Views#getRoutes", Seq("org.example.")) shouldBe false
+      MixedEffects.isRouteBuilder("org.other.Lib#toRoute", Seq("org.example.")) shouldBe false
+    }
+
+    "be a method reference's handler: each endpoint's own, the bridge casting its argument none of its own" in {
+      // a route's call of its handler is made in the handler's lambda, whose own call is the method's: its site is the
+      // route line's, and its task the lambda that calls the method, never the bridge's number read as another lambda
+      def requests(what: String): Seq[String] = at(what).map(_.task)
+      val routes = Seq("route first", "route second", "route twice").map(requests)
+      routes.foreach(_.size shouldBe 1)
+      routes.flatten.foreach(_ should startWith(s"request:$fixture.MethodReferences#"))
+      routes.flatten.distinct should have size 3
+      // the method's own reads run in no lambda: the chain reaches them through the handler that calls the method
+      requests("method reference first") shouldBe Seq("")
+      requests("method reference twice before") shouldBe requests("method reference twice after")
+    }
+
+    "name the made object a call reads: its class, so two different keys are told apart and one key twice is not" in {
+      def operands(what: String): String = at(what).map(_.operands).head
+      val payment = operands("key payment")
+      val creation = operands("key creation")
+      payment should include(s"N:$fixture.repo.OperationKey$$Payment")
+      creation should include(s"N:$fixture.repo.OperationKey$$Creation")
+      operands("key payment first") shouldBe operands("key payment second")
+      operands("key payment first") shouldBe payment
+    }
+
+    "name a call's singleton member and see through a concatenated path: two resources apart, one resource twice not" in {
+      def operands(what: String): String = at(what).map(_.operands).head
+      operands("vendor wallets") should include("Role$Wallets$.MODULE$")
+      operands("vendor counterparties") should include("Role$Controls$.MODULE$")
+      operands("vendor wallets first") shouldBe operands("vendor wallets second")
+      operands("vendor wallets first") shouldBe operands("vendor wallets")
+    }
+
+    "keep the operands before a varargs array a call builds in place: a map of pairs as its last argument" in {
+      // `Map("name" -> id) ++ Map(..)` builds Tuple2 arrays: the parse used to end there and lose the role before it
+      def operands(what: String): String = at(what).map(_.operands).head
+      operands("filtered controls") should include("Role$Controls$.MODULE$")
+      operands("filtered wallets") should include("Role$Wallets$.MODULE$")
+      operands("filtered first") should include("Role$Controls$.MODULE$")
+      operands("filtered first") shouldBe operands("filtered second")
+    }
+
+    "name its entry, the adapter method its call runs, and the operands its call reads" in {
+      at("port").map(_.entry) shouldBe Seq(s"$fixture.repo.ClockStamps#now")
+      at("read").map(_.entry) shouldBe Seq(s"$fixture.repo.FileRows#find")
+      at("read").map(_.operands) shouldBe Seq("L:this.rows,L:id")
+    }
+
+    "be none in an adapter or a pure decision" in {
+      sites.map(_.method).filter(m => m.contains(".repo.") || m.contains("Decide")) shouldBe empty
+    }
+
+    "be none at all when every source is an adapter" in {
+      MixedEffects.sites(sources, MixedEffects.Rules(adapters = Seq("**"), roots = Nil)) shouldBe empty
+    }
+  }
+
+  "a touch" should {
+    "be the clock or the environment touched directly outside an adapter, never an injected clock" in {
+      MixedEffects.touches(sources, rules).map(t => t.line -> t.kind) shouldBe
+        Seq(marked("direct clock") -> "clock", marked("environment") -> "environment")
+    }
+
+    "be none in an adapter (FileRows reads the clock) or a composition root" in {
+      MixedEffects.touches(
+        sources,
+        MixedEffects.Rules(adapters = Seq("**/repo/**"), roots = Seq("**/Shapes.scala"))) shouldBe
+        empty
+    }
+
+    "classify each call it names" in {
+      MixedEffects.touchOf("java.time.Instant#now()") shouldBe Some("clock")
+      MixedEffects.touchOf("java.time.Instant#now") shouldBe None
+      MixedEffects.touchOf("java.time.Clock#systemUTC") shouldBe Some("clock")
+      MixedEffects.touchOf("java.lang.ProcessBuilder#<init>") shouldBe Some("process")
+      MixedEffects.touchOf("java.lang.System#getenv") shouldBe Some("environment")
+      MixedEffects.touchOf("java.lang.System#nanoTime") shouldBe None
+    }
+  }
+
+  "the effect rules table" should {
+    "read the adapter and root globs" in {
+      val read = MixedEffects.Rules.parse(
+        Seq(
+          "# a comment",
+          "limit\tmixed-cyclomatic\t3\twhy",
+          "adapter\t**/repo/**\tthe repositories, Quill statements",
+          "root\t**/Main.scala\ta service's entry point, wiring"
+        ))
+      read.isAdapter("api/src/main/scala/org/example/api/repo/QuillX.scala") shouldBe true
+      read.isAdapter("api/src/main/scala/org/example/api/X.scala") shouldBe false
+      read.isRoot("mds/src/main/scala/org/example/mds/Main.scala") shouldBe true
+    }
+
+    "refuse a row without its reason, and a table naming no adapter" in {
+      an[IllegalArgumentException] should be thrownBy MixedEffects.Rules.parse(Seq("adapter\t**/repo/**\tshort"))
+      an[IllegalArgumentException] should be thrownBy MixedEffects.Rules.parse(
+        Seq("root\t**/Main.scala\ta service's entry point, wiring"))
+    }
+  }
+
+  "a driver call" should {
+    "be IO when it runs a request, and a value when it builds one" in {
+      MixedEffects.isIo("io.getquill.context.ContextOperation$Single#execute") shouldBe true
+      MixedEffects.isIo("io.getquill.context.QueryExecution#apply") shouldBe false
+      // a DynamicQuery's `ctx.run` (QuillOrdersRepo.getOpenOrders): no site yet, but an adapter running one does IO
+      // of its own, so its clock read is its own stamp (lane r-rd: it counted as its callers' second read)
+      MixedEffects.isIo("io.getquill.context.RunDynamicExecution$#apply") shouldBe false
+      MixedEffects.runsDynamicQuery("io.getquill.context.RunDynamicExecution$#apply") shouldBe true
+      MixedEffects.isIo("sttp.client3.SttpBackend#send") shouldBe true
+      MixedEffects.isIo("sttp.client3.RequestT#header") shouldBe false
+      MixedEffects.isIo("org.slf4j.Logger#info") shouldBe false
+      MixedEffects.isIo("java.util.concurrent.Executor#execute") shouldBe false
+    }
+  }
+}

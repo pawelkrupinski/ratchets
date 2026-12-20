@@ -4,7 +4,8 @@
 // that way (braces, `_` wildcards, no Scala-3-only or 2.12-only constructs) and keep it small.
 //
 // Consume: add this file to the build's `project/` sources (the submodule's `sbt/`), then `ratchetsExport` in any JVM
-// module writes `<build root>/target/ratchets/<module id>.tsv`; `RatchetsExport.read(file)` reads one back.
+// module writes `<build root>/target/ratchets/<module id>.tsv` (`ratchetsExportTest` the same for its Test configuration,
+// `<module id>.test.tsv`). The measures read them back (jvm/.../bytecode/ExportedModule.scala, the format's other half).
 
 package sbt.internal.inc {
 
@@ -20,32 +21,6 @@ package ratchets.build {
   import sbt._
   import sbt.Keys._
 
-  /** One module's compiler record, as `ratchetsExport` wrote it. Source paths are relative to the build root when the
-    * source lies under it, else absolute; class files and class directories are absolute paths.
-    */
-  final case class ExportedModule(
-      module: String,
-      classDirectories: Seq[String],
-      classes: Seq[(String, String)], // source path -> a class (source name) it defines
-      products: Seq[(String, String)], // source path -> a class file compiled from it
-      binaries: Seq[(String, String)], // class source name -> its binary name
-      internalDependencies: Seq[(String, String)], // class -> class of this module it depends on (source names)
-      externalDependencies: Seq[(String, String)], // class -> class of another module (binary name) it depends on
-      abstractClasses: Set[String], // classes whose recorded API is a trait or abstract
-      usedNames: Seq[(String, String)] // class -> a name it uses
-  ) {
-    /** In the export's (Zinc's) source order: a measure that keeps the first of several sees what Zinc's record gave. */
-    lazy val classesBySource: Seq[(String, Seq[String])] = {
-      val bySource = grouped(classes)
-      classes.map(_._1).distinct.map(s => s -> bySource(s))
-    }
-    lazy val productsBySource: Map[String, Seq[String]] = grouped(products)
-    lazy val binariesOf: Map[String, Seq[String]] = grouped(binaries)
-
-    private def grouped(pairs: Seq[(String, String)]): Map[String, Seq[String]] =
-      pairs.groupBy(_._1).map { case (k, v) => k -> v.map(_._2) }
-  }
-
   object RatchetsExport extends AutoPlugin {
     override def trigger = allRequirements
     override def requires = plugins.JvmPlugin
@@ -56,6 +31,8 @@ package ratchets.build {
     object autoImport {
       val ratchetsExport =
         taskKey[File]("write this module's Compile analysis to <build root>/target/ratchets/<module id>.tsv")
+      val ratchetsExportTest =
+        taskKey[File]("write this module's Test analysis to <build root>/target/ratchets/<module id>.test.tsv")
     }
     import autoImport._
 
@@ -69,6 +46,17 @@ package ratchets.build {
           (Compile / compile).value,
           fileConverter.value,
           Seq((Compile / classDirectory).value))
+        out
+      },
+      ratchetsExportTest := {
+        val out = (ThisBuild / baseDirectory).value / "target" / "ratchets" / s"${thisProject.value.id}.test.tsv"
+        write(
+          out,
+          thisProject.value.id,
+          (ThisBuild / baseDirectory).value,
+          (Test / compile).value,
+          fileConverter.value,
+          Seq((Test / classDirectory).value))
         out
       }
     )
@@ -115,31 +103,5 @@ package ratchets.build {
 
     private def isAbstract(cls: xsbti.api.ClassLike): Boolean =
       cls.definitionType() == xsbti.api.DefinitionType.Trait || cls.modifiers().isAbstract
-
-    def read(file: File): ExportedModule = {
-      val lines = IO.readLines(file, IO.utf8)
-      if (lines.headOption != Some(Format))
-        sys.error(s"$file: not a $Format file (first line ${lines.headOption.getOrElse("<empty>")})")
-      val rows = lines.drop(1).map(_.split("\t", -1).toSeq)
-      def pairs(kind: String): Seq[(String, String)] = rows.collect { case Seq(`kind`, a, b) => a -> b }
-      def singles(kind: String): Seq[String] = rows.collect { case Seq(`kind`, a) => a }
-      val known = Set("module", "class-directory", "class", "product", "binary", "internal", "external", "abstract", "uses")
-      rows.find(r => !known(r.head) || r.size != (if (Set("module", "class-directory", "abstract")(r.head)) 2 else 3))
-        .foreach(r => sys.error(s"$file: malformed row ${r.mkString("\t")}"))
-      val module = singles("module") match {
-        case Seq(m) => m
-        case other => sys.error(s"$file: expected one module row, got ${other.size}")
-      }
-      ExportedModule(
-        module,
-        singles("class-directory"),
-        pairs("class"),
-        pairs("product"),
-        pairs("binary"),
-        pairs("internal"),
-        pairs("external"),
-        singles("abstract").toSet,
-        pairs("uses"))
-    }
   }
 }
