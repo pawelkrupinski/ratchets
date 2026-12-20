@@ -53,6 +53,44 @@ class KnowledgeTest extends AnyWordSpec with Matchers {
       run.runs("java.net.http.HttpClient$Builder", "sendAsync") shouldBe false
       Knowledge.DriverRun("sttp.client3.", Seq("send")).runs("sttp.client3.impl.X", "send") shouldBe true
     }
+
+    "name classes by a glob, an object's `$` ignored, and leave out the names led by `-`" in {
+      val handles = Knowledge.DriverRun("org.mongodb.*MongoCollection", Seq("*", "-with*", "-get*", "-name"))
+      handles.runs("org.mongodb.scala.MongoCollection", "find") shouldBe true
+      handles.runs("org.mongodb.scala.MongoCollection$", "insertOne") shouldBe true
+      handles.runs("org.mongodb.scala.MongoCollection", "withCodecRegistry") shouldBe false
+      handles.runs("org.mongodb.scala.MongoCollection", "getNamespace") shouldBe false
+      handles.runs("org.mongodb.scala.MongoCollection", "name") shouldBe false
+      handles.runs("org.mongodb.scala.MongoDatabase", "find") shouldBe false
+      handles.runs("com.mongodb.client.MongoCollection", "find") shouldBe false
+    }
+  }
+
+  "the mongo-scala-driver and play-ws profiles" should {
+    "count a handle's request and an Observable's run, never an accessor or a composition; a WS request's verb" in {
+      val mongo = Knowledge.of(Seq("mongo-scala-driver"))
+      mongo.isDriverRun("org.mongodb.scala.MongoCollection#find()") shouldBe true
+      mongo.isDriverRun("org.mongodb.scala.MongoCollection#withDocumentClass") shouldBe false
+      mongo.isDriverRun("org.mongodb.scala.FindObservable#toFuture()") shouldBe true
+      mongo.isDriverRun("org.mongodb.scala.FindObservable#map") shouldBe false
+      mongo.isDriverRun("com.mongodb.reactivestreams.client.AggregatePublisher#first") shouldBe false
+      mongo.isDriverRun("com.mongodb.client.FindIterable#first") shouldBe true
+      val ws = Knowledge.of(Seq("play-ws"))
+      ws.isDriverRun("play.api.libs.ws.StandaloneWSRequest#get()") shouldBe true
+      ws.isDriverRun("play.api.libs.ws.StandaloneWSRequest#withHttpHeaders") shouldBe false
+      ws.isDriverRun("play.api.libs.ws.WSClient#url") shouldBe false
+    }
+  }
+
+  "every profile file" should {
+    "parse" in {
+      val directory = ratchets.LibraryTree.file("jvm/src/main/resources/ratchets/profiles")
+      val names = java.nio.file.Files.list(directory).toArray.toSeq.map(_.toString).collect {
+        case path if path.endsWith(".tsv") => java.nio.file.Paths.get(path).getFileName.toString.stripSuffix(".tsv")
+      }
+      names.size should be > 30
+      names.foreach(name => Knowledge.profile(name).profiles shouldBe Seq(name))
+    }
   }
 
   "the measure rules" should {

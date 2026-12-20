@@ -154,7 +154,7 @@ exemption slack, dead code, the move simulation) and `ratchets.config` (the rows
 `dead-code-modules.tsv` (`module<TAB>production|support`) and `library-jars.txt`. What was constants in the consumer's code is a
 row: `measure-rules.tsv` (`root-package`, `controller-type`, `route-interpreter`, `no-auth-route-interpreter`, `profile`,
 `excluded-module`, `test-kit-module`, `wire-module-suffix`, `wire-path-contains`, `wire-path-suffix`, `not-entity-id`,
-`total-get-holder`; each `kind<TAB>value<TAB>why`) and the `task-armer` and `route-builder` rows of the effect rules.
+`total-get-holder`, `abstractness`; each `kind<TAB>value<TAB>why`) and the `task-armer` and `route-builder` rows of the effect rules.
 `jvm/build.sbt` builds and tests the measures on their own.
 
 ### Framework profiles
@@ -163,12 +163,23 @@ What the measures know of a library (which types are state, which calls reach th
 quoted SQL body is) lives in data, `jvm/src/main/resources/ratchets/profiles/<name>.tsv`, not in code. The `jdk` profile (the JDK
 and the Scala standard library) is always on; a consumer enables the rest with `profile` rows (`profile<TAB>zio,quill<TAB>why`):
 `zio quill hikari caffeine prometheus micrometer slf4j scala-logging logback sttp3 sttp4 tapir pekko web3j tron-trident grpc
-bitcoin-s aws-sdk auth0 quartz flyway sentry mail xchange resilience4j typesafe-config pureconfig`. An unknown profile is an error.
+bitcoin-s aws-sdk auth0 quartz flyway sentry mail xchange resilience4j typesafe-config pureconfig mongo-scala-driver play play-ws
+akka`. An unknown profile is an error. A `driver-run` owner may be a glob (`com.mongodb.*MongoCollection`) and its methods may
+leave names out (`*,-with*,-get*`: every call but the accessors).
 A consumer compiles the library's `jvm/src/main/resources` into the same module as its sources (an
 `unmanagedResourceDirectories` entry). The row kinds a profile file may hold are in `ratchets.config.Knowledge`.
 `EffectSites` reads `--measure-rules` too, for its profiles.
 
 ## Changelog
+
+### v0.6.0 (unreleased)
+
+- Settings ported from the movies fork, each off by default (a consumer without the row measures as before):
+  `infrastructure<TAB><package><TAB><why>` rows of the layer table (a repository's own shared helpers judged as the JDK's
+  concurrency types: never a collaborator, a field of one is state); the `abstractness` measure row (`types`, the default, or
+  `collaborators`: A over the collaborator types only); the exemption table read in the one exception model's shape
+  (`kind key added why limit|exempt`) beside the older `kind pattern limit|exempt owner why [added]`.
+- Profiles `mongo-scala-driver`, `play`, `play-ws`, `akka`; `driver-run` owner globs and left-out method names.
 
 ### v0.5.0
 

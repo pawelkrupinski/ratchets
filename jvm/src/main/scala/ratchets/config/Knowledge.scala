@@ -15,7 +15,9 @@ import scala.io.Source
   *   - `log-call <prefix>` a logging, metrics or error-reporting call: an effect, never the one that makes a method mixed;
   *   - `client-call <prefix>` a vendor SDK's service call, each of which makes a request;
   *   - `driver-run <owner> <methods>` the calls of a driver that run a request: `owner` is a package prefix when it ends in
-  *     `.`, else one class; `methods` are comma separated, a trailing `*` makes a name prefix;
+  *     `.`, a glob over the class name when it holds a `*` (any run of characters; an object's trailing `$` is ignored:
+  *     `com.mongodb.*MongoCollection`), else one class; `methods` are comma separated, a trailing `*` makes a name prefix,
+  *     and a name or prefix led by `-` is left out (`*,-get*,-name`: every call but the getters and `name`);
   *   - `dynamic-run <prefix>` a dynamic statement's run, IO the effect sites do not see yet;
   *   - `route-builder <prefix>` a package whose `toRoute*` / `serverLogic*` calls turn a request handler into a route;
   *   - `environment-touch <prefix>` a call that loads configuration from the environment;
@@ -81,11 +83,21 @@ final case class Knowledge(
 
 object Knowledge {
 
-  /** A driver's request-running calls: `owner` (a package prefix ending in `.`, else one class) and its method names. */
+  /** A driver's request-running calls: `owner` (a package prefix ending in `.`, a glob holding a `*`, else one class) and
+    * its method names (a trailing `*` a prefix; one led by `-` left out of the rest).
+    */
   final case class DriverRun(owner: String, methods: Seq[String]) {
+    private val (excluded, included) = methods.partition(_.startsWith("-"))
+    private lazy val ownerGlob: java.util.regex.Pattern =
+      java.util.regex.Pattern.compile(owner.split("\\*", -1).map(java.util.regex.Pattern.quote).mkString(".*"))
+    private def named(patterns: Seq[String], name: String): Boolean =
+      patterns.exists(m => if (m.endsWith("*")) name.startsWith(m.dropRight(1)) else name == m)
+    private def owns(callOwner: String): Boolean =
+      if (owner.contains("*")) ownerGlob.matcher(callOwner.stripSuffix("$")).matches
+      else if (owner.endsWith(".")) callOwner.startsWith(owner)
+      else callOwner == owner
     def runs(callOwner: String, name: String): Boolean =
-      (if (owner.endsWith(".")) callOwner.startsWith(owner) else callOwner == owner) &&
-        methods.exists(m => if (m.endsWith("*")) name.startsWith(m.dropRight(1)) else name == m)
+      owns(callOwner) && named(included, name) && !named(excluded.map(_.drop(1)), name)
   }
 
   final case class SqlNames(quote: Set[String], lift: Set[String])
