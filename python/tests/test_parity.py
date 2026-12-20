@@ -1,0 +1,196 @@
+"""The parity harness: its decisions (parity.py) as unit cases, and its run (parity_run.py) end to end over a scratch
+consumer whose two judges are small scripts, each proven able to go red: a changed line, a changed verdict, a changed update."""
+from __future__ import annotations
+
+import os
+import unittest
+
+from ratchets import parity
+from ratchets.parity import Difference, Verdict
+from scratch_git import ScratchRepositoryCase
+
+WHY = "intended change 6: the exemptions table moves to the five-column format, rows only fall"
+
+
+class RowDifferenceTest(unittest.TestCase):
+    def test_identical_trees_differ_nowhere_whatever_the_order(self) -> None:
+        self.assertEqual([], parity.row_differences({"a.tsv": "x\ny\n"}, {"a.tsv": "y\nx\n"}))
+
+    def test_a_changed_line_is_one_line_each_side(self) -> None:
+        found = parity.row_differences({"a.tsv": "x\ny\n"}, {"a.tsv": "x\nz\n"})
+        self.assertEqual([Difference("a.tsv", "-", "y"), Difference("a.tsv", "+", "z")], found)
+
+    def test_a_repeated_line_is_counted(self) -> None:
+        found = parity.row_differences({"a.tsv": "x\nx\n"}, {"a.tsv": "x\n"})
+        self.assertEqual([Difference("a.tsv", "-", "x")], found)
+
+    def test_a_file_only_one_side_wrote_is_a_difference(self) -> None:
+        found = parity.row_differences({"a.tsv": "x\n"}, {"a.tsv": "x\n", "b.tsv": "q\n"})
+        self.assertEqual([Difference("b.tsv", "+", parity.ABSENT), Difference("b.tsv", "+", "q")], found)
+
+    def test_scanned_counts_only_count_unless_ignored(self) -> None:
+        before, after = {"a.tsv": "scanned\tfiles\t40\n"}, {"a.tsv": "scanned\tfiles\t41\n"}
+        self.assertEqual(2, len(parity.row_differences(before, after)))
+        self.assertEqual([], parity.row_differences(before, after, ignore_scanned=True))
+
+
+class ExpectedDiffTest(unittest.TestCase):
+    def test_an_allowed_difference_is_not_refused_and_an_absent_one_is_stale(self) -> None:
+        allowed = parity.parse_allowed(f"a.tsv\t+\tz\t{WHY}\nb.tsv\t-\tgone\t{WHY}\n")
+        refused, stale = parity.unexpected([Difference("a.tsv", "+", "z"), Difference("a.tsv", "-", "y")], allowed)
+        self.assertEqual([Difference("a.tsv", "-", "y")], refused)
+        self.assertEqual(["b.tsv"], [a.file for a in stale])
+
+    def test_a_generic_why_is_refused(self) -> None:
+        with self.assertRaisesRegex(ValueError, "no specific reason"):
+            parity.parse_allowed("a.tsv\t+\tz\ttemporary for now\n")
+
+    def test_a_malformed_row_is_refused(self) -> None:
+        with self.assertRaisesRegex(ValueError, "want"):
+            parity.parse_allowed("a.tsv\t*\tz\twhy\n")
+
+    def test_comments_and_blank_lines_are_skipped(self) -> None:
+        self.assertEqual([], parity.parse_allowed("# note\n\n"))
+
+
+class VerdictTest(unittest.TestCase):
+    def test_blank_lines_and_trailing_spaces_are_no_difference(self) -> None:
+        self.assertEqual(Verdict.of(1, "refused a  \n\n", ""), Verdict.of(1, "refused a\n", ""))
+
+    def test_a_different_exit_code_or_line_is_a_mismatch(self) -> None:
+        before = {"r1": Verdict.of(1, "refused a\n", ""), "r2": Verdict.of(0, "", "")}
+        after = {"r1": Verdict.of(1, "refused b\n", ""), "r2": Verdict.of(1, "", "")}
+        self.assertEqual(["r1", "r2"], [m.name for m in parity.mismatches(before, after)])
+        self.assertIn("- refused a", str(parity.mismatches(before, after)[0]))
+
+    def test_a_fixture_the_before_judge_does_not_refuse_is_vacuous(self) -> None:
+        fixtures = parity.parse_fixtures("bad\tA..B\trefused\nok\tC..D\theld\n")
+        before = {"bad": Verdict.of(0, "", ""), "ok": Verdict.of(0, "", "")}
+        self.assertEqual(1, len(parity.vacuous_fixtures(fixtures, before)))
+
+    def test_a_malformed_fixture_row_is_refused(self) -> None:
+        with self.assertRaisesRegex(ValueError, "want"):
+            parity.parse_fixtures("bad\tA..B\tmaybe\n")
+
+    def test_replay_names_the_newest_count_ranges(self) -> None:
+        self.assertEqual({"aaaaaaaa": "aaaaaaaa1^..aaaaaaaa1"}, parity.replay_names(1, ["aaaaaaaa1", "bbbbbbbb2"]))
+
+
+class UpdateDifferenceTest(unittest.TestCase):
+    def test_equal_bytes_agree_and_each_kind_of_difference_is_named(self) -> None:
+        self.assertEqual([], parity.update_differences({"a": b"1"}, {"a": b"1"}))
+        found = parity.update_differences({"a": b"1", "b": None, "c": b"x"}, {"a": b"2", "b": b"1", "c": None})
+        self.assertEqual(["a: the two updates wrote different bytes", "b: only the library's update wrote it",
+                          "c: only the consumer's update wrote it"], found)
+
+
+OLD_JUDGE = """import subprocess, sys
+head = sys.argv[1].split("..")[1]
+subject = subprocess.run(["git", "log", "-1", "--format=%s", head], capture_output=True, text=True).stdout.strip()
+if subject.startswith("bad"):
+    print("refused: " + subject)
+    sys.exit(1)
+"""
+NEW_JUDGE = OLD_JUDGE
+ODD_JUDGE = OLD_JUDGE.replace('"bad"', '("bad", "odd")')
+WORDING_JUDGE = OLD_JUDGE.replace("refused: ", "REFUSED: ")
+UPDATER = "import sys\nopen('baseline.tsv', 'w').write(sys.argv[1] + '\\n')\n"
+
+
+class RunTest(ScratchRepositoryCase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.commit({"old.py": OLD_JUDGE, "new.py": NEW_JUDGE, "odd.py": ODD_JUDGE, "words.py": WORDING_JUDGE,
+                     "up.py": UPDATER, "same.tsv": "a\n"}, "first")
+        self.commit({"f": "1"}, "fine one")
+        self.bad = self.commit({"f": "2"}, "bad two")
+        self.odd = self.commit({"f": "3"}, "odd three")
+        self.commit({"f": "4"}, "fine four")
+        self.fixtures = os.path.join(self.dir, "fixtures.tsv")
+        with open(self.fixtures, "w", encoding="utf-8") as f:
+            f.write(f"known-bad\t{self.bad}^..{self.bad}\trefused\n")
+
+    def verdicts(self, after: str, *extra: str):
+        return self.run_python("-m", "ratchets.parity_run", "verdicts", "--before", "python3 -B old.py {range}",
+                               "--after", f"python3 -B {after} {{range}}", "--branch", "main", *extra)
+
+    def test_equal_judges_agree_over_every_landed_range(self) -> None:
+        done = self.verdicts("new.py", "--fixtures", self.fixtures)
+        self.assertEqual((0, True), (done.returncode, "identical (4 ranges, 1 fixtures)" in done.stdout), done.stdout + done.stderr)
+
+    def test_a_judge_that_refuses_one_more_commit_is_a_difference(self) -> None:
+        done = self.verdicts("odd.py")
+        self.assertEqual(1, done.returncode, done.stdout)
+        self.assertIn("before exit 0, after exit 1", done.stdout)
+        self.assertIn(self.odd[:8], done.stdout)
+
+    def test_a_judge_that_words_a_refusal_differently_is_a_difference(self) -> None:
+        done = self.verdicts("words.py")
+        self.assertEqual(1, done.returncode, done.stdout)
+        self.assertIn("+ REFUSED: bad two", done.stdout)
+
+    def test_a_fixture_the_old_judge_holds_cannot_be_compared(self) -> None:
+        with open(self.fixtures, "w", encoding="utf-8") as f:
+            f.write(f"wrong\t{self.odd}^..{self.odd}\trefused\n")
+        done = self.verdicts("new.py", "--fixtures", self.fixtures)
+        self.assertEqual(2, done.returncode, done.stdout)
+        self.assertIn("wrong", done.stdout)
+
+    def test_too_few_landed_ranges_cannot_be_compared(self) -> None:
+        self.assertEqual(2, self.verdicts("new.py", "--min-ranges", "9").returncode)
+
+    def updates(self, before: str, after: str, *files: str):
+        flags = [x for f in files for x in ("--file", f)]
+        return self.run_python("-m", "ratchets.parity_run", "updates", "--before", before, "--after", after, *flags)
+
+    def test_updates_that_write_the_same_bytes_agree(self) -> None:
+        done = self.updates("python3 -B up.py x", "python3 -B up.py x", "baseline.tsv")
+        self.assertEqual(0, done.returncode, done.stdout + done.stderr)
+
+    def test_updates_that_write_other_bytes_differ(self) -> None:
+        done = self.updates("python3 -B up.py x", "python3 -B up.py y", "baseline.tsv")
+        self.assertEqual(1, done.returncode, done.stdout)
+        self.assertIn("different bytes", done.stdout)
+
+    def test_an_update_that_writes_nothing_where_the_other_does_differs(self) -> None:
+        done = self.updates("python3 -B up.py x", "python3 -B -c pass", "baseline.tsv")
+        self.assertEqual(1, done.returncode, done.stdout)
+
+    def test_updates_that_write_the_same_bytes_but_exit_differently_differ(self) -> None:
+        done = self.updates("python3 -B up.py x", "python3 -B -c \"import sys; open('baseline.tsv', 'w').write('x\\n'); sys.exit(3)\"",
+                            "baseline.tsv")
+        self.assertEqual(1, done.returncode, done.stdout + done.stderr)
+        self.assertIn("exited 0 (consumer) and 3 (library)", done.stdout)
+
+    def rows(self, before: str, after: str, *extra: str):
+        for name, text in (("before/a.tsv", before), ("after/a.tsv", after)):
+            os.makedirs(os.path.join(self.dir, os.path.dirname(name)), exist_ok=True)
+            with open(os.path.join(self.dir, name), "w", encoding="utf-8") as f:
+                f.write(text)
+        return self.run_python("-m", "ratchets.parity_run", "rows", "--before", os.path.join(self.dir, "before"),
+                               "--after", os.path.join(self.dir, "after"), *extra)
+
+    def test_rows_that_match_pass_and_a_changed_row_fails(self) -> None:
+        self.assertEqual(0, self.rows("x\ny\n", "y\nx\n").returncode)
+        done = self.rows("x\ny\n", "x\nz\n")
+        self.assertEqual(1, done.returncode)
+        self.assertIn("- a.tsv: y", done.stdout)
+
+    def test_an_expected_difference_passes_and_a_stale_one_fails(self) -> None:
+        table = os.path.join(self.dir, "expected-diff.tsv")
+        with open(table, "w", encoding="utf-8") as f:
+            f.write(f"a.tsv\t+\tz\t{WHY}\na.tsv\t-\ty\t{WHY}\n")
+        self.assertEqual(0, self.rows("x\ny\n", "x\nz\n", "--expected", table).returncode)
+        done = self.rows("x\ny\n", "x\ny\n", "--expected", table)
+        self.assertEqual(1, done.returncode)
+        self.assertIn("no longer occurs", done.stdout)
+
+    def test_an_empty_side_cannot_be_compared(self) -> None:
+        os.makedirs(os.path.join(self.dir, "empty"))
+        done = self.run_python("-m", "ratchets.parity_run", "rows", "--before", os.path.join(self.dir, "empty"),
+                               "--after", os.path.join(self.dir, "empty"))
+        self.assertEqual(2, done.returncode)
+
+
+if __name__ == "__main__":
+    unittest.main()
