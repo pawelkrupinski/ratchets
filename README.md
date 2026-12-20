@@ -33,7 +33,7 @@ read (the repository's own design baseline is empty); see the changelog.
   `families`, `family_rows`, `family_python`, `family_python_run` (the family measure over Python),
   `mobile_facts`, `shell_measure`, `workflow_runs`, `nosync_measure`, `sleep_rule`.
 - Python gates, each `python3 -m ratchets.<gate> check|update [--root DIR] [--range A..B]...` (exit 0 holds, 1 violation,
-  2 could not measure): `py_quality` (cognitive, cyclomatic, inner-defs, method-lines, file-lines, clone `copies`,
+  2 could not measure): `py_types` (strict pyright's annotation debt per file; `pyright_run`, `node/pyright/`), `py_quality` (cognitive, cyclomatic, inner-defs, method-lines, file-lines, clone `copies`,
   import `cycle`; measure `py_measure`, `py_functions`, `py_clones`, `clone_groups`) and `design_check` (the design rules over
   the Python modules: naming, optional booleans, thread locals, effect/state/import-io/mixed, fan-out, data guard, distance;
   measure `design_measure`). Both read the tracked `.py` files under the registry's `python-roots` (`py_sources`), freeze
@@ -249,6 +249,16 @@ every row. The table's `root` rows name the directories scanned for repositories
 run (exit 2), so no consumer is silently left behind.
 
 ## Changelog
+### v0.13.0
+
+- BREAKING: none (additions). `py_types`, the strict typing gate: strict pyright over the tracked Python under `pyright-roots`, per file
+  (or `module`), annotation debt (`pyright-debt-kind`, default `pyright`) frozen and only falling, every other rule (`pyright-other`)
+  at zero with no row; `pyright-trailer` names the trailer that admits a debt rise (none by default). The pinned pyright (1.1.414)
+  is the library's own `node/pyright/` package, installed once per lock under `$RATCHETS_TOOL_CACHE` (`pyright_run`; hidden-directory
+  and extension-less files staged into a scratch directory; PYTHONPATH dropped). New settings `pyright-baseline`, `pyright-config`,
+  `pyright-roots`, `pyright-key`, `pyright-debt-kind`, `pyright-trailer`. Replaces the copies in core (`bin/python_types.py`,
+  `bin/pyright_run.py`), agentctl (`quality/types_gate.py`, `quality/typecheck.py`) and movies' `scripts/py-quality/pyright.py`.
+
 ### v0.12.0
 
 - BREAKING: none (additive). The Python half of the family measure: `families` (the pure measure over `TypeDef`s: clones, concepts,
