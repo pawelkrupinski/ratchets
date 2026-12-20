@@ -136,6 +136,12 @@ class RunTest(ScratchRepositoryCase):
         self.assertEqual(2, done.returncode, done.stdout)
         self.assertIn("wrong", done.stdout)
 
+    def test_a_before_judge_that_could_not_judge_any_range_cannot_be_compared(self) -> None:
+        done = self.run_python("-m", "ratchets.parity_run", "verdicts", "--before", "python3 -B -c 'import sys; sys.exit(2)'",
+                               "--after", "python3 -B new.py {range}", "--branch", "main")
+        self.assertEqual(2, done.returncode, done.stdout)
+        self.assertIn("could not judge any range", done.stdout)
+
     def test_too_few_landed_ranges_cannot_be_compared(self) -> None:
         self.assertEqual(2, self.verdicts("new.py", "--min-ranges", "9").returncode)
 

@@ -69,19 +69,26 @@ def rows(files: Files, before: str, after: str, expected: Optional[str], ignore_
 
 
 def verdicts(judges: Judges, repo: tool_git.GitRepo, args: argparse.Namespace, fixtures: Sequence[parity.Fixture]) -> int:
-    landed = [s for s in repo.commits(args.branch, first_parent=True) if repo.resolve(f"{s}^")]
-    named = parity.replay_names(args.count, landed)
-    named.update({f.name: f.range for f in fixtures})
-    if len(named) - len(fixtures) < args.min_ranges:
-        print(f"parity verdicts: {args.branch} has {len(named) - len(fixtures)} landed ranges, fewer than {args.min_ranges}")
+    landed = parity.replay_names(args.count, [s for s in repo.commits(args.branch, first_parent=True) if repo.resolve(f"{s}^")])
+    if len(landed) < args.min_ranges:
+        print(f"parity verdicts: {args.branch} has {len(landed)} landed ranges, fewer than {args.min_ranges}")
         return 2
+    named = {**landed, **{f.name: f.range for f in fixtures}}
     before = {name: judges.verdict(args.before, rng) for name, rng in named.items()}
-    vacuous = parity.vacuous_fixtures(fixtures, before)
-    if vacuous or len(parity.unmeasured(before)) == len(before):
-        print("\n".join(vacuous) or "parity verdicts: the before judge could not judge any range (exit 2)")
+    vacuous = vacuity(fixtures, before)
+    if vacuous:
+        print("\n".join(vacuous))
         return 2
     after = {name: judges.verdict(args.after, rng) for name, rng in named.items()}
-    return report([str(m) for m in parity.mismatches(before, after)], f"{len(named) - len(fixtures)} ranges, {len(fixtures)} fixtures")
+    return report([str(m) for m in parity.mismatches(before, after)], f"{len(landed)} ranges, {len(fixtures)} fixtures")
+
+
+def vacuity(fixtures: Sequence[parity.Fixture], before: Mapping[str, Verdict]) -> List[str]:
+    """Why the before verdicts prove nothing, if they do not: a fixture it does not answer as its row says, or no range judged."""
+    out = parity.vacuous_fixtures(fixtures, before)
+    if len(parity.unmeasured(before)) == len(before):
+        out.append("parity verdicts: the before judge could not judge any range (exit 2)")
+    return out
 
 
 def updates(files: Files, judges: Judges, args: argparse.Namespace) -> int:

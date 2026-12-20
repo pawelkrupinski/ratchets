@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import collections
 import dataclasses
-from typing import Dict, List, Mapping, Optional, Sequence, Set, Tuple
+from typing import Callable, Dict, List, Mapping, Optional, Sequence, Set, Tuple
 
 from ratchets import reasons
 
@@ -112,16 +112,25 @@ def row_differences(before: Mapping[str, str], after: Mapping[str, str], ignore_
 def parse_allowed(text: str) -> List[Allowed]:
     """expected-diff.tsv: `file side line why` per row (comments and blank lines skipped); ValueError names a bad row."""
     out: List[Allowed] = []
-    for number, row in enumerate(text.splitlines(), 1):
-        if not row.strip() or row.startswith("#"):
-            continue
-        cells = row.split("\t")
-        if len(cells) != 4 or cells[1] not in SIDES:
-            raise ValueError(f"expected-diff.tsv:{number}: want `file<TAB>-|+<TAB>line<TAB>why`, got {row!r}")
+    for number, cells in table_rows(text, "expected-diff.tsv", 4, "file<TAB>-|+<TAB>line<TAB>why", lambda c: c[1] in SIDES):
         problems = reasons.reason_problems(cells[0], cells[3])
         if problems:
             raise ValueError(f"expected-diff.tsv:{number}: the why is no specific reason: {'; '.join(problems)}")
         out.append(Allowed(*cells))
+    return out
+
+
+def table_rows(text: str, name: str, width: int, shape: str, valid: Callable[[List[str]], bool]) -> List[Tuple[int, List[str]]]:
+    """A hand-written table's rows as (line number, cells), comments and blank lines skipped; ValueError names a row that is
+    not `width` cells or that `valid` refuses."""
+    out: List[Tuple[int, List[str]]] = []
+    for number, row in enumerate(text.splitlines(), 1):
+        if not row.strip() or row.startswith("#"):
+            continue
+        cells = row.split("\t")
+        if len(cells) != width or not valid(cells):
+            raise ValueError(f"{name}:{number}: want `{shape}`, got {row!r}")
+        out.append((number, cells))
     return out
 
 
@@ -134,15 +143,8 @@ def unexpected(found: Sequence[Difference], allowed: Sequence[Allowed]) -> Tuple
 
 def parse_fixtures(text: str) -> List[Fixture]:
     """The known cases: `name range refused|held` per row; ValueError names a bad row."""
-    out: List[Fixture] = []
-    for number, row in enumerate(text.splitlines(), 1):
-        if not row.strip() or row.startswith("#"):
-            continue
-        cells = row.split("\t")
-        if len(cells) != 3 or cells[2] not in ("refused", "held"):
-            raise ValueError(f"fixtures:{number}: want `name<TAB>range<TAB>refused|held`, got {row!r}")
-        out.append(Fixture(cells[0], cells[1], cells[2] == "refused"))
-    return out
+    rows = table_rows(text, "fixtures", 3, "name<TAB>range<TAB>refused|held", lambda c: c[2] in ("refused", "held"))
+    return [Fixture(cells[0], cells[1], cells[2] == "refused") for _, cells in rows]
 
 
 def vacuous_fixtures(fixtures: Sequence[Fixture], before: Mapping[str, Verdict]) -> List[str]:
