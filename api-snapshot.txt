@@ -12,6 +12,7 @@ py api_guard.announced(base_changelog: 'str', head_changelog: 'str') -> 'Optiona
 py api_guard.breaking_part(version: 'Version') -> 'Version'
 py api_guard.broken(base: 'str', head: 'str') -> 'List[str]'
 py api_guard.class_lines(module: 'str', name: 'str', cls: 'type') -> 'List[str]'
+py api_guard.entry_lines(text: 'str') -> 'List[str]'
 py api_guard.jvm_lines(files: 'Files') -> 'List[str]'
 py api_guard.main(argv: 'List[str]') -> 'int'
 py api_guard.measured(files: 'Files') -> 'str'

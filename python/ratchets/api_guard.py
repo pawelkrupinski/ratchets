@@ -31,7 +31,7 @@ from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
 import ratchets
 from ratchets import tool_git
-from ratchets.seams.tool_files import Files
+from ratchets.seams.tool_files import Files, LocalDisk
 
 SNAPSHOT = "api-snapshot.txt"
 CHANGELOG = "README.md"
@@ -85,22 +85,18 @@ def python_lines() -> List[str]:
     return [line for name in names for line in module_lines(name)]
 
 
+def entry_lines(text: str) -> List[str]:
+    """`jvm <package>.<Object>.main <flags>` for each object of one Scala source with a `def main`."""
+    package = PACKAGE.search(text)
+    prefix = f"{package.group(1)}." if package else ""
+    starts = list(OBJECT.finditer(text))
+    ends = [m.start() for m in starts[1:]] + [len(text)]
+    bodies = [(m.group(1), text[m.start():end]) for m, end in zip(starts, ends)]
+    return [f"jvm {prefix}{name}.main {' '.join(sorted(set(FLAG.findall(body))))}".rstrip() for name, body in bodies if "def main(" in body]
+
+
 def jvm_lines(files: Files) -> List[str]:
-    """`jvm <package>.<Object>.main <flags>` for each Scala object of the main sources with a `def main`."""
-    lines: List[str] = []
-    for path in files.under(SCALA_ROOT):
-        if not path.endswith(".scala"):
-            continue
-        text = files.read_text(path)
-        package = PACKAGE.search(text)
-        starts = [m for m in OBJECT.finditer(text)]
-        for index, start in enumerate(starts):
-            end = starts[index + 1].start() if index + 1 < len(starts) else len(text)
-            body = text[start.start():end]
-            if "def main(" in body:
-                flags = " ".join(sorted(set(FLAG.findall(body))))
-                lines.append(f"jvm {package.group(1) + '.' if package else ''}{start.group(1)}.main {flags}".rstrip())
-    return lines
+    return [line for path in files.under(SCALA_ROOT) if path.endswith(".scala") for line in entry_lines(files.read_text(path))]
 
 
 def snapshot_of(python: Sequence[str], jvm: Sequence[str]) -> str:
@@ -184,9 +180,9 @@ def main(argv: List[str]) -> int:
     parser.add_argument("--root", default=".")
     parser.add_argument("--base", default=None, help="the commit CI judges from (the gate base)")
     args = parser.parse_args(argv)
-    os.chdir(os.path.abspath(args.root))
+    root = os.path.abspath(args.root)
     try:
-        return run(args.command, args.base, Files.here(), tool_git.SubprocessGitRepo(tool_git.Git.here(".")))
+        return run(args.command, args.base, Files(LocalDisk(), root), tool_git.SubprocessGitRepo(tool_git.Git.here(root)))
     except (CouldNotMeasure, OSError, tool_git.Failed) as e:
         print(f"api_guard: {e}", file=sys.stderr)
         return 2
