@@ -245,6 +245,42 @@ class CouplingSpec extends AnyFlatSpec with Matchers {
     ce(Set("services.a.User" -> "services.b.Reader", "services.a.User" -> "services.b.Writer")) shouldBe Some((2, 1))
   }
 
+  "a ce-foundation row" should "leave the foundation out of a package's Ce, and count a domain package" in {
+    val g = Graph(
+      Seq(t("app.Orders"), t("base.Ids"), t("base.Clock"), t("domain.Billing"), t("domain.Stock")),
+      Set(
+        "app.Orders" -> "base.Ids",
+        "app.Orders" -> "base.Clock",
+        "app.Orders" -> "domain.Billing",
+        "app.Orders" -> "domain.Stock"))
+    def counts(rows: Seq[String]) = {
+      val exemptions = Coupling.Exemptions.parse(rows)
+      Coupling.packages(g, exemptions.isRoot, exemptions.ceFoundations).find(_.name == "app").map(p => (p.ce, p.cePackages))
+    }
+    def foundation(pkg: String) = s"ce-foundation\t$pkg\texempt\tcore\tthe stable base"
+    counts(Seq(foundation("base"))) shouldBe Some((4, 1)) // class references stay: only the package count falls
+    counts(Seq(foundation("base"), foundation("domain"))) shouldBe Some((4, 0))
+    counts(Nil) shouldBe Some((4, 2)) // no foundation list: today's count
+  }
+
+  it should "fall into the baseline's ce row and leave the distance's Ce alone" in {
+    val g = Graph(
+      Seq(t("app.Orders"), t("base.Ids"), t("domain.Billing")),
+      Set("app.Orders" -> "base.Ids", "app.Orders" -> "domain.Billing"))
+    val exemptions = Coupling.Exemptions.parse(Seq("ce-foundation\tbase\texempt\tcore\tthe stable base"))
+    Coupling.baselineRows(g, exemptions = exemptions) should contain("ce\tapp\t1")
+    Coupling.baselineRows(g) should contain("ce\tapp\t2")
+    Coupling.packages(g, exemptions.isRoot, exemptions.ceFoundations).find(_.name == "app").map(_.instability) shouldBe
+      Coupling.packages(g).find(_.name == "app").map(_.instability)
+  }
+
+  it should "be refused when it names no package, or a pattern" in {
+    val g = Graph(Seq(t("app.Orders"), t("base.Ids")), Set("app.Orders" -> "base.Ids"))
+    an[IllegalArgumentException] should be thrownBy Coupling.packages(g, ceFoundations = Set("bsae"))
+    an[IllegalArgumentException] should be thrownBy Coupling.Exemptions.parse(
+      Seq("ce-foundation\tbase.*\texempt\tcore\tthe stable base"))
+  }
+
   "a package cycle" should "be a strongly connected component, with every edge inside it" in {
     val cycles = Coupling.cycles(graph)
     cycles.map(_.packages) shouldBe Seq(Seq("models", "services.movies"))

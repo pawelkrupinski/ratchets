@@ -154,8 +154,8 @@ object CouplingSimulation {
   def report(g: Graph, table: Seq[String], e: Coupling.Exemptions, moves: Moves): String = {
     val sim = simulate(g, table, e, moves)
     val (before, after, eAfter) = (sim.before, sim.after, sim.exemptionsAfter)
-    val pb = Coupling.packages(before, e.isRoot).map(p => p.name -> p).toMap
-    val pa = Coupling.packages(after, eAfter.isRoot).map(p => p.name -> p).toMap
+    val pb = Coupling.packages(before, e.isRoot, e.ceFoundations).map(p => p.name -> p).toMap
+    val pa = Coupling.packages(after, eAfter.isRoot, eAfter.ceFoundations).map(p => p.name -> p).toMap
     val touched = (moves.renames.keys.map(before.packageOf) ++
       moves.renames.keys.map(c => after.packageOf(renamed(moves)(c))) ++
       moves.layerRows.flatMap(_.split("\t", -1).lift(2))).toSet

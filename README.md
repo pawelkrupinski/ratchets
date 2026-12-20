@@ -16,7 +16,7 @@ here; `bin/check-private-names` enforces that.
 - `bin/` `test` (runs all suites), `ratchets` (the repository's own gates), `parity` (the consumer parity harness), `secret-scan`, `check-private-names`.
 - `parity/` each consumer's `expected-diff.<consumer>.tsv` for the release; `consumers/` the workflows the consumers add (below).
 
-The Python engine is in place (v0.1.0); `jvm/` holds the Scala measures (v0.3.0), `sbt/` the export (v0.2.1). The Python quality and design gates
+The Python engine is in place (v0.1.0); `jvm/` holds the Scala measures (v0.4.0), `sbt/` the export (v0.2.1). The Python quality and design gates
 (below) and the repository holding itself to them are v0.1.1. v0.2.0 injects every file, git, network and environment
 read (the repository's own design baseline is empty); see the changelog.
 
@@ -155,6 +155,14 @@ row: `measure-rules.tsv` (`root-package`, `controller-type`, `route-interpreter`
 `task-armer` and `route-builder` rows of the effect rules. `jvm/build.sbt` builds and tests the measures on their own.
 
 ## Changelog
+
+### v0.4.0
+
+- `Coupling`: a `ce-foundation` row in the consumer's exemption table (`ce-foundation<TAB>package<TAB>exempt<TAB>owner<TAB>why`, one
+  exact package a row, no `*`) leaves that package out of every package's Ce, the `ce` baseline rows and `Ce pkgs` report column.
+  `ce` (class references, so I and D) and Ca are unchanged. A row naming no package of the code is an error. No rows = the count
+  of v0.3.0; the baseline header's `ce` line and the report's limits note say so (a header-only difference for a consumer
+  without rows).
 
 ### v0.3.0
 

@@ -637,14 +637,28 @@ object Coupling {
     * types, Ca, Ce or D: a root depends on everything by design, so splitting one into area modules would otherwise
     * raise the Ca, and so the D, of every concrete package the modules use, with no new dependency. Cycles, layers and
     * module edges still read every edge, roots' included.
+    *
+    * `ceFoundations`: the packages the consumer names as its stable foundation ([[Exemptions.ceFoundations]]): a package's
+    * `cePackages` (the Ce the `ce` rows hold) leaves them out, a dependency on a foundation being the dependency the
+    * stable-dependencies principle asks for. Only `cePackages` reads it: `ce` (class references, and so I and D) and Ca
+    * count every package. A name that is no package of the graph is an error: a row naming nothing is a typo or a stale row.
     */
-  def packages(g: Graph, isRoot: String => Boolean = _ => false): Seq[PackageStats] = {
+  def packages(
+      g: Graph,
+      isRoot: String => Boolean = _ => false,
+      ceFoundations: Set[String] = Set.empty): Seq[PackageStats] = {
     val pkg = g.types.map(t => t.name -> g.packageOf(t.name)).toMap
+    val unknown = ceFoundations -- pkg.values.toSet
+    if (unknown.nonEmpty)
+      throw new IllegalArgumentException(
+        s"coupling-exemptions.tsv: `ce-foundation` rows name no package of the code: ${unknown.toSeq.sorted.mkString(", ")}")
     val cross = g.known.toSeq.filter { case (from, to) => pkg(from) != pkg(to) && !isRoot(from) && !isRoot(to) }
     val ce = cross.groupBy { case (from, _) => pkg(from) }.map { case (p, es) => p -> es.map(_._2).toSet.size }
     val ca = cross.groupBy { case (_, to) => pkg(to) }.map { case (p, es) => p -> es.map(_._1).toSet.size }
     val cePackages =
-      cross.groupBy { case (from, _) => pkg(from) }.map { case (p, es) => p -> es.map(e => pkg(e._2)).toSet.size }
+      cross.groupBy { case (from, _) => pkg(from) }.map { case (p, es) =>
+        p -> es.map(e => pkg(e._2)).toSet.filterNot(ceFoundations).size
+      }
     g.types
       .filterNot(t => isRoot(t.name))
       .groupBy(t => pkg(t.name))
@@ -933,6 +947,9 @@ object Coupling {
     /** Whether `cls` is a composition root (a `root` row): counted toward no package's numbers ([[packages]]). */
     def isRoot(cls: String): Boolean = rows.exists(r => r.kind == "root" && r.matches(cls))
 
+    /** The packages a `ce-foundation` row names: left out of every package's Ce ([[packages]]). */
+    def ceFoundations: Set[String] = rows.filter(_.kind == Exemptions.CeFoundationKind).map(_.pattern).toSet
+
     /** The limit a data rule ([[Exemptions.DataKinds]]) holds `name` to: None when exempt, by a row of that kind or, a
       * class, by a `root` row naming it itself -- `*Wiring` would let an ordinary class named so past.
       */
@@ -984,8 +1001,14 @@ object Coupling {
       */
     val ModulePairKind = "module-pair"
 
+    /** `ce-foundation`: one package (no `*`) the consumer's packages may depend on without it counting toward their Ce: a
+      * stable base the dependency principle points at (a shared vocabulary, a common module). Only the `ce` rows read
+      * it. A row naming no package of the code is an error ([[Coupling.packages]]).
+      */
+    val CeFoundationKind = "ce-foundation"
+
     /** The kinds naming one class or package (or pair), never a `*`. */
-    val SingleKinds: Set[String] = DataKinds ++ Set("class", "package", ModulePairKind)
+    val SingleKinds: Set[String] = DataKinds ++ Set("class", "package", ModulePairKind, CeFoundationKind)
     val ContractKinds: Set[String] = Set("contract", "member")
 
     /** `contract-size`: a contract declared before the member cap (bin/coupling_ratchet.py's CONTRACT_MAX_MEMBERS,
@@ -994,7 +1017,7 @@ object Coupling {
     val ContractSizeKind = "contract-size"
 
     private val KnownKinds: Set[String] =
-      FanOutKinds ++ DistanceKinds ++ DataKinds ++ ContractKinds + ContractSizeKind + ModulePairKind
+      FanOutKinds ++ DistanceKinds ++ DataKinds ++ ContractKinds + ContractSizeKind + ModulePairKind + CeFoundationKind
     val empty: Exemptions = Exemptions(Nil)
 
     def matches(pattern: String, name: String): Boolean =
@@ -1115,7 +1138,7 @@ object Coupling {
     val modules = moduleEdges(g).toSeq.sorted.map { case ((a, b), n) => s"module-edge\t$a->$b\t$n" }
     val cycleEdges =
       cycles(g).flatMap(_.edges).map { case ((a, b), refs) => s"cycle-edge\t$a->$b\t${refs.size}" }.sorted
-    val pkgs = packages(g, exemptions.isRoot)
+    val pkgs = packages(g, exemptions.isRoot, exemptions.ceFoundations)
     val ce = pkgs.map(p => s"ce\t${p.name}\t${p.cePackages}")
     val fanout = heldFanOut(g, exemptions).toSeq.collect {
       case (c, out) if exemptions.fanOutLimit(c, fanOutLimit).exists(out > _) => s"fanout\t$c\t$out"
@@ -1153,7 +1176,8 @@ object Coupling {
     "#   module-edge  <from>-><to>, the class references across it: a new pair is a new cross-module edge kind",
     "#   cycle-edge   <from>-><to>, a package edge inside a package cycle (a strongly connected component): FROZEN --",
     "#                the cycles the code had on 2026-11-20 may only shrink; a pair not held here fails, no trailer admits one",
-    "#   ce           <package>, its efferent coupling in packages (distinct outside packages its classes use): it may not rise",
+    "#   ce           <package>, its efferent coupling in packages (distinct outside packages its classes use, the `ce-foundation`",
+    "#                packages of quality/baselines/coupling-exemptions.tsv left out): it may not rise",
     "#   fanout       <class>, its fan-out (distinct collaborators it uses, a declared contract's members one) past the",
     "#                limit: FROZEN -- it may only fall; a new row is never admitted, only an exemption",
     "#                (quality/baselines/coupling-exemptions.tsv, with `Coupling: <why>`) lets a new class past the limit",
@@ -1191,7 +1215,7 @@ object Coupling {
       exemptions: Exemptions = Exemptions.empty): String = {
     val modules = g.types.map(_.module).distinct.sorted
     val medges = moduleEdges(g)
-    val pkgs = packages(g, exemptions.isRoot)
+    val pkgs = packages(g, exemptions.isRoot, exemptions.ceFoundations)
     val cyc = cycles(g)
     val fan = fans(g)
     val out = Seq.newBuilder[String]
@@ -1310,7 +1334,7 @@ object Coupling {
     out += s"## Limits: fan-out ${DefaultFanOutLimit}, distance ${f2(DefaultDistanceLimit / 100.0)}"
     out += ""
     out += "A class's held fan-out counts each declared contract it uses as one dependency; the exemptions " +
-      "(quality/baselines/coupling-exemptions.tsv) take the composition roots, the registries, the typed-config root and the foundation packages out."
+      "(quality/baselines/coupling-exemptions.tsv) take the composition roots, the registries, the typed-config root and the foundation packages out; its `ce-foundation` rows name the stable packages a package's Ce leaves out."
     out += ""
     out += s"Classes past the fan-out limit (not exempt): ${heldOver.size} -- " +
       Seq(9, 14, 20, 30)
