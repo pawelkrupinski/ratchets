@@ -88,10 +88,16 @@ def of_kind(rows: Mapping[Tuple[str, str], float], kind: str) -> Dict[str, float
     return {key: value for (k, key), value in rows.items() if k == kind}
 
 
+# The `limit` row a kind is held to where it has another name: the coupling measure's `new-package-ce` caps every package's `ce`
+# (web/src/baselines.ts LIMIT_ROWS, the same table for the page's derived count).
+LIMIT_ROWS = {"ce": "new-package-ce"}
+
+
 def limit_for(kind: str, measured: Optional[Rows], baseline: Optional[Rows]) -> Optional[float]:
+    name = LIMIT_ROWS.get(kind, kind)
     for rows in (measured, baseline):
-        if rows is not None and ("limit", kind) in rows:
-            return rows[("limit", kind)]
+        if rows is not None and ("limit", name) in rows:
+            return rows[("limit", name)]
     return None
 
 

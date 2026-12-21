@@ -1,5 +1,6 @@
 // The comparison of one project's points: per table and kind, the value now and, where it differs, a day and a week ago.
 import type { KindStat, TableStats } from "./baselines.ts";
+import { limitOf } from "./baselines.ts";
 import type { Point } from "./monitor.ts";
 
 export interface PastCell {
@@ -176,14 +177,18 @@ export type RemainingSource = "ci" | "committed";
 
 const DERIVED_NOTE = "derived from the commit's committed baselines and exception tables (CI kept no results for it; assumes its gates passed), not measured";
 
-/** The kind's remaining rows at a point from the committed tables: the baseline rows (each past the limit by construction on a
- * passing commit) that no exception table keeps. null when no baseline of the point holds the kind. */
+/** The kind's remaining rows at a point from the committed tables: the baseline rows past the kind's limit (all of a kind with no
+ * limit row: a frozen kind) that no exception table keeps. null when no baseline of the point holds the kind. */
 function derivedRows(point: Point, kind: string, gated: boolean): string[] | null {
   const tables = point.stats?.tables ?? [];
   const baselines = tables.filter((table) => table.role === "baseline" && kind in table.kinds);
   if (baselines.length === 0) return gated && point.stats?.onLibrary === true ? [] : null; // a gated kind its baseline holds no row of: nothing is frozen, so nothing remains
   const excepted = new Set(tables.filter((table) => table.role === "exceptions").flatMap((table) => (table.kinds[kind]?.entries ?? []).map(([key]) => key)));
-  return baselines.flatMap((table) => table.kinds[kind].entries.filter(([key]) => !excepted.has(key)).map(([key]) => `${table.path}: ${key}`));
+  return baselines.flatMap((table) => {
+    const limit = limitOf(table, kind);
+    const past = table.kinds[kind].entries.filter(([key, value]) => !excepted.has(key) && (limit === null || Number(value) > limit));
+    return past.map(([key]) => `${table.path}: ${key}`);
+  });
 }
 
 interface RemainingRows {

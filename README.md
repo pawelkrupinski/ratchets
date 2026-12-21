@@ -292,7 +292,7 @@ the shape is a new `version`):
 the rows past a limit (their `measured` then equals `past_limit`).
 
 COULD NOT MEASURE IS A VALUE, never 0: a gate whose rows are missing or malformed is `measured.state: could-not-measure` with the
-reason, and its kinds' `measured` and `past_limit` are null, not 0 or `[]` (a kind with no limit row is a frozen kind: every row measured is past its limit, so `past_limit` lists them all).
+reason, and its kinds' `measured` and `past_limit` are null, not 0 or `[]` (a kind with no limit row is a frozen kind: every row measured is past its limit, so `past_limit` lists them all; `ce` is held to the coupling measure's `new-package-ce` limit row).
 `frozen` is every baseline row of the kind, `exceptions` every exception-table row; `past_limit` every measured row above the
 kind's limit, held by the baseline or an exception or not (a gate's violations are `past_limit` rows neither holds, or rows past
 their frozen value).
@@ -324,7 +324,9 @@ marked. The page knows no project: everything comes from a local config and from
 - Discovered per project, at each commit: the project is "on the library" when it holds a `ratchets.tsv` or the library under `vendor/`
   (else its tab says "not on the library"); its tables are the `.tsv` files with a BASELINE / EXCEPTIONS / EXEMPTIONS header under a
   `quality`, `baselines` or `resources` directory or named in the registry (`table` rows, `.tsv`-valued settings); a table is an
-  exception table when its rows carry a date in the third cell, a baseline otherwise; tracked files are counted by extension.
+  exception table when its rows carry a reason after the key (more cells than a baseline's `kind key value`: `kind key added why`,
+  or a coupling exemptions table's `kind pattern exempt owner why`), a baseline otherwise; tracked files are counted by extension.
+  Remaining derived from the committed tables counts a baseline's rows past the kind's limit row (every row of a kind with none).
 - CI first, committed files second. For a commit the page asks GitHub (the `origin` remote, or `ci-repo`) for the artifact
   `ratchets-results-<40-hex sha>` (`ci-artifact` renames it; `{sha}` is replaced): a zip holding `ratchets-results.json`, the results
   artifact above. Each gate's baseline and exception table found there replace the committed ones (source "CI", with a link to the run),
@@ -353,6 +355,13 @@ marked. The page knows no project: everything comes from a local config and from
   The server stops its refresh timer and closes on SIGTERM.
 
 ## Changelog
+### v0.24.8
+
+- BREAKING: none for rows, verdicts and baselines. The results artifact holds `ce` to the coupling measure's `new-package-ce` limit, so its
+  `past_limit` lists only the packages past it (core's 175 `ce` rows: 6), not every package. The web page reads a coupling exemptions
+  table (`kind pattern exempt owner why`) as an exception table, not a baseline (core's `root`, `ce-foundation`, `package`, ... rows
+  showed as frozen and remaining), and derives remaining from a baseline's rows past the kind's limit only.
+
 ### v0.24.7
 
 - BREAKING: none. The web page shows 0 remaining (derived) for a kind some gate counts when the commit's baselines hold no row of it.

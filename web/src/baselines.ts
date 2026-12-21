@@ -1,5 +1,6 @@
 // Reads the ratchet tables a repository commits: a baseline (`kind<TAB>key<TAB>value`: the rows FROZEN, grandfathered past a limit and
-// only allowed to fall) or an exception table (`kind<TAB>key<TAB>added<TAB>why[<TAB>limit]`: rows kept on purpose, with a reason).
+// only allowed to fall) or an exception table (`kind<TAB>key<TAB>added<TAB>why[<TAB>limit]`, or a coupling exemptions table's
+// `kind<TAB>pattern<TAB>limit|exempt<TAB>owner<TAB>why[<TAB>added]`: rows kept on purpose, with a reason).
 export interface KindStat {
   rows: number;
   total: number | null;
@@ -23,7 +24,8 @@ export interface TableStats {
 
 const HEADER_LINES = 8;
 const TABLE_WORD = /(BASELINE|EXCEPTIONS|EXEMPTIONS)/;
-const DATED = /^\d{4}-\d\d-\d\d$/;
+/** A baseline row is exactly `kind key value`; an exception row carries its reason in further cells. */
+const BASELINE_CELLS = 3;
 export const COMMITTED: TableSource = { kind: "committed", link: null };
 
 function commentLines(text: string): string[] {
@@ -39,10 +41,21 @@ function titleOf(text: string, path: string): string {
   return first === undefined ? path : first.replace(/^#\s*/, "").slice(0, 160);
 }
 
-/** An exception table's rows are `kind key added why`: a date in the third cell. A baseline's are `kind key value`. */
+/** An exception table's rows carry a why after the key (`kind key added why`, a coupling exemption's `kind pattern exempt owner why`);
+ * a baseline's are `kind key value`, three cells. */
 function roleOf(rows: string[]): TableStats["role"] {
-  const dated = rows.filter((line) => DATED.test(line.split("\t")[2] ?? "")).length;
-  return rows.length > 0 && dated * 2 > rows.length ? "exceptions" : "baseline";
+  const reasoned = rows.filter((line) => line.split("\t").length > BASELINE_CELLS).length;
+  return rows.length > 0 && reasoned * 2 > rows.length ? "exceptions" : "baseline";
+}
+
+/** The `limit` row a kind is held to where it has another name: the coupling measure's `new-package-ce` caps every package's `ce`
+ * (python/ratchets/results.py LIMIT_ROWS, the same table for CI's results). */
+const LIMIT_ROWS: Record<string, string> = { ce: "new-package-ce" };
+
+/** The kind's limit in this table, null when it has none (a frozen kind: every row it holds is past it). */
+export function limitOf(table: TableStats, kind: string): number | null {
+  const value = table.limits[LIMIT_ROWS[kind] ?? kind];
+  return value === undefined || !Number.isFinite(Number(value)) ? null : Number(value);
 }
 
 function addRow(kinds: Record<string, KindStat>, kind: string, key: string, value: string): void {

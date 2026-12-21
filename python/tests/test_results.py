@@ -58,6 +58,15 @@ class FromJvmRows(unittest.TestCase):
         self.assertIsNone(ce["limit"])
         self.assertEqual([{"key": "example.A", "value": 3}, {"key": "example.B", "value": 1}], ce["past_limit"])
 
+    def test_ce_is_held_to_the_coupling_measures_new_package_ce_limit(self) -> None:
+        files = Files.in_memory()
+        files.write_text("rows.tsv", "limit\tnew-package-ce\t8\nce\texample.A\t28\nce\texample.B\t8\nce\texample.C\t3\n")
+        files.write_text(COMPLEXITY, "# BASELINE\nlimit\tnew-package-ce\t8\nce\texample.A\t28\nce\texample.B\t8\nce\texample.C\t3\n")
+        ce = results.gate_result(results.Gate("coupling", COMPLEXITY, "rows.tsv", None), files)["kinds"]["ce"]
+        self.assertEqual(8, ce["limit"])
+        self.assertEqual([{"key": "example.A", "value": 28}], ce["past_limit"])
+        self.assertEqual(3, len(ce["frozen"]))
+
     def test_a_shared_exception_table_adds_no_kind_to_a_gate_and_is_whole_in_its_rows(self) -> None:
         files = jvm_checkout()
         files.write_text(EXCEPTIONS, files.read_text(EXCEPTIONS) + f"family\texample.Billing\t2026-12-02\t{WHY}\t3\n")

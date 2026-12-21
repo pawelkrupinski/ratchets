@@ -307,3 +307,16 @@ test("a kind some gate counts, no baseline of the commit holds a row of, has 0 r
   assert.equal(cognitive?.remaining.now, 0);
   assert.equal(cognitive?.remaining.source, "committed");
 });
+
+test("derived from committed tables: a coupling exemptions table is an exception table, and ce counts only past new-package-ce", () => {
+  const baseline = "# THE COUPLING BASELINE\nlimit\tnew-package-ce\t8\nce\tp.api\t28\nce\tp.small\t8\nce\tp.tiny\t2\nmodule-edge\ta->common\t40\n";
+  const exemptions = "# THE COUPLING EXEMPTIONS\nroot\tp.api.Main\texempt\tapi\tentry point: builds the whole api application, so its fan-out is the application's\t2026-11-22\n" +
+    "ce-foundation\tp.common\texempt\tcommon\tshared base: the common module every service rests on, stable on purpose\n";
+  const now = pointWith("now", [["q/coupling-baseline.tsv", baseline], ["q/coupling-exemptions.tsv", exemptions]]);
+  const rows = summaryRows([now, now, now]);
+  const kind = (name: string) => rows.find((row) => row.kind === name);
+  assert.deepEqual(kind("ce")?.remaining.rows, ["q/coupling-baseline.tsv: p.api"], "8 and 2 are at or under the limit");
+  assert.equal(kind("module-edge")?.remaining.now, 1, "a kind with no limit row is frozen: every row it holds remains");
+  assert.deepEqual([kind("root")?.exceptions.now, kind("root")?.frozen.now, kind("root")?.remaining.now], [1, 0, 0]);
+  assert.deepEqual([kind("ce-foundation")?.exceptions.now, kind("ce-foundation")?.remaining.now], [1, 0]);
+});
