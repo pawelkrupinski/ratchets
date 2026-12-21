@@ -18,3 +18,8 @@ setting	pyright-baseline	quality/types-baseline.tsv
 setting	pyright-config	pyrightconfig.json
 setting	pyright-roots	python/ratchets
 floor	quality/types-baseline.tsv:python-files	40
+# The shell gate (ratchets.shell_gate): the repository's own scripts (bin/) measured, a script past a limit frozen. None is past one,
+# so the baseline holds only the limits; the scan reads the tracked scripts, the floor says how few means it looks in the wrong place.
+setting	shell-baseline	quality/shell-baseline.tsv
+setting	shell-roots	bin
+floor	quality/shell-baseline.tsv:shell-scripts	5

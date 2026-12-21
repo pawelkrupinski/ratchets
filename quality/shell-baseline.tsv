@@ -1,0 +1,14 @@
+# THE SHELL BASELINE (python3 -m ratchets.shell_gate update writes it; the `ratchets` CI job holds every push to it).
+# Every shell script past a limit, frozen at today's value (the scripts that should move to Python first):
+#   limit                 each kind's limit: a script without a row stays at or below it (a limit is never raised)
+#   shell-lines           <file>, its code lines (blank and comment-only lines left out)
+#   shell-decisions       <file>:<body>, the if / elif / loop / case arm / && / || of a function or of the top level (<top>)
+#   shell-function-lines  <file>:<function>, its code lines
+#   shell-nesting         <file>:<body>, its deepest nest of if / loop / case blocks
+# A row may only fall (update records it, no trailer); a row added or raised is refused whatever a commit says;
+# a case right as it stands is a dated row of the shell exception table. Self-tests and fixtures are not measured.
+
+limit	shell-lines	150
+limit	shell-decisions	10
+limit	shell-function-lines	50
+limit	shell-nesting	4

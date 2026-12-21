@@ -39,6 +39,12 @@ read (the repository's own design baseline is empty); see the changelog.
   measure `design_measure`). Both read the tracked `.py` files under the registry's `python-roots` (`py_sources`), freeze
   what is past a limit in `quality-baseline` / `design-baseline`, and refuse a measure that read fewer files than its
   `floor` row (exit 2). A kept key is a dated row of `quality-exceptions` / `design-exemptions` (registered `table` rows).
+- `shell_gate` (`check|update [--root DIR] [--range A..B]... [--rows-out FILE]`): bash is measured, not ratcheted like the rest. Every
+  tracked shell script under `shell-roots` (a `.sh` / `.bash`, or an extension-less file with a shell shebang; a path matching the
+  `shell-skip` regex, by default self-tests and `fixtures/`, is left out) is measured by `shell_measure`; a script past a limit
+  (`shell-limits`: lines 150, decisions 10, function lines 50, nesting 4) is frozen in `shell-baseline` and only falls, no trailer admits a
+  rise; a case right as it stands is a dated row of the `shell-exceptions` table; `--rows-out` writes every row past a limit for a
+  consumer's own exception-table check. Floor row: `floor<TAB><baseline>:shell-scripts<TAB>N`; no tracked script at all is exit 2.
 - Seams (the leaves, each an `adapter` row of the design rules; everything else receives them): `tool_git` (+ `GitRepo`, in-memory
   fake), `tool_process`, `tool_http` (+ `FakeHttp`), `seams/tool_files` (`Files`, in-memory), `atomic`, `ps_table`. `checkout.Checkout`
   bundles the three a gate reads of a checkout (`files`, `repo`, `registry`); `gate_run.main` and each CLI's `main` build them once
@@ -195,9 +201,9 @@ default, nightly and on dispatch) and runs the three comparisons through the con
 
 This repository is its own consumer: `ratchets.tsv` and `quality/` hold its registry, design rules, baselines and exception
 tables, and `bin/ratchets [BASE..HEAD]` runs the table check, `api_guard`, `py_types` (strict pyright over `python/ratchets`, zero debt; the self-tests are outside its roots),
-`py_quality`, `design_check`, `naming_lint` and the trailer lint over the library's own Python. Not run here: the families gate
+`shell_gate`, `py_quality`, `design_check`, `naming_lint` and the trailer lint over the library's own Python. Not run here: the families gate
 (held until the family rules are unified), the JS gate over `node/js-quality` (its parser imports `espree` and
-`@typescript-eslint/typescript-estree` come transitively and no package row explains them: a library gap) and the shell gate (no CLI). CI's `ratchets` job runs it on every push from the last commit the workflow passed (`gate_base`).
+`@typescript-eslint/typescript-estree` come transitively and no package row explains them: a library gap). The shell gate holds `bin/`. CI's `ratchets` job runs it on every push from the last commit the workflow passed (`gate_base`).
 
 ## Checks
 
@@ -255,6 +261,17 @@ every row. The table's `root` rows name the directories scanned for repositories
 run (exit 2), so no consumer is silently left behind.
 
 ## Changelog
+### v0.20.0
+
+- BREAKING: signatures only, every caller still works: `gate_run.arguments` gains the optional trailing `rows_out`.
+  Addition: `shell_gate`, the shell gate as a CLI (`python3 -m ratchets.shell_gate check|update [--root DIR] [--range A..B]...
+  [--rows-out FILE]`), the behaviour core's `bin/shell_gate.py` and movies' `shell_gate.py` had, generic: settings `shell-baseline`
+  (default `quality/shell-baseline.tsv`), `shell-roots` (`.`), `shell-skip` (a regex over a path; default self-tests and fixtures),
+  `shell-limits` (`kind=N` words; defaults 150 / 10 / 50 / 4) and `shell-exceptions` (a dated table, none by default); the baseline's
+  `floor<TAB><baseline>:shell-scripts<TAB>N`. Rows past a limit are frozen and only fall, a row added or raised or a limit raised is
+  refused whatever a commit says, a fall is refused until `update` records it, no script or no baseline is exit 2. The library's own
+  `bin/ratchets` runs it over `bin/`. Ported from core: `python/tests/test_shell_gate.py`.
+
 ### v0.19.0
 
 - BREAKING: the Python family measure has ONE rule set. The SPELLED (core's) and STRUCTURAL (movies') dialects are gone, with
