@@ -1,8 +1,10 @@
 // The page: server-rendered HTML, one section per project, tabs switched by /app.js.
 import type { PinView } from "./library.ts";
 import type { Point, ProjectState } from "./monitor.ts";
+import { isFolded, languageGroups, languageSlices } from "./byLanguage.ts";
+import type { LanguageGroup, Slice } from "./byLanguage.ts";
 import { summaryRows, tableViews } from "./view.ts";
-import type { Count, KindRow, PastCell, SummaryRow, TableView } from "./view.ts";
+import type { Count, KindRow, PastCell, Remaining, SummaryRow, TableView } from "./view.ts";
 
 export interface PageData {
   projects: ProjectState[];
@@ -104,20 +106,47 @@ function rowListId(project: string, kind: string, measure: Measure | "remaining"
   return `rows-${project}-${kind}-${measure}`.replace(/[^A-Za-z0-9_-]/g, "_");
 }
 
-function countHtml(project: string, row: SummaryRow, measure: Measure): string {
-  const count: Count = row[measure];
-  const head = count.now === 0 ? "0" : `<a href="#${rowListId(project, row.kind, measure)}">${count.now}</a>`;
-  const local = count.local === null ? "" : ` <span class="local" title="the local main checkout is at another commit">local main ${count.local.sha.slice(0, 8)}: ${count.local.value}</span>`;
-  const note = row.both.length === 0 ? "" : ` <span class="both" title="held both frozen and as an exception">${row.both.length} in both</span>`;
-  return `<td class="now ${measure}">${head}${note}${local}</td>${count.past.map(pastCellHtml).join("")}`;
+function linkOrNumber(count: number, anchor: string | null): string {
+  return count === 0 || anchor === null ? String(count) : `<a href="#${anchor}">${count}</a>`;
 }
 
-function remainingHtml(project: string, row: SummaryRow): string {
-  const { remaining } = row;
-  const head = remaining.now === null ? "not measured" : remaining.now === 0 ? "0" : `<a href="#${rowListId(project, row.kind, "remaining")}">${remaining.now}</a>`;
-  const klass = remaining.now === null ? "unavailable" : remaining.now > 0 ? "bad" : "";
+function countHtml(count: Count, anchor: string | null, both: string[], measure: Measure): string {
+  const local = count.local === null ? "" : ` <span class="local" title="the local main checkout is at another commit">local main ${count.local.sha.slice(0, 8)}: ${count.local.value}</span>`;
+  const note = both.length === 0 ? "" : ` <span class="both" title="held both frozen and as an exception">${both.length} in both</span>`;
+  return `<td class="now ${measure}">${linkOrNumber(count.now, anchor)}${note}${local}</td>${count.past.map(pastCellHtml).join("")}`;
+}
+
+function remainingHead(remaining: Remaining, anchor: string | null): string {
+  return remaining.now === null ? "not measured" : linkOrNumber(remaining.now, anchor);
+}
+
+function remainingClass(remaining: Remaining): string {
+  if (remaining.now === null) return "unavailable";
+  return remaining.now > 0 ? "bad" : "";
+}
+
+function unmeasuredNote(kinds: number): string {
+  return kinds === 0 ? "" : ` <span class="unmeasured-kinds" title="CI could not tell the remaining rows of these kinds">+ not measured (${kinds} kind${kinds === 1 ? "" : "s"})</span>`;
+}
+
+/** `unmeasuredKinds` (a language's total): kinds CI could not tell are no figure here, and are said. */
+function remainingHtml(remaining: Remaining, anchor: string | null, unmeasuredKinds = 0): string {
   const derived = remaining.source === "committed" && remaining.now !== null;
-  return `<td class="now remaining ${klass}${derived ? " derived" : ""}"${derived ? ` title="derived from the committed baselines and exception tables: CI kept no results for this commit"` : ""}>${head}${derived ? "<sup>c</sup>" : ""}</td>${remaining.past.map(pastCellHtml).join("")}`;
+  const title = derived ? ` title="derived from the committed baselines and exception tables: CI kept no results for this commit"` : "";
+  return `<td class="now remaining ${remainingClass(remaining)}${derived ? " derived" : ""}"${title}>${remainingHead(remaining, anchor)}${derived ? "<sup>c</sup>" : ""}${unmeasuredNote(unmeasuredKinds)}</td>${remaining.past.map(pastCellHtml).join("")}`;
+}
+
+function sliceCells(slice: Slice): string {
+  return `${remainingHtml(slice.remaining, null, slice.unmeasuredKinds)}${countHtml(slice.frozen, null, [], "frozen")}${countHtml(slice.exceptions, null, [], "exceptions")}`;
+}
+
+function toggleHtml(label: string, open: boolean): string {
+  return `<button type="button" class="toggle" aria-expanded="${open}" aria-label="${escapeHtml(label)}"></button>`;
+}
+
+function subRowHtml(name: string, slice: Slice, className: string): string {
+  const zero = isFolded(slice) ? " zero" : "";
+  return `<tr class="${className}${zero}"><th>${escapeHtml(name)}</th>${sliceCells(slice)}</tr>`;
 }
 
 function remainingListHtml(project: string, row: SummaryRow): string {
@@ -134,15 +163,39 @@ function rowListHtml(project: string, row: SummaryRow, measure: Measure): string
   return `<div class="rowlist" id="${rowListId(project, row.kind, measure)}"><h4>${escapeHtml(row.kind)}: ${measure} (${count.rows.length})</h4><ul>${items.join("")}</ul></div>`;
 }
 
+function summaryHead(project: ProjectState, first: string): string {
+  const labels = project.points.slice(1).map((point) => `<th>${escapeHtml(point.label)}</th>`).join("");
+  const group = (title: string) => `<th>${title}</th>${labels}`;
+  return `<tr><th>${first}</th>${group("remaining now")}${group("frozen now")}${group("exceptions now")}</tr>`;
+}
+
+/** A kind's row, collapsed, with a sub-row per language in the same columns (hidden until its toggle opens them). */
+function kindGroupHtml(project: ProjectState, row: SummaryRow): string {
+  const languages = languageSlices(project.points, row.kind);
+  const toggle = languages.length === 0 ? "" : toggleHtml(`${row.kind}: per language`, false);
+  const head = `<tr class="kind"><th>${toggle}${escapeHtml(row.kind)}</th>${remainingHtml(row.remaining, rowListId(project.name, row.kind, "remaining"))}${countHtml(row.frozen, rowListId(project.name, row.kind, "frozen"), row.both, "frozen")}${countHtml(row.exceptions, rowListId(project.name, row.kind, "exceptions"), row.both, "exceptions")}</tr>`;
+  const subs = languages.map(({ language, slice }) => subRowHtml(language, slice, "lang")).join("");
+  return `<tbody class="group">${head}${subs}</tbody>`;
+}
+
+/** A language's total row and its kinds' rows; open where something remains (or is not measured), folded where remaining is exactly 0. */
+function languageGroupHtml(group: LanguageGroup): string {
+  const open = !isFolded(group.total);
+  const head = `<tr class="kind"><th>${toggleHtml(`${group.language}: per kind`, open)}${escapeHtml(group.language)}</th>${sliceCells(group.total)}</tr>`;
+  const subs = group.kinds.map(({ kind, slice }) => subRowHtml(kind, slice, "lang")).join("");
+  return `<tbody class="group${open ? " open" : ""}">${head}${subs}</tbody>`;
+}
+
 export function summaryHtml(project: ProjectState): string {
   const rows = summaryRows(project.points, project.local);
   if (rows.length === 0) return "";
-  const labels = project.points.slice(1).map((point) => `<th>${escapeHtml(point.label)}</th>`).join("");
-  const group = (title: string) => `<th>${title}</th>${labels}`;
-  const lines = rows.map((row) => `<tr><th>${escapeHtml(row.kind)}</th>${remainingHtml(project.name, row)}${countHtml(project.name, row, "frozen")}${countHtml(project.name, row, "exceptions")}</tr>`);
   const lists = rows.flatMap((row) => [remainingListHtml(project.name, row), rowListHtml(project.name, row, "frozen"), rowListHtml(project.name, row, "exceptions")]);
-  const legend = "remaining = rows past the limit not covered by an exception; frozen rows count (from the CI results; <sup>c</sup> = derived from the committed tables where CI kept no results; not measured where CI could not tell); frozen = rows a baseline holds (the ratchet only lets them fall); exceptions = rows an exception table keeps with a reason; never added together";
-  return `<article class="summary"><h3>per kind <small>${legend}</small></h3><table><tr><th>kind</th>${group("remaining now")}${group("frozen now")}${group("exceptions now")}</tr>${lines.join("")}</table>${lists.join("")}</article>`;
+  const legend = "remaining = rows past the limit not covered by an exception; frozen rows count (from the CI results; <sup>c</sup> = derived from the committed tables where CI kept no results; not measured where CI could not tell); frozen = rows a baseline holds (the ratchet only lets them fall); exceptions = rows an exception table keeps with a reason; never added together. Open a kind for its languages (a row's language is its file's extension; a package or module row is JVM; none known is unknown)";
+  const perKind = `<article class="summary"><h3>per kind <small>${legend}</small></h3><table>${summaryHead(project, "kind")}${rows.map((row) => kindGroupHtml(project, row)).join("")}</table>${lists.join("")}</article>`;
+  const groups = languageGroups(project.points, project.local);
+  const note = "a language whose remaining is exactly 0 is folded; not measured is not 0 and stays open";
+  const perLanguage = groups.length === 0 ? "" : `<article class="summary languages"><h3>per language <small>${note}</small></h3><table>${summaryHead(project, "language")}${groups.map(languageGroupHtml).join("")}</table></article>`;
+  return perKind + perLanguage;
 }
 
 export function measuredHtml(point: Point): string {

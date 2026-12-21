@@ -140,10 +140,14 @@ export interface SummaryRow {
 
 type Measure = "frozen" | "exceptions";
 
-function rowsOf(point: Point, kind: string, measure: Measure): string[] {
+/** Which rows (`label: key`) a slice of the summary keeps: every row, or one language's. */
+export type Keep = (row: string) => boolean;
+const ALL_ROWS: Keep = () => true;
+
+export function rowsOf(point: Point, kind: string, measure: Measure, keep: Keep): string[] {
   const role = measure === "frozen" ? "baseline" : "exceptions";
   const tables = (point.stats?.tables ?? []).filter((table) => table.role === role);
-  return tables.flatMap((table) => (table.kinds[kind]?.entries ?? []).map(([key]) => `${table.path}: ${key}`));
+  return tables.flatMap((table) => (table.kinds[kind]?.entries ?? []).map(([key]) => `${table.path}: ${key}`)).filter(keep);
 }
 
 function keysOf(rows: string[]): Set<string> {
@@ -154,25 +158,25 @@ function holdsKind(point: Point, kind: string): boolean {
   return (point.stats?.tables ?? []).some((table) => kind in table.kinds);
 }
 
-function countCell(point: Point, kind: string, measure: Measure, now: number): PastCell {
+function countCell(point: Point, kind: string, measure: Measure, now: number, keep: Keep): PastCell {
   const base = cellBase(point);
   const missing = unavailable(point);
   if (missing !== null) return missing;
   if (!holdsKind(point, kind)) return { ...base, state: "absent", text: "no such kind" };
-  const past = rowsOf(point, kind, measure).length;
+  const past = rowsOf(point, kind, measure, keep).length;
   return past === now ? { ...base, state: "same", text: "=" } : { ...base, state: "differs", text: String(past), delta: now - past };
 }
 
-function localCount(local: Point | null, kind: string, measure: Measure, now: number): LocalCount | null {
+function localCount(local: Point | null, kind: string, measure: Measure, now: number, keep: Keep): LocalCount | null {
   if (local === null || local.sha === null || local.stats === null || !holdsKind(local, kind)) return null;
-  const value = rowsOf(local, kind, measure).length;
+  const value = rowsOf(local, kind, measure, keep).length;
   return value === now ? null : { sha: local.sha, value };
 }
 
-function countOf(points: Point[], local: Point | null, kind: string, measure: Measure): Count {
-  const rows = rowsOf(points[0], kind, measure);
-  const past = points.slice(1).map((point) => countCell(point, kind, measure, rows.length));
-  return { now: rows.length, local: localCount(local, kind, measure, rows.length), rows, past };
+export function countOf(points: Point[], local: Point | null, kind: string, measure: Measure, keep: Keep = ALL_ROWS): Count {
+  const rows = rowsOf(points[0], kind, measure, keep);
+  const past = points.slice(1).map((point) => countCell(point, kind, measure, rows.length, keep));
+  return { now: rows.length, local: localCount(local, kind, measure, rows.length, keep), rows, past };
 }
 
 /** How a remaining figure was obtained: CI's own measure, or derived from the commit's committed tables. */
@@ -200,7 +204,12 @@ interface RemainingRows {
 }
 
 /** The kind's remaining rows at a point: CI's, null where a gate could not tell; derived from the committed tables where CI measured nothing. */
-function remainingRows(point: Point, kind: string, gated = false): RemainingRows {
+export function remainingRows(point: Point, kind: string, gated: boolean, keep: Keep): RemainingRows {
+  const all = allRemainingRows(point, kind, gated);
+  return { rows: all.rows === null ? null : all.rows.filter(keep), source: all.source };
+}
+
+function allRemainingRows(point: Point, kind: string, gated: boolean): RemainingRows {
   const gates = (point.measured?.rows ?? []).filter((row) => row.kind === kind);
   if (gates.length === 0) return { rows: derivedRows(point, kind, gated), source: "committed" };
   if (gates.some((row) => row.remaining === null && row.measured.startsWith("could not measure"))) return { rows: null, source: "ci" };
@@ -208,28 +217,28 @@ function remainingRows(point: Point, kind: string, gated = false): RemainingRows
   return { rows: gates.flatMap((row) => (row.remaining ?? []).map((key) => `${row.gate}: ${key}`)), source: "ci" };
 }
 
-function remainingCell(point: Point, kind: string, now: number | null): PastCell {
+function remainingCell(point: Point, kind: string, now: number | null, keep: Keep): PastCell {
   const base = cellBase(point);
   const missing = unavailable(point);
   if (missing !== null) return missing;
-  const { rows, source } = remainingRows(point, kind);
+  const { rows, source } = remainingRows(point, kind, false, keep);
   const titled = source === "committed" ? { ...base, title: `${base.title} ${DERIVED_NOTE}` } : base;
   if (rows === null) return holdsKind(point, kind) || source === "ci" ? { ...titled, state: "unavailable", text: "not measured" } : { ...titled, state: "absent", text: "no such kind" };
   if (now === null) return { ...titled, state: "differs", text: String(rows.length), delta: 0 };
   return rows.length === now ? { ...titled, state: "same", text: "=" } : { ...titled, state: "differs", text: String(rows.length), delta: now - rows.length };
 }
 
-function remainingOf(points: Point[], kind: string): Remaining {
-  const { rows, source } = remainingRows(points[0], kind, true); // the kind is in the page's rows: some gate counts it
+export function remainingOf(points: Point[], kind: string, keep: Keep = ALL_ROWS): Remaining {
+  const { rows, source } = remainingRows(points[0], kind, true, keep); // the kind is in the page's rows: some gate counts it
   const now = rows === null ? null : rows.length;
-  return { now, rows: rows ?? [], source, past: points.slice(1).map((point) => remainingCell(point, kind, now)) };
+  return { now, rows: rows ?? [], source, past: points.slice(1).map((point) => remainingCell(point, kind, now, keep)) };
 }
 
 function kindsIn(point: Point): string[] {
   return [...(point.stats?.tables ?? []).flatMap((table) => Object.keys(table.kinds)), ...(point.measured?.rows ?? []).map((row) => row.kind)];
 }
 
-function allKinds(points: Point[], local: Point | null): string[] {
+export function allKinds(points: Point[], local: Point | null): string[] {
   return [...new Set((local === null ? points : [...points, local]).flatMap(kindsIn))].sort();
 }
 

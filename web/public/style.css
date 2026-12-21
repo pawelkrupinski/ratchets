@@ -39,3 +39,12 @@ a { color: var(--accent); }
 td.remaining { border-left: 2px solid var(--line); padding-left: 8px; }
 td.remaining.bad { color: var(--bad); }
 td.remaining.unavailable { color: var(--warn); font-weight: normal; }
+.toggle { display: none; }
+.tabs .toggle { display: inline-block; width: 18px; margin: 0 2px 0 0; padding: 0; border: 0; background: none; color: var(--accent); cursor: pointer; font: inherit; text-align: left; }
+.toggle::before { content: "\25B8"; }
+.toggle[aria-expanded="true"]::before { content: "\25BE"; }
+.toggle:focus-visible { outline: 2px solid var(--accent); }
+.tabs tbody.group:not(.open) tr.lang { display: none; }
+tr.lang th { font-weight: normal; padding-left: 20px; }
+tr.lang.zero, tr.lang.zero td.now { color: var(--dim); font-weight: normal; }
+.unmeasured-kinds { color: var(--warn); font-size: 11px; font-weight: normal; }

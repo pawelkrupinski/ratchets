@@ -18,3 +18,11 @@ function select() {
 
 window.addEventListener("hashchange", select);
 select();
+
+// Per-kind and per-language groups: a toggle button opens or folds the sub-rows of its tbody (aria-expanded mirrors it).
+document.addEventListener("click", (event) => {
+  const button = event.target instanceof Element ? event.target.closest("button.toggle") : null;
+  if (button === null) return;
+  const open = button.closest("tbody.group").classList.toggle("open");
+  button.setAttribute("aria-expanded", String(open));
+});

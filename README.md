@@ -311,7 +311,7 @@ A consumer's CI adds one step after its gate step (`if: always()`, so a refused 
 A page with one tab per project. Its first section, "per kind", shows for every ratchet kind first REMAINING (rows past the limit that no exception table keeps; frozen rows count: what is still unaddressed; from the CI results' `past_limit`, "not measured" where CI could not tell or ran no gate for the kind, never 0), then two counts side by side, never added together: FROZEN (rows a
 baseline holds: grandfathered past a limit, the ratchet only lets them fall) and EXCEPTIONS (rows an exception table keeps on purpose,
 each with a reason), each now, a day ago and a week ago (the last commit of the main branch at or before that time; a past value shows
-only where it differs, a rise in red and a fall in green). Each count links to its row list; a key held both ways is counted in both and
+only where it differs, a rise in red and a fall in green). Each kind row opens into its programming languages, and a per-language table (each language opening into its kinds; folded at exactly 0 remaining) follows. Each count links to its row list; a key held both ways is counted in both and
 marked. The page knows no project: everything comes from a local config and from each repository.
 
 - Needs node 22.18 or newer (it runs the TypeScript natively; no install, no dependencies) and git; `gh` is optional (without it, or not
@@ -355,6 +355,13 @@ marked. The page knows no project: everything comes from a local config and from
   The server stops its refresh timer and closes on SIGTERM.
 
 ## Changelog
+### v0.25.1
+
+- BREAKING: none (the web page only). Every per-kind row opens into one sub-row per programming language (same columns, summed over that
+  language's rows), and a per-language table follows, each language opening into its kinds. A row's language is its file's extension
+  (`web/src/language.ts`, the one map); a package or module-edge row is `JVM`; a row with no file takes the language its gate or table
+  names (`shell gate`, `py-quality-baseline.tsv`); else `unknown`, never dropped (the sums equal the kind's totals, tested). Per-kind rows
+  start collapsed; a language whose remaining is exactly 0 is folded, more than 0 or not measured is open.
 ### v0.25.0
 
 - BREAKING: none (additive; no rows move without the new rows). `Coupling`: a `module-foundation` row in the consumer's exemption table

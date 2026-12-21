@@ -146,7 +146,7 @@ test("two made-up projects and one off the library render as their tabs, CI-sour
   assert.match(alphaHtml, /<td class="now unmeasured">could not measure: no file target\/coupling\/rows\.tsv<\/td><td class="now">not measured<\/td>/);
   assert.match(alphaHtml, /q\/baseline\.tsv <small>frozen, source: <a [^>]*>CI<\/a>/);
   assert.doesNotMatch(betaHtml, /measured in CI/);
-  assert.match(alphaHtml, /<tr><th>family<\/th>.*?<td class="now frozen">0<\/td>.*?<td class="now exceptions"><a [^>]*>1<\/a>/, "the whole exception table: family, a kind no gate counts, is kept");
+  assert.match(alphaHtml, /<tr class="kind"><th>(?:<button[^>]*><\/button>)?family<\/th>.*?<td class="now frozen">0<\/td>.*?<td class="now exceptions"><a [^>]*>1<\/a>/, "the whole exception table: family, a kind no gate counts, is kept");
   assert.match(betaHtml, /<td class="now frozen"><a [^>]*>3<\/a>/);
   assert.match(betaHtml, /CI: no CI run for this commit/);
   assert.match(betaHtml, /committed file/);
@@ -223,8 +223,8 @@ test("remaining is unknown, never 0, where CI measured nothing or could not tell
   assert.ok(fanout, "a kind only a could-not-measure gate names still has its row");
   assert.equal(fanout.remaining.now, null);
   const html = summaryHtml({ name: "p", path: "/p", points: [ciPoint("now", withUncovered(1)), ciPoint("a day ago", null), ciPoint("a week ago", null)], local: null, refreshedAt: null });
-  assert.match(html, /<tr><th>fanout<\/th><td class="now remaining unavailable">not measured<\/td>/);
-  assert.match(html, /<tr><th>cognitive<\/th><td class="now remaining bad"><a [^>]*>5<\/a><\/td><td class="past differs"[^>]*>3 /);
+  assert.match(html, /<tr class="kind"><th>fanout<\/th><td class="now remaining unavailable">not measured<\/td>/);
+  assert.match(html, /<tr class="kind"><th>(?:<button[^>]*><\/button>)?cognitive<\/th><td class="now remaining bad"><a [^>]*>5<\/a><\/td><td class="past differs"[^>]*>3 /);
 });
 
 test("per kind is the first section of a project tab and its first column group is remaining", () => {
