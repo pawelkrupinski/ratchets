@@ -44,6 +44,31 @@ class ExemptionSlackSpec extends AnyWordSpec with Matchers {
   private lazy val slack = ExemptionSlack.of(planted(asker, ExemptionSlack.Exempted("class"), targets))
   private def use(name: String) = slack.uses.find(_.target == in(name)).get
 
+  "a repository whose measure rules name no controller" should {
+    "have no controller, no seam and no preface, its route interpreter never read" in {
+      val side = ExemptionSlack.controllerSide(
+        None,
+        cls => fail(s"read $cls's class files"),
+        _ => Set(in("Fence")),
+        Seq(asker),
+        (_, _) => true)
+      (side.isController(asker), side.seams, side.preface, side.interpreter) shouldBe ((false, Nil, Nil, None))
+    }
+  }
+
+  "a controller type no class read extends" should {
+    "be refused: every seam verdict would be hollow" in {
+      val refused = intercept[IllegalStateException](
+        ExemptionSlack.controllerSide(
+          Some((in("Fence"), asker, in("Store"))),
+          classesOf,
+          _ => Set.empty,
+          Seq(asker),
+          (_, _) => true))
+      refused.getMessage should include(s"no subtype of ${in("Fence")} read")
+    }
+  }
+
   "a class's methods" should {
     "each be named as the source names them, a lambda's and a default argument's as the method holding it" in {
       ExemptionSlack.enclosing("a.X", "run$$anonfun$1") shouldBe "run"
