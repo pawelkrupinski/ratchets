@@ -89,7 +89,7 @@ class CouplingSpec extends AnyFlatSpec with Matchers {
       2,
       2))
     Coupling.cycles(split).map(_.packages) shouldBe Seq(Seq("services.identity", "services.identity.agreement"))
-    Coupling.baselineRows(split) should contain("cycle-edge\tservices.identity->services.identity.agreement\t1")
+    CouplingBaseline.baselineRows(split) should contain("cycle-edge\tservices.identity->services.identity.agreement\t1")
     Coupling.edgeRows(split) should contain(
       "services.identity.agreement->services.identity\tservices.identity.agreement.Stage->services.identity.Resolver")
   }
@@ -113,7 +113,7 @@ class CouplingSpec extends AnyFlatSpec with Matchers {
     val exempt = Coupling.Exemptions.parse(
       Seq("package\tservices.metrics\texempt\tcoupling\tmetric bundles: concrete series, none swapped"))
     def distanceRows(g: Graph) =
-      Coupling.baselineRows(g, exemptions = exempt, distanceMinTypes = 2).filter(_.startsWith("distance\t"))
+      CouplingBaseline.baselineRows(g, CouplingBaseline.Limits(distanceMinTypes = 2), exemptions = exempt).filter(_.startsWith("distance\t"))
     distanceRows(metrics) shouldBe empty
     distanceRows(metrics.copy(units = Set("services.metrics.web"))) shouldBe Seq("distance\tservices.metrics.web\t100")
     val both = Coupling.Exemptions.parse(
@@ -121,8 +121,11 @@ class CouplingSpec extends AnyFlatSpec with Matchers {
         "package\tservices.metrics\texempt\tcoupling\tmetric bundles: concrete series, none swapped",
         "package\tservices.metrics.web\texempt\tcoupling\tthe web tier's metric bundles: concrete series, none swapped"
       ))
-    Coupling
-      .baselineRows(metrics.copy(units = Set("services.metrics.web")), exemptions = both, distanceMinTypes = 1)
+    CouplingBaseline
+      .baselineRows(
+        metrics.copy(units = Set("services.metrics.web")),
+        CouplingBaseline.Limits(distanceMinTypes = 1),
+        exemptions = both)
       .filter(_.startsWith("distance\t")) shouldBe empty
   }
 
@@ -171,9 +174,9 @@ class CouplingSpec extends AnyFlatSpec with Matchers {
   "a module-foundation row" should "leave the edges into that module out of the module-edge rows, and keep the others" in {
     val foundation = Coupling.Exemptions.parse(Seq("module-foundation\tbase\texempt\tcore\tthe module every module rests on"))
     Coupling.moduleEdges(graph, foundation.moduleFoundations) shouldBe Map(("worker", "common") -> 2)
-    Coupling.baselineRows(graph, exemptions = foundation).filter(_.startsWith("module-edge")) shouldBe
+    CouplingBaseline.baselineRows(graph, exemptions = foundation).filter(_.startsWith("module-edge")) shouldBe
       Seq("module-edge\tworker->common\t2")
-    Coupling.baselineRows(graph).filter(_.startsWith("module-edge")) should contain("module-edge\tworker->base\t1")
+    CouplingBaseline.baselineRows(graph).filter(_.startsWith("module-edge")) should contain("module-edge\tworker->base\t1")
   }
 
   it should "be refused when it names no module, or a pattern" in {
@@ -184,8 +187,8 @@ class CouplingSpec extends AnyFlatSpec with Matchers {
 
   "a ce exemption row" should "be read as one package's reason and leave the ce rows as measured" in {
     val exempt = Coupling.Exemptions.parse(Seq("ce\tservices.items\t2\tcore\tthe area waits on its decomposition"))
-    Coupling.baselineRows(graph, exemptions = exempt).filter(_.startsWith("ce\t")) shouldBe
-      Coupling.baselineRows(graph).filter(_.startsWith("ce\t"))
+    CouplingBaseline.baselineRows(graph, exemptions = exempt).filter(_.startsWith("ce\t")) shouldBe
+      CouplingBaseline.baselineRows(graph).filter(_.startsWith("ce\t"))
     an[IllegalArgumentException] should be thrownBy Coupling.Exemptions.parse(
       Seq("ce\tservices.*\t2\tcore\tthe area waits on its decomposition"))
   }
@@ -292,8 +295,8 @@ class CouplingSpec extends AnyFlatSpec with Matchers {
       Seq(t("app.Orders"), t("base.Ids"), t("domain.Billing")),
       Set("app.Orders" -> "base.Ids", "app.Orders" -> "domain.Billing"))
     val exemptions = Coupling.Exemptions.parse(Seq("ce-foundation\tbase\texempt\tcore\tthe stable base"))
-    Coupling.baselineRows(g, exemptions = exemptions) should contain("ce\tapp\t1")
-    Coupling.baselineRows(g) should contain("ce\tapp\t2")
+    CouplingBaseline.baselineRows(g, exemptions = exemptions) should contain("ce\tapp\t1")
+    CouplingBaseline.baselineRows(g) should contain("ce\tapp\t2")
     Coupling.packages(g, exemptions.isRoot, exemptions.ceFoundations).find(_.name == "app").map(_.instability) shouldBe
       Coupling.packages(g).find(_.name == "app").map(_.instability)
   }
@@ -335,7 +338,7 @@ class CouplingSpec extends AnyFlatSpec with Matchers {
   }
 
   "the baseline rows" should "hold the limits, the module and cycle edges, every package's Ce and the fan-outs past the limit" in {
-    Coupling.baselineRows(graph, fanOutLimit = 2, newPackageCeLimit = 15, distanceMinTypes = 100) shouldBe Seq(
+    CouplingBaseline.baselineRows(graph, CouplingBaseline.Limits(fanOut = 2, newPackageCe = 15, distanceMinTypes = 100)) shouldBe Seq(
       "limit\tfanout\t2",
       "limit\tfanout-measure\t1",
       "limit\tnew-package-ce\t15",
@@ -419,19 +422,17 @@ class CouplingSpec extends AnyFlatSpec with Matchers {
   }
 
   "the baseline rows" should "freeze a class past the limit unless exempt, and a large package past the distance limit unless exempt" in {
-    val rows = Coupling.baselineRows(
+    val rows = CouplingBaseline.baselineRows(
       contracted,
-      fanOutLimit = 1,
-      exemptions = exemptions,
-      distanceLimit = 20,
-      distanceMinTypes = 3)
+      CouplingBaseline.Limits(fanOut = 1, distance = 20, distanceMinTypes = 3),
+      exemptions = exemptions)
     rows should contain("fanout\tservices.cinemas.pl.HeliosClient\t2")
     rows should contain("fanout\tservices.identity.Film\t3")
     rows.filter(_.contains("WarszawaVenues")) shouldBe empty // a registry
     rows.filter(_.startsWith("distance\t")) shouldBe Seq(
       "distance\tservices.cinemas\t33"
     ) // models (3 types, D 1) is a foundation; services.cinemas: A 1/3, I 1
-    Coupling.baselineRows(contracted, fanOutLimit = 1, distanceMinTypes = 3).filter(_.startsWith("distance\t")) shouldBe
+    CouplingBaseline.baselineRows(contracted, CouplingBaseline.Limits(fanOut = 1, distanceMinTypes = 3)).filter(_.startsWith("distance\t")) shouldBe
       Seq("distance\tmodels\t100", "distance\tservices.cinemas\t33")
   }
 
@@ -516,7 +517,7 @@ class CouplingSpec extends AnyFlatSpec with Matchers {
   }
 
   "the report" should "name an edge used but not declared, and a declared one no class uses" in {
-    val report = Coupling.report(graph, Map("worker" -> Set("common"), "common" -> Set("base", "geodata")))
+    val report = CouplingBaseline.report(graph, Map("worker" -> Set("common"), "common" -> Set("base", "geodata")))
     report should include("`worker -> base` (1 refs) is used but not declared")
     report should not include "`worker -> common` (2 refs) is used but not declared"
     report should include("| `services.items` | common | 2 | 1 | 2 | 2 | 2 | 0.50 | 0.50 | 0.00 |")
@@ -552,7 +553,7 @@ class CouplingSpec extends AnyFlatSpec with Matchers {
         "layer\t2\tservices\ta",
         "allow\tmodels->services.items\tthe codec reads the repository"))
     Coupling.layerViolations(graph, allowing) shouldBe Seq(("worker", "?") -> Nil)
-    Coupling.baselineRows(graph, fanOutLimit = 3, layers = Some(allowing)).last shouldBe "layer-violation\tworker->?\t0"
+    CouplingBaseline.baselineRows(graph, CouplingBaseline.Limits(fanOut = 3), layers = Some(allowing)).last shouldBe "layer-violation\tworker->?\t0"
   }
 
   // services.a -> services.b and services.b -> services.c inside layer 2, with services.b ranked above services.a: the
@@ -613,13 +614,13 @@ class CouplingSpec extends AnyFlatSpec with Matchers {
         "rank\t2\tservices.a\tx",
         "rank\t1\tservices.b\tx"))
     Coupling.rankViolations(ordered, missing) shouldBe Seq(("services.d", "?") -> Nil)
-    Coupling.baselineRows(ordered, layers = Some(missing)).last shouldBe "rank-violation\tservices.d->?\t0"
+    CouplingBaseline.baselineRows(ordered, layers = Some(missing)).last shouldBe "rank-violation\tservices.d->?\t0"
     missing.ordered(1) shouldBe false
     missing.rankOf("models") shouldBe None
   }
 
   it should "say in the report which direction is allowed" in {
-    Coupling.report(ordered, Map.empty, layers = Some(ranked)) should include(
+    CouplingBaseline.report(ordered, Map.empty, layers = Some(ranked)) should include(
       "- `services.a -> services.b` points up inside layer 2 (rank 2.1 -> 2.2; the allowed direction is `services.b -> services.a`)")
   }
 
@@ -682,7 +683,7 @@ class CouplingSpec extends AnyFlatSpec with Matchers {
     val joined = graph(together, Set.empty, sameFile)
     Coupling.fans(apart)(s"$split.Schedule")._2 shouldBe 3
     Coupling.fans(joined)(s"$together.Schedule")._2 shouldBe 3
-    Coupling.baselineRows(joined, fanOutLimit = 2).filter(_.startsWith("fanout")) shouldBe Seq(
+    CouplingBaseline.baselineRows(joined, CouplingBaseline.Limits(fanOut = 2)).filter(_.startsWith("fanout")) shouldBe Seq(
       s"fanout\t$together.Schedule\t3")
   }
 

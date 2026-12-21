@@ -146,10 +146,10 @@ class MixedValueShapesTest extends AnyFlatSpec with Matchers {
     source.linesIterator.zipWithIndex.collect { case (line, index) if line.endsWith(s"// $name") => index + 1 }.toSeq
 
   /** One effect site on each line marked `// <method>`, called as the line's last receiver names it. */
-  private def sitesOf(name: String, called: String): Seq[MixedMethods.Site] =
-    marked(name).map(line => MixedMethods.Site(path, line, "a.Shapes#m", s"a.$called -> java.time.Clock#instant"))
+  private def sitesOf(name: String, called: String): Seq[MixedSite] =
+    marked(name).map(line => MixedSite(path, line, "a.Shapes#m", s"a.$called -> java.time.Clock#instant"))
 
-  private val sites: Seq[MixedMethods.Site] = Seq(
+  private val sites: Seq[MixedSite] = Seq(
     sitesOf("trigger", "Shapes#daily"),
     sitesOf("triggerRead", "Pass#current"),
     sitesOf("triggerOption", "Shapes#daily"),

@@ -39,7 +39,7 @@ class MixedMethodsTest extends AnyFlatSpec with Matchers {
       |}
       |""".stripMargin
 
-  private def site(line: Int) = MixedMethods.Site(path, line, "a.X#m", "a.Stamps#now -> java.time.Clock#instant")
+  private def site(line: Int) = MixedSite(path, line, "a.X#m", "a.Stamps#now -> java.time.Clock#instant")
 
   /** The effect sites of the source: every `stamps.now()` and the `main`'s clock read. */
   private val sites = Seq(5, 10, 18, 23).map(site)
@@ -88,7 +88,7 @@ class MixedMethodsTest extends AnyFlatSpec with Matchers {
         |""".stripMargin
     val measuredHanding = QualityReport.measure(Seq(QualityReport.SourceFile(handed, text)))
     // the effect measure leaves the hand-over's own call (Executor#execute) out: the sites are the lambda's IO alone
-    val lambdaIo = MixedMethods.Site(handed, 5, "a.Handing#timed$$anonfun$1", "a.Stamps#now -> java.time.Clock#instant")
+    val lambdaIo = MixedSite(handed, 5, "a.Handing#timed$$anonfun$1", "a.Stamps#now -> java.time.Clock#instant")
     val found = MixedMethods.of(measuredHanding, Seq(lambdaIo), threshold = 3)
     found.map(m => m.key -> m.site) shouldBe Seq(s"$handed:Handing.timed" -> lambdaIo)
   }
@@ -102,7 +102,7 @@ class MixedMethodsTest extends AnyFlatSpec with Matchers {
 
   "the effect sites file and the effect rules table" should "be read, a malformed line left out" in {
     MixedMethods.sites(Seq(s"$path\t5\ta.X#m\tjava.time.Clock#instant", "", "garbled")) shouldBe
-      Seq(MixedMethods.Site(path, 5, "a.X#m", "java.time.Clock#instant"))
+      Seq(MixedSite(path, 5, "a.X#m", "java.time.Clock#instant"))
     MixedMethods.threshold(
       Seq("# x", "limit\tcognitive\t10\tscala", "limit\tmixed-cyclomatic\t3\tscala py js")) shouldBe 3
     an[IllegalStateException] should be thrownBy MixedMethods.threshold(Seq("limit\tcognitive\t10\tscala"))
@@ -114,7 +114,7 @@ class MixedMethodsTest extends AnyFlatSpec with Matchers {
 
   "the explanation" should "list a mixed method's sites, its decisions and the dispatch left out of its count, and each chain's reads with their frames" in {
     val refresh = mixed.find(_.key.endsWith("MixedRefresher.refresh")).get
-    val chain = MixedMethods.ChainRoot("k", 2, Seq("k" -> site(5), "c" -> site(10)))
+    val chain = MixedChains.ChainRoot("k", 2, Seq("k" -> site(5), "c" -> site(10)))
     MixedMethods.explained(Seq(refresh), Seq(chain), Nil) shouldBe Seq(
       s"mixed\t${refresh.key}\tsite\t$path:5\ta.Stamps#now -> java.time.Clock#instant\t",
       s"mixed\t${refresh.key}\tdecision\t$path:6\tif",
@@ -157,11 +157,11 @@ class MixedMethodsTest extends AnyFlatSpec with Matchers {
         |}
         |""".stripMargin
     val reads = Seq(
-      MixedMethods.Site(twice, 5, "a.Window#label", "java.time.LocalDate#now"),
-      MixedMethods.Site(twice, 6, "a.Window#label", "a.Years#of -> java.time.Clock#instant"),
-      MixedMethods.Site(twice, 8, "a.Window#once", "java.time.LocalDate#now"),
-      MixedMethods.Site(twice, 10, "a.Window#timed", "a.Stopwatch#nanos -> java.lang.System#nanoTime"),
-      MixedMethods.Site(twice, 11, "a.Window#timed", "a.Stopwatch#nanos -> java.lang.System#nanoTime")
+      MixedSite(twice, 5, "a.Window#label", "java.time.LocalDate#now"),
+      MixedSite(twice, 6, "a.Window#label", "a.Years#of -> java.time.Clock#instant"),
+      MixedSite(twice, 8, "a.Window#once", "java.time.LocalDate#now"),
+      MixedSite(twice, 10, "a.Window#timed", "a.Stopwatch#nanos -> java.lang.System#nanoTime"),
+      MixedSite(twice, 11, "a.Window#timed", "a.Stopwatch#nanos -> java.lang.System#nanoTime")
     )
     val found = MixedMethods.clockReads(QualityReport.measure(Seq(QualityReport.SourceFile(twice, text))), reads)
     found shouldBe Seq(s"$twice:Window.label" -> 2)
@@ -206,8 +206,8 @@ class MixedMethodsTest extends AnyFlatSpec with Matchers {
       |""".stripMargin
   private def chainLine(name: String): Int = chainSource.linesIterator.indexWhere(_.endsWith("// " + name)) + 1
   private def read(name: String, method: String, reaches: String = "java.time.Clock#instant") =
-    MixedMethods.Site(chainPath, chainLine(name), s"a.Chains#$method", reaches)
-  private def chains(sites: MixedMethods.Site*): Seq[(String, Int)] =
+    MixedSite(chainPath, chainLine(name), s"a.Chains#$method", reaches)
+  private def chains(sites: MixedSite*): Seq[(String, Int)] =
     MixedMethods.clockReads(QualityReport.measure(Seq(QualityReport.SourceFile(chainPath, chainSource))), sites)
   private def row(method: String, reads: Int) = s"$chainPath:Chains.$method" -> reads
 
@@ -333,13 +333,13 @@ class MixedMethodsTest extends AnyFlatSpec with Matchers {
       |""".stripMargin
   private def repeatLine(name: String): Int = repeatSource.linesIterator.indexWhere(_.endsWith("// " + name)) + 1
   private def access(name: String, method: String, entry: String, reaches: String = "") =
-    MixedMethods.Site(
+    MixedSite(
       repeatPath,
       repeatLine(name),
       s"a.Repeats#$method",
       if (reaches.isEmpty) s"$entry -> com.mongodb.X#y" else reaches,
       entry)
-  private def repeats(sites: MixedMethods.Site*): Seq[(String, Int)] =
+  private def repeats(sites: MixedSite*): Seq[(String, Int)] =
     MixedMethods.repeatReads(
       QualityReport.measure(Seq(QualityReport.SourceFile(repeatPath, repeatSource))),
       sites,
@@ -487,14 +487,14 @@ class MixedMethodsTest extends AnyFlatSpec with Matchers {
 
   it should "be read from the sites file's fifth column, and leave the clock to clock-reads" in {
     MixedMethods.sites(Seq(s"$repeatPath\t5\ta.X#m\ta.R#find -> java.nio.file.Files#readAllBytes\ta.R#find")) shouldBe
-      Seq(MixedMethods.Site(repeatPath, 5, "a.X#m", "a.R#find -> java.nio.file.Files#readAllBytes", "a.R#find"))
+      Seq(MixedSite(repeatPath, 5, "a.X#m", "a.R#find -> java.nio.file.Files#readAllBytes", "a.R#find"))
     MixedMethods
       .sites(Seq(s"$repeatPath\t5\ta.X#m\ta.R#find -> java.nio.file.Files#readAllBytes\ta.R#find\t\t\tL:id,S:a.B.c"))
       .map(_.operands) shouldBe Seq("L:id,S:a.B.c")
     MixedMethods.readsSource(
-      MixedMethods.Site(repeatPath, 5, "m", "a.Clocks#now -> java.time.Clock#instant", "a.Clocks#now")) shouldBe false
+      MixedSite(repeatPath, 5, "m", "a.Clocks#now -> java.time.Clock#instant", "a.Clocks#now")) shouldBe false
     MixedMethods.readsSource(
-      MixedMethods.Site(repeatPath, 5, "m", "java.lang.System#getenv", "java.lang.System#getenv")) shouldBe true
+      MixedSite(repeatPath, 5, "m", "java.lang.System#getenv", "java.lang.System#getenv")) shouldBe true
   }
 
   /** The dispatch shapes: a source whose lines marked `// <name>` hold the sites. */
@@ -653,7 +653,7 @@ class MixedMethodsTest extends AnyFlatSpec with Matchers {
 
   private def marked(name: String): Int = dispatchSource.linesIterator.indexWhere(_.endsWith(s"// $name")) + 1
   private def effect(line: Int, called: String) =
-    MixedMethods.Site(dispatchPath, line, "a.Dispatcher#m", s"a.$called -> java.time.Clock#instant")
+    MixedSite(dispatchPath, line, "a.Dispatcher#m", s"a.$called -> java.time.Clock#instant")
   private val dispatchSites = Seq(
     effect(marked("decide"), "Repo#find"),
     effect(marked("decide"), "Stamps#now"),

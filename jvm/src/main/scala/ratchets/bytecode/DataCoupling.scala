@@ -133,8 +133,8 @@ object DataCoupling {
         "collaborator-distance",
         p.name,
         Coupling.hundredths(math.abs(abstractness + p.instability - 1)),
-        s"A ${Coupling.f2(abstractness)} ($abstracts abstract of ${ts.size} collaborators, ${p.types} types), " +
-          s"I ${Coupling.f2(p.instability)} (Ce ${p.ce}, Ca ${p.ca})"
+        s"A ${CouplingBaseline.f2(abstractness)} ($abstracts abstract of ${ts.size} collaborators, ${p.types} types), " +
+          s"I ${CouplingBaseline.f2(p.instability)} (Ce ${p.ce}, Ca ${p.ca})"
       )
     }
   }

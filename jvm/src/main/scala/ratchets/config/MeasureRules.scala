@@ -56,7 +56,7 @@ final case class MeasureRules(
     wireModuleSuffixes: Seq[String] = Nil,
     wirePathContains: Seq[String] = Nil,
     wirePathSuffixes: Seq[String] = Nil,
-    notEntityIds: Set[String] = Set.empty,
+    notEntityIdNames: Set[String] = Set.empty,
     totalGetHolders: Seq[String] = Nil,
     abstractness: AbstractnessBase = AbstractnessBase.Types,
     idNames: Set[String] = Set.empty,

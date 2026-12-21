@@ -30,23 +30,23 @@ class ExemptionSlackSpec extends AnyWordSpec with Matchers {
       cls,
       source,
       classesOf(cls),
-      b => Some(b.takeWhile(_ != '$')).filter(targets),
-      (provider, collaborator) =>
-        ExemptionSlack.handsOut(
-          classesOf(provider).filter(c => c.name == provider || c.name == provider + "$"),
-          top,
-          collaborator),
-      (_, _) => false,
-      controller = false,
-      Nil,
-      fanOuts + (cls -> targets)
+      ExemptionSlack.Live(
+        b => Some(b.takeWhile(_ != '$')).filter(targets),
+        (provider, collaborator) =>
+          ExemptionSlack.handsOut(
+            classesOf(provider).filter(c => c.name == provider || c.name == provider + "$"),
+            top,
+            collaborator),
+        (_, _) => false,
+        fanOuts + (cls -> targets)),
+      Nil
     )
   private lazy val slack = ExemptionSlack.of(planted(asker, ExemptionSlack.Exempted("class"), targets))
   private def use(name: String) = slack.uses.find(_.target == in(name)).get
 
   "a repository whose measure rules name no controller" should {
     "have no controller, no seam and no preface, its route interpreter never read" in {
-      val side = ExemptionSlack.controllerSide(
+      val side = ControllerSeams.controllerSide(
         None,
         cls => fail(s"read $cls's class files"),
         _ => Set(in("Fence")),
@@ -59,7 +59,7 @@ class ExemptionSlackSpec extends AnyWordSpec with Matchers {
   "a controller type no class read extends" should {
     "be refused: every seam verdict would be hollow" in {
       val refused = intercept[IllegalStateException](
-        ExemptionSlack.controllerSide(
+        ControllerSeams.controllerSide(
           Some((in("Fence"), asker, in("Store"))),
           classesOf,
           _ => Set.empty,

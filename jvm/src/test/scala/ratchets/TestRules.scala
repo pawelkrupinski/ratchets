@@ -24,7 +24,7 @@ object TestRules {
     wireModuleSuffixes = Seq("_endpoints"),
     wirePathContains = Seq("/endpoints/"),
     wirePathSuffixes = Seq("Endpoints.scala"),
-    notEntityIds = Set("instanceId"),
+    notEntityIdNames = Set("instanceId"),
     totalGetHolders = Seq("SerialRunner"))
 
   val knowledge: Knowledge = Everything.knowledge

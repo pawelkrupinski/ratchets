@@ -136,9 +136,9 @@ object CouplingSimulation {
       exemptionsAfter: Coupling.Exemptions) {
 
     /** The ratchet's rows after the moves, in `couplingReport`'s shape: what bin/coupling_ratchet.py would compare. */
-    def rowsAfter: Seq[String] = Coupling.baselineRows(after, layers = Some(layersAfter), exemptions = exemptionsAfter)
+    def rowsAfter: Seq[String] = CouplingBaseline.baselineRows(after, layers = Some(layersAfter), exemptions = exemptionsAfter)
     def rowsBefore: Seq[String] =
-      Coupling.baselineRows(before, layers = Some(layersBefore), exemptions = exemptionsBefore)
+      CouplingBaseline.baselineRows(before, layers = Some(layersBefore), exemptions = exemptionsBefore)
   }
 
   def simulate(g: Graph, table: Seq[String], e: Coupling.Exemptions, moves: Moves): Simulated = {
@@ -191,8 +191,8 @@ object CouplingSimulation {
     out += "|---|---|---|---|---|---|---|---|---|"
     changed.foreach { p =>
       out += s"| `$p` | ${pair(p)(_.types.toString)} | ${pair(p)(_.abstracts.toString)} | ${pair(p)(_.ca.toString)} | " +
-        s"${pair(p)(_.ce.toString)} | ${pair(p)(_.cePackages.toString)} | ${pair(p)(x => Coupling.f2(x.instability))} | " +
-        s"${pair(p)(x => Coupling.f2(x.abstractness))} | ${pair(p)(x => Coupling.f2(x.distance))} |"
+        s"${pair(p)(_.ce.toString)} | ${pair(p)(_.cePackages.toString)} | ${pair(p)(x => CouplingBaseline.f2(x.instability))} | " +
+        s"${pair(p)(x => CouplingBaseline.f2(x.abstractness))} | ${pair(p)(x => CouplingBaseline.f2(x.distance))} |"
     }
     out += ""
     out += s"## Baseline rows that change (${rowChanges.size})"

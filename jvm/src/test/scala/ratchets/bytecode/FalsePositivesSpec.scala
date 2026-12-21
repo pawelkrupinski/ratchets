@@ -5,7 +5,7 @@ import java.nio.file.Files
 import org.scalatest.matchers.should.Matchers
 import org.scalatest.wordspec.AnyWordSpec
 import ratchets.{LibraryTree, TestRules}
-import ratchets.quality.{MixedMethods, QualityReport}
+import ratchets.quality.{MixedMethods, MixedSite, QualityReport}
 
 /** The `mixed` and `clock-reads` measures over their false-positive pairs (falsepositivefixture/FalsePositives.scala,
   * compiled into this test configuration): the effect sites read from the pairs' class files, the methods from their
@@ -24,7 +24,7 @@ class FalsePositivesSpec extends AnyWordSpec with Matchers {
     knowledge = TestRules.knowledge,
     siteRules = MixedEffects.SiteRule.values.toSet)
   // through the effect sites file's rows, as `sbt effectSites` hands them to the quality report
-  private def sitesUnder(rules: MixedEffects.Rules): Seq[MixedMethods.Site] =
+  private def sitesUnder(rules: MixedEffects.Rules): Seq[MixedSite] =
     MixedMethods.sites(MixedEffects.sites(Seq(MixedEffects.Source(path, CouplingFixtures.compiled(fixture))), rules).map(_.row))
   private lazy val measured = QualityReport.measure(Seq(QualityReport.SourceFile(path, source)))
 

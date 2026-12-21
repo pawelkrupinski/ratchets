@@ -107,7 +107,7 @@ class KnowledgeTest extends AnyWordSpec with Matchers {
       rules.excludedModules shouldBe Seq("tooling")
       rules.isWireSource("orders_api/src/main/scala/A.scala") shouldBe true
       rules.isWireSource("orders/src/main/scala/A.scala") shouldBe false
-      rules.notEntityIds shouldBe Set("instanceId")
+      rules.notEntityIdNames shouldBe Set("instanceId")
     }
 
     "refuse an unknown profile, a repeated row and a row without a reason" in {

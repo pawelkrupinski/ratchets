@@ -109,7 +109,7 @@ class CouplingSimulationSpec extends AnyWordSpec with Matchers {
       val m =
         moves(s"$sends.Validator\torg.example.api.addresses", "rank\t0\torg.example.api.addresses\tvalidators")
       val sim = CouplingSimulation.simulate(graph, table, root, m)
-      sim.rowsAfter shouldBe Coupling.baselineRows(
+      sim.rowsAfter shouldBe CouplingBaseline.baselineRows(
         CouplingSimulation.moved(graph, m).copy(units = sim.layersAfter.units),
         layers = Some(sim.layersAfter),
         exemptions = root)

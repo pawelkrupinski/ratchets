@@ -1,6 +1,7 @@
 # The library's own effect rules (python/ratchets/config.py's sibling for the JVM measures): its measures are pure over text and class
 # files; the code that reads or writes a file is its edge, and these are the sources that edge lives in.
 adapter	jvm/src/main/scala/ratchets/bytecode/BytecodeMeasures.scala	the command-line mains and their file readers and writers: the one place the bytecode measures read the exports and write their rows
+adapter	jvm/src/main/scala/ratchets/bytecode/DeadCodeAnalysis.scala	reads the consumer's repository files (`git ls-files`, the resources and sources that may name a class) and library jars for the dead-code measure: the measure's one input reader
 adapter	jvm/src/main/scala/ratchets/bytecode/ExportedModule.scala	reads one module's export file the build wrote: the file format's one reader
 adapter	jvm/src/main/scala/ratchets/quality/EffectMeasures.scala	reads the effect sites and touches files the bytecode measures wrote, the join's one reader
 adapter	jvm/src/main/scala/ratchets/quality/QualityReport.scala	the quality command's main: it lists and reads the production sources and writes the rows, report and files

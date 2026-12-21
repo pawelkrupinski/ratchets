@@ -1,7 +1,7 @@
 package ratchets.bytecode
 
 import ratchets.bytecode.ClassReferences.{Compiled, Field, Method, Shape}
-import ratchets.bytecode.DeadCode.{Candidate, EntryPoints, Model, Source}
+import ratchets.bytecode.DeadCode.{Candidate, EntryPoints, Model, Source, SourceSide}
 import org.scalatest.matchers.should.Matchers
 import org.scalatest.wordspec.AnyWordSpec
 
@@ -39,7 +39,7 @@ class DeadCodeSpec extends AnyWordSpec with Matchers {
     Source(
       "api",
       path,
-      testSide = false,
+      side = SourceSide.Main,
       names,
       compiledClasses.map(c => c.name -> names.find(n => c.name.stripSuffix("$") == n).getOrElse(names.head)).toMap,
       compiledClasses,
@@ -103,14 +103,14 @@ class DeadCodeSpec extends AnyWordSpec with Matchers {
     Source(
       "kraken_client",
       "kraken_client/src/main/java/p/Client.java",
-      testSide = false,
+      side = SourceSide.Main,
       Seq("p.Client"),
       Map("p.Client" -> "p.Client"),
       Seq(compiled("p.Client", Seq(method("send"), method("unsent")))),
       "class Client { public void send() {} public void unsent() {} void go() { send(); } }"
     ),
-    Source("api", "api/src/test/scala/p/ServiceTest.scala", testSide = true, Seq("p.ServiceTest")),
-    Source("api_it", "api_it/src/test/scala/p/SeamIt.scala", testSide = true, Seq("p.SeamIt"))
+    Source("api", "api/src/test/scala/p/ServiceTest.scala", side = SourceSide.Test, Seq("p.ServiceTest")),
+    Source("api_it", "api_it/src/test/scala/p/SeamIt.scala", side = SourceSide.Test, Seq("p.SeamIt"))
   )
 
   private val model = Model(
