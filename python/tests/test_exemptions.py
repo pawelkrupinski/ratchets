@@ -88,6 +88,29 @@ class LimitedTableTest(unittest.TestCase):
         self.assertTrue(any("`needed` is generic" in p for p in found), found)
 
 
+DISTINCT = exemptions.Table("t/exceptions.tsv", trailers={"Complexity": ("cognitive", "cyclomatic")}, distinct=True)
+
+
+class DistinctReasonTest(unittest.TestCase):
+    """A table that sets `distinct` refuses one why written for two different keys (a template per kind)."""
+
+    SHARED = "scalameta walker: tree walk over the shapes of one rule: each arm is one shape the measure counts, none can leave the match"
+
+    def test_the_same_why_on_two_keys_is_refused_naming_the_first(self) -> None:
+        rows = row("cognitive", "a.scala:A.f", "12", why=self.SHARED) + row("cognitive", "b.scala:B.g", "13", why=self.SHARED)
+        found = exemptions.refusals(DISTINCT, rows, {("cognitive", "a.scala:A.f"): 12.0, ("cognitive", "b.scala:B.g"): 13.0})
+        self.assertEqual(["cognitive b.scala:B.g: its why is the one of cognitive a.scala:A.f: say why THIS key cannot meet the rule"],
+                         found)
+
+    def test_one_keys_two_kinds_may_share_a_why(self) -> None:
+        rows = row("cognitive", "a.scala:A.f", "12", why=self.SHARED) + row("cyclomatic", "a.scala:A.f", "14", why=self.SHARED)
+        self.assertEqual([], exemptions.refusals(DISTINCT, rows, {("cognitive", "a.scala:A.f"): 12.0, ("cyclomatic", "a.scala:A.f"): 14.0}))
+
+    def test_a_table_that_does_not_set_it_allows_a_shared_why(self) -> None:
+        rows = row("effect", "a.py:f", "1", why=self.SHARED) + row("effect", "b.py:g", "1", why=self.SHARED)
+        self.assertEqual([], exemptions.refusals(LIMITED, rows, {("effect", "a.py:f"): 1.0, ("effect", "b.py:g"): 1.0}))
+
+
 class PresenceTableTest(unittest.TestCase):
     def test_a_keep_admits_its_key_whole_and_a_stale_one_is_struck(self) -> None:
         keeps = row("keep", "scripts/big", why="hook entry point: git runs it before any Python venv exists, so it stays shell")

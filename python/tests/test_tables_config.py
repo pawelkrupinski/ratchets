@@ -31,6 +31,10 @@ def row(kind: str, key: str, limit: str = "3", why: str = WHY, added: str = "202
 
 
 class ConfigTest(unittest.TestCase):
+    def test_a_table_may_ask_for_distinct_whys(self) -> None:
+        plain, strict = config.table_config("t.tsv", "trailers=Design:mixed"), config.table_config("t.tsv", "trailers=Design:mixed;distinct=yes")
+        self.assertEqual((False, True), (plain.distinct, strict.distinct))
+
     def test_every_row_kind_is_read(self) -> None:
         c = config.parse(REGISTRY)
         self.assertEqual("ci.yml", c.setting("gate-workflow"))

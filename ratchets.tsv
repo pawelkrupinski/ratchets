@@ -29,4 +29,4 @@ quality-language	js	baseline=quality/js-quality-baseline.tsv;areas=web/ratchet-a
 floor	quality/baselines/jvm-quality.tsv:sources	40
 floor	quality/baselines/jvm-quality.tsv:methods	800
 setting	jvm-quality-exceptions	quality/jvm-exceptions.tsv
-table	quality/jvm-exceptions.tsv	trailers=Complexity:cognitive,cyclomatic,inner-defs|Length:method-lines,file-lines|Duplication:test-clone-lines,copies|Design:value-class-lambda,effect,mixed,parameters,repeat-reads,boolean-parameter,string-id,swallowed-error,partial-call;limited=yes
+table	quality/jvm-exceptions.tsv	trailers=Complexity:cognitive,cyclomatic,inner-defs|Length:method-lines,file-lines|Duplication:test-clone-lines,copies|Design:value-class-lambda,effect,mixed,parameters,repeat-reads,boolean-parameter,string-id,swallowed-error,partial-call;limited=yes;distinct=yes
