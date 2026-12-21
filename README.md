@@ -263,7 +263,8 @@ run (exit 2), so no consumer is silently left behind.
   gains `report` (the worst rows of each kind as markdown, nothing judged). `py_types` gains `check --paths FILE` (only the listed
   files are type-checked; every other file keeps its baseline row, the floor still counts every tracked file; `update --paths` is
   refused) and the setting `pyright-python-env` (a command whose last stdout line is a directory put first on pyright's PATH, for the
-  imports a pinned virtualenv resolves; `Pyright.using`). `tool_process.SubprocessRunner` reads `sys.stdout.buffer` when it tees,
+  imports a pinned virtualenv resolves; `Pyright.using`). `py_sources.all_paths` and `read_all` list and read every tracked Python file,
+  self-tests too. `tool_process.SubprocessRunner` reads `sys.stdout.buffer` when it tees,
   not when it is built.
 
 ### v0.16.0

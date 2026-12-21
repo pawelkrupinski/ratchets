@@ -16,7 +16,9 @@ from ratchets import design_check
 from ratchets import py_functions
 from ratchets import py_measure
 from ratchets import py_quality
+from ratchets import py_sources
 from ratchets import tool_git
+from ratchets.seams.tool_files import Files
 from scratch_git import commit_all, scratch_repo
 
 REGISTRY = "\n".join([
@@ -219,6 +221,15 @@ class OptInSettingsTest(unittest.TestCase):
     def test_a_strict_files_command_that_fails_is_could_not_measure(self) -> None:
         self.registry("setting\tpython-strict-files\tfalse\n")
         self.assertEqual(2, self.gate("check")[0])
+
+    def test_every_python_file_includes_the_self_tests_the_held_ones_leave_out(self) -> None:
+        self.write("pkg/ok_test.py", "def test_fine():\n    pass\n")
+        commit_all(self.root, "a self-test")
+        git = tool_git.Git.here(self.root)
+        registry = config.load(Files.here(), self.root, {})
+        self.assertNotIn("pkg/ok_test.py", py_sources.read(git, registry))
+        self.assertIn("pkg/ok_test.py", py_sources.read_all(git, registry))
+        self.assertEqual(sorted(list(py_sources.read(git, registry)) + ["pkg/ok_test.py"]), sorted(py_sources.read_all(git, registry)))
 
     def test_the_report_lists_the_worst_rows_past_each_limit_and_judges_nothing(self) -> None:
         self.write("pkg/branchy.py", BRANCHY)
