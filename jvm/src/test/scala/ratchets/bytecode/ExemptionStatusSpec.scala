@@ -7,7 +7,8 @@ import org.scalatest.matchers.should.Matchers
 
 /** What each exemption row of the coupling table is worth, over a hand-built graph: `big.Hub` (module app) uses ten
   * collaborators of ten packages (module lib) and sixteen data types, one data type uses ten others, `small.Tiny` uses
-  * one collaborator, `lonely` is a package of eight concrete classes nothing uses, `iface` one of eight interfaces,
+  * one collaborator (as does `small.Other`), `web.App` uses three (`web.Page` none), `lonely` is a package of eight
+  * concrete classes nothing uses, `iface` one of eight interfaces,
   * `solo` a module nothing depends on.
   */
 class ExemptionStatusSpec extends AnyFlatSpec with Matchers {
@@ -18,13 +19,15 @@ class ExemptionStatusSpec extends AnyFlatSpec with Matchers {
   private val interfaces = (1 to 8).map(n => s"iface.Port$n")
 
   private val types =
-    Seq(Type("big.Hub", "app", false), Type("small.Tiny", "app", false)) ++
+    Seq(Type("big.Hub", "app", false), Type("small.Tiny", "app", false), Type("small.Other", "app", false)) ++
+      Seq(Type("web.App", "app", false), Type("web.Page", "app", false)) ++
       leaves.map(Type(_, "lib", false)) ++ dataTypes.map(Type(_, "lib", false)) ++
       lonely.map(Type(_, "solo", false)) ++ interfaces.map(Type(_, "solo", true))
 
   private val graph = Graph(
     types,
-    (leaves ++ dataTypes).map("big.Hub" -> _).toSet + ("small.Tiny" -> "leaf1.Leaf") ++
+    (leaves ++ dataTypes).map("big.Hub" -> _).toSet + ("small.Tiny" -> "leaf1.Leaf") + ("small.Other" -> "leaf1.Leaf") ++
+      leaves.take(3).map("web.App" -> _) ++
       dataTypes.drop(1).take(10).map("shape.Shape1" -> _),
     data = dataTypes.toSet
   )
@@ -36,6 +39,11 @@ class ExemptionStatusSpec extends AnyFlatSpec with Matchers {
     val all = ExemptionStatus.statuses(Measure(graph, measured, DataCoupling.all(measured, exemptions)), exemptions)
     all.size shouldBe 1
     all.head
+  }
+
+  private def statusesOf(rows: String*): Seq[Status] = {
+    val exemptions = Exemptions.parse(rows)
+    ExemptionStatus.statuses(Measure(graph, measured, DataCoupling.all(measured, exemptions)), exemptions)
   }
 
   private def verdict(kind: String, subject: String): Verdict =
@@ -61,8 +69,38 @@ class ExemptionStatusSpec extends AnyFlatSpec with Matchers {
 
   "a root row" should "be live while taking it away changes a row, stale when it changes none, gone for no match" in {
     verdict("root", "big.Hub") shouldBe Verdict.Live
-    verdict("root", "small.Tiny") shouldBe Verdict.Stale
     verdict("root", "nowhere.Main") shouldBe Verdict.Gone
+  }
+
+  it should "be live while it keeps its package's Ce at 0, a rise within the new-package limit the ratchet still refuses" in {
+    val app = statusOf("root\tweb.App\t2026-12-21\tthe web wiring\texempt")
+    app.verdict shouldBe Verdict.Live
+    app.note should include("ce web 0 -> 3")
+    app.refusal shouldBe None
+  }
+
+  it should "be stale, and refused, when taking it away adds and raises no row" in {
+    val tiny = statusOf("root\tsmall.Tiny\t2026-12-21\tnot a root any more\texempt")
+    tiny.verdict shouldBe Verdict.Stale
+    tiny.refusal.get should include("exempts nothing (taking the row away adds or raises no row of the measure)")
+  }
+
+  "two rows whose effects interact" should "not both be stale when taking both away raises a row" in {
+    val both = statusesOf(
+      "root\tweb.App\t2026-12-21\tthe web wiring\texempt",
+      "root\tweb.A*\t2026-12-21\tthe web package's wiring, again\texempt"
+    )
+    both.map(_.verdict) shouldBe Seq(Verdict.Stale, Verdict.Live)
+    both.last.note should include("with the 1 stale rows before it raises ce web 0 -> 3")
+  }
+
+  they should "all be stale when taking them away together raises nothing" in {
+    val both = statusesOf(
+      "root\tsmall.Tiny\t2026-12-21\tnot a root any more\texempt",
+      "class\tsmall.Tiny\t2026-12-21\tthe tiny\texempt"
+    )
+    both.map(_.verdict) shouldBe Seq(Verdict.Stale, Verdict.Stale)
+    ExemptionStatus.exitCode(both) shouldBe 1
   }
 
   "a package or foundation row" should "be judged by the distance of the packages it names" in {
@@ -84,7 +122,7 @@ class ExemptionStatusSpec extends AnyFlatSpec with Matchers {
     verdict("collaborator-distance", "lonely") shouldBe Verdict.Live
     verdict("collaborator-distance", "iface") shouldBe Verdict.Stale
     verdict("databag", "big.Removed") shouldBe Verdict.Gone
-    statusOf("datafanout\tshape.Shape2\t2026-12-21\ta data type: no datafanout value\texempt").refusal.get should include("is not judged")
+    statusOf("datafanout\tshape.Shape2\t2026-12-21\ta data type: no datafanout value\texempt").refusal.get should include("exempts nothing")
     verdict("collaborator-distance", "small") shouldBe Verdict.Stale
   }
 
@@ -102,7 +140,7 @@ class ExemptionStatusSpec extends AnyFlatSpec with Matchers {
   }
 
   "a module-foundation row" should "be live while other modules reference it and stale when none does" in {
-    statusOf("module-foundation\tlib\t2026-12-21\tthe base\texempt").measured shouldBe Some(27)
+    statusOf("module-foundation\tlib\t2026-12-21\tthe base\texempt").measured shouldBe Some(31)
     verdict("module-foundation", "lib") shouldBe Verdict.Live
     verdict("module-foundation", "solo") shouldBe Verdict.Stale
     verdict("module-foundation", "nowhere") shouldBe Verdict.Gone

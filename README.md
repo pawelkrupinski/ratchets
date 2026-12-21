@@ -245,7 +245,10 @@ exemption slack, dead code, the move simulation) and `ratchets.config` (the rows
 
 `CouplingReport` also judges the exemption table: `--exempted OUT` writes `kind subject measured limit verdict` for every row, and a row
 that exempts nothing (its subject within its limit, gone, or no longer judged) is refused after the outputs are written (exit 1; exit 2 when
-nothing could be measured), for every kind (`ExemptionStatus`).
+nothing could be measured), for every kind (`ExemptionStatus`). A row of a kind the measure reads (`root`, `class`, `registry`, `config`,
+`package`, `foundation`, the data kinds, `ce-foundation`, `module-foundation`) is stale only if the measure, re-run with it and the stale
+rows above it taken away together, adds or raises no row (a `ce` within the new-package limit included): the stale rows can all be
+deleted in one commit.
 
 `DIR` holds `<module>.tsv` and `<module>.test.tsv` (the export above), `coupling-modules.tsv` (`module<TAB>deps,comma`),
 `dead-code-modules.tsv` (`module<TAB>production|support`) and `library-jars.txt`. What was constants in the consumer's code is a
@@ -395,6 +398,20 @@ marked. The page knows no project: everything comes from a local config and from
   The server stops its refresh timer and closes on SIGTERM.
 
 ## Changelog
+### v0.33.1
+
+- Fix: v0.33.0 called rows stale whose deletion the coupling ratchet then refuses. Its `root` verdict compared the measure with and
+  without the row but left out every `ce` row within the new-package limit, so a root keeping its package's Ce at 0 (deleting it: 0 -> 3,
+  a rise the ratchet refuses) was "stale"; and every row was judged alone, so two rows that each cover the other (both stale alone)
+  were both refused, though deleting both raised a row. Now every stale verdict of a kind the measure reads (`root`, `class`,
+  `registry`, `config`, `package`, `foundation`, the data kinds, `ce-foundation`, `module-foundation`) is confirmed by the
+  counterfactual: the stale rows are taken away together in table order and the measure (every baseline and data row, no row left
+  out) re-run; a row whose removal with the stale rows before it adds or raises a row is `live`. The counterfactual only ever turns a
+  stale verdict live, never the reverse. `ce` and `module-pair` rows (the measure never reads them) keep their limit check. A `root`
+  row's `limit` column is now empty (a root is no fan-out exemption), and a stale row with no `measured <= limit` reads
+  `stale exemption: <kind> <subject> exempts nothing (<why>); delete the row` (was `... is not judged (...)`). A gone row is left out
+  of the measure's table (a gone `ce-foundation` / `module-foundation` row was already an error to it).
+
 ### v0.33.0
 
 - BREAKING: a stale coupling exemption is refused. `CouplingReport` now measures every row of the exemption table

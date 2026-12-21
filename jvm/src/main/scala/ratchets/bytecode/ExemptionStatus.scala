@@ -4,17 +4,24 @@ import ratchets.bytecode.Coupling.{Exemption, Exemptions, Graph, PackageStats}
 import ratchets.bytecode.CouplingBaseline.Limits
 
 /** WHAT EVERY EXEMPTION ROW IS WORTH NOW (`CouplingReport --exempted`): for each row of the coupling exemption table the
-  * value its subject measures today, the limit that value is held to without the row, and a verdict. A row whose
-  * subject is within its limit (or is gone, or is no longer judged) exempts nothing: it is STALE, and the report
-  * refuses it ([[refusals]], exit 1), so a table cannot keep rows its code has outgrown. A subject the measure cannot
-  * read at all (no class in the graph) is exit 2 ([[exitCode]]).
+  * value its subject measures today, the limit that value is held to without the row, and a verdict. A row that exempts
+  * nothing (or is gone) is STALE, and the report refuses it ([[refusals]], exit 1), so a table cannot keep rows its code
+  * has outgrown. A subject the measure cannot read at all (no class in the graph) is exit 2 ([[exitCode]]).
   *
-  * Every kind of [[Exemptions.AllKinds]] is answered (the spec's drift check): `class`, `registry`, `config` by the
-  * held fan-out of the classes the row names; `root` by taking the row away and comparing every row the measure
-  * writes; `package`, `foundation` by the distance (and collaborator distance) of the packages it names; the four data
-  * kinds by their own measured value; `ce` by the package's Ce; `ce-foundation` by the Ce it takes away;
-  * `module-foundation` by the cross-module references into the module; `module-pair` by the pair's edge. The kinds
-  * that declare a contract (`contract`, `member`, `contract-size`) are no limit exemption: [[Verdict.NotJudged]].
+  * Every kind of [[Exemptions.AllKinds]] is answered (the spec's drift check), in two steps. First each row by its
+  * kind: `class`, `registry`, `config` by the held fan-out of the classes the row names; `package`, `foundation` by
+  * the distance (and collaborator distance) of the packages it names; the four data kinds by their own measured value;
+  * `ce` by the package's Ce; `ce-foundation` by the Ce it takes away; `module-foundation` by the cross-module
+  * references into the module; `module-pair` by the pair's edge; `root` (whose effect is no limit: it takes its classes
+  * out of every package's numbers and the data rules) by the second step alone. Then THE COUNTERFACTUAL, for every kind
+  * the measure reads ([[MeasuredKinds]]): the rows the first step calls stale are taken away TOGETHER, in table order,
+  * and the measure re-run; a row whose removal (with the stale rows before it) adds or raises any row the measure
+  * writes -- a `ce` within the new-package limit included, which the ratchet still holds -- is live, not stale. So the
+  * stale rows a report refuses can all be deleted in one commit and no measured row rises (v0.33.0 judged each row
+  * alone and left the `ce` rows within the limit out: see the changelog). The counterfactual only turns a stale verdict
+  * live: a row past its limit that another row shadows stays live. The kinds
+  * that declare a contract (`contract`, `member`, `contract-size`) are no limit exemption: [[Verdict.NotJudged]];
+  * `ce` and `module-pair` rows the measure never reads keep their first-step verdict.
   */
 object ExemptionStatus {
 
@@ -37,7 +44,7 @@ object ExemptionStatus {
       case (Verdict.Stale, Some(value), Some(bound)) =>
         Some(s"stale exemption: ${row.kind} ${row.pattern} measured $value <= limit $bound; delete the row")
       case (Verdict.Stale, _, _) =>
-        Some(s"stale exemption: ${row.kind} ${row.pattern} is not judged ($note); delete the row")
+        Some(s"stale exemption: ${row.kind} ${row.pattern} exempts nothing ($note); delete the row")
       case (Verdict.Gone, _, _) =>
         Some(s"stale exemption: ${row.kind} ${row.pattern} names nothing in the code (gone: $note); delete the row")
       case (Verdict.Unmeasured, _, _) =>
@@ -51,6 +58,13 @@ object ExemptionStatus {
 
   val NotJudgedKinds: Set[String] = Set("contract", "member", Exemptions.ContractSizeKind)
 
+  /** The kinds the measure reads (a row of one changes what [[CouplingBaseline.baselineRows]] or the data rules write):
+    * the ones the counterfactual judges.
+    */
+  private val MeasuredKinds: Set[String] =
+    Exemptions.FanOutKinds ++ Exemptions.DistanceKinds ++ Exemptions.DataKinds + Exemptions.CeFoundationKind +
+      Exemptions.ModuleFoundationKind
+
   val Header: Seq[String] = Seq(
     "# EXEMPTIONS MEASURED (bin/coupling-report --exempted writes it): kind, subject, measured (what the subject measures now), limit (what it is held to",
     "# without the row), verdict (live: past its limit, the row holds; stale/gone: delete the row; notjudged: a contract row, no limit)."
@@ -61,11 +75,13 @@ object ExemptionStatus {
       exemptions.rows.map(r => Status(r, None, None, verdictWhenNothingRead(r), "the graph has no class: the class files were not read"))
     else {
       val context = Context(measure, exemptions)
-      exemptions.rows.map(context.status)
+      context.counterfactual(exemptions.rows.map(context.status))
     }
 
   private def verdictWhenNothingRead(row: Exemption): Verdict =
     if (NotJudgedKinds(row.kind)) Verdict.NotJudged else Verdict.Unmeasured
+
+  private val TakenAway = "taking the row away adds or raises no row of the measure"
 
   def lines(all: Seq[Status]): Seq[String] = Header ++ all.map(_.line)
 
@@ -120,28 +136,58 @@ object ExemptionStatus {
       else againstLimit(row, named.map(held).maxOption.getOrElse(0), limits.fanOut)
     }
 
-    /** A root counts toward no package's numbers and no data rule: stale when taking the row away changes no row. */
+    /** A root counts toward no package's numbers and no data rule: no limit, so only [[counterfactual]] judges it. */
     private def root(row: Exemption): Status = {
       val named = classNames.filter(row.matches)
       if (named.isEmpty && !packageNames.exists(row.matches)) gone(row, "no class or package matches")
-      else {
-        val without = Exemptions(exemptions.rows.diff(Seq(row)))
-        val unchanged = rowsOf(exemptions) == rowsOf(without)
-        Status(row, named.map(held).maxOption, Some(limits.fanOut), if (unchanged) Verdict.Stale else Verdict.Live,
-          "taking the row away changes no row of the measure")
-      }
+      else Status(row, named.map(held).maxOption, None, Verdict.Stale, TakenAway)
     }
 
-    /** Every row the measure holds under `of`, but a `ce` row at or under its limit (every package has one). */
-    private def rowsOf(of: Exemptions): Seq[String] =
-      (CouplingBaseline.baselineRows(graph, limits, None, of) ++
-        DataCoupling.baselineRows(DataCoupling.all(measure.data, of), of)).filterNot(withinCe)
-
-    private def withinCe(line: String): Boolean =
-      line.split("\t") match {
-        case Array("ce", _, value) => value.toInt <= limits.newPackageCe
-        case _                     => false
+    /** The first step's verdicts, a stale row of a [[MeasuredKinds]] kind made live when taking it away with the stale
+      * rows before it adds or raises a row the measure writes.
+      */
+    def counterfactual(first: Seq[Status]): Seq[Status] = {
+      // a gone row exempts nothing, and a gone foundation row is an error to the measure: the table is judged without them
+      val present = first.filter(_.verdict != Verdict.Gone).map(_.row)
+      val withAll = valuesOf(Exemptions(present))
+      val (judged, _) = first.foldLeft[(List[Status], List[Exemption])]((Nil, Nil)) { case ((done, away), status) =>
+        if (status.verdict != Verdict.Stale || !MeasuredKinds(status.row.kind)) (status :: done, away)
+        else
+          raised(withAll, valuesOf(Exemptions(present.diff(status.row :: away)))) match {
+            case Nil => (status :: done, status.row :: away)
+            case rows =>
+              val withOthers = if (away.isEmpty) "" else s" with the ${away.size} stale rows before it"
+              (status.copy(verdict = Verdict.Live, note = s"taking it away$withOthers raises ${rows.head}") :: done, away)
+          }
       }
+      judged.reverse
+    }
+
+    /** `kind key value` of every row the measure writes under `of` (the limits aside: no exemption moves one). */
+    private def valuesOf(of: Exemptions): Map[(String, String), String] =
+      (CouplingBaseline.baselineRows(graph, limits, None, of) ++
+        DataCoupling.baselineRows(DataCoupling.all(measure.data, of), of)).flatMap { line =>
+        line.split("\\t", -1) match {
+          case Array(kind, key, value) if kind != "limit" => Some((kind, key) -> value)
+          case _                                          => None
+        }
+      }.toMap
+
+    /** The rows of `after` that are new or higher than in `before`, sorted. */
+    private def raised(before: Map[(String, String), String], after: Map[(String, String), String]): Seq[String] =
+      after.toSeq.collect {
+        case ((kind, key), value) if rose(before.get((kind, key)), value) =>
+          s"$kind $key ${before.getOrElse((kind, key), "(new)")} -> $value"
+      }.sorted
+
+    private def rose(before: Option[String], after: String): Boolean = before match {
+      case None => true
+      case Some(was) =>
+        (was.toIntOption, after.toIntOption) match {
+          case (Some(w), Some(a)) => a > w
+          case _                  => was != after
+        }
+    }
 
     private def distance(row: Exemption): Status = {
       if (!packageNames.exists(row.matches)) gone(row, "no package matches")
