@@ -15,7 +15,7 @@ from ratchets.bump_plan import COULD_NOT_TELL, Row, fill, tail
 from ratchets.bump_ports import Host, Reply
 from ratchets.bump_table import Consumer
 
-STEP_LIMIT = 3600  # seconds one step may take, within the repository's own bound
+TIMED_OUT = 124  # tool_process's exit for a command ended by its bound
 SHORT = 60
 PIN_LIMIT, WORKTREE_LIMIT, COMMIT_LIMIT = 300, 600, 300
 
@@ -140,12 +140,15 @@ class Bump:
         return None
 
     def step(self, text: str) -> Optional[Failure]:
-        left = self.run.deadline - self.now()
+        started = self.now()
+        left = self.run.deadline - started
         label = fill(text, self.run.tag, self.run.folder, self.tree).splitlines()[0][:80]
         if left <= 0:
-            return Failure(f"{label}: the repository's deadline passed", 124)
+            return Failure(f"{label}: the repository's deadline passed", TIMED_OUT)
         self.say(f"{self.consumer.name}: {label}")
-        done = self.script(text, self.tree, min(STEP_LIMIT, left))
+        done = self.script(text, self.tree, left)  # a step's bound is what is left of the consumer's `timeout`, no shorter cap
+        if done.code == TIMED_OUT:
+            return Failure(f"{label}: STEP timed out after {int(self.now() - started)} s (bound: the consumer's timeout, {int(left)} s left when it started)\n{tail(done.text)}", done.code)
         return None if done.code == 0 else Failure(f"{label}: rc {done.code}\n{tail(done.text)}", done.code)
 
     def stopped(self, failure: Failure, parity: str, checks: str = "-") -> Row:

@@ -174,6 +174,9 @@ class FakeRunner(RecordingRunner):
             return Captured(0, "abc1234\n", "")
         return Captured(0, "", "")
 
+    def timeouts_of(self, fragment: str) -> List[Optional[float]]:
+        return [command.timeout for command in self.commands if fragment in " ".join(command.argv)]
+
     def ran_text(self, fragment: str) -> List[str]:
         return [" ".join(command.argv) for command in self.commands if fragment in " ".join(command.argv)]
 
@@ -347,6 +350,16 @@ class MoveTest(unittest.TestCase):
         code = bump_cli.bump_all(host_of(runner), bump_table.parse_table(TABLE, "/h"), "v0.10.0", ["service-b"], False,
                                  now=lambda: next(clock), say=said.append, library_url="u", runs_root="/runs")
         self.assertEqual((code, "deadline" in "\n".join(said)), (1, True))
+
+    def test_a_step_may_run_past_an_hour_inside_the_consumers_timeout(self):
+        runner = at("v0.8.1")
+        bump(runner, only=["service-b"])
+        self.assertEqual(runner.timeouts_of("compare rows"), [7200.0], "the bound is what is left of the default 7200 s, not 3600")
+
+    def test_a_step_ended_by_its_bound_says_so_and_names_the_bound(self):
+        code, said = bump(at("v0.8.1", fail={"compare rows": (124, "partial output")}), only=["service-b"])
+        self.assertEqual(code, 1)
+        self.assertIn("STEP timed out after 0 s (bound: the consumer's timeout, 7200 s left when it started)", said)
 
     def test_the_runs_folder_is_tmpdir_and_the_jvms_tmpdir(self):
         runner = at("v0.8.1")

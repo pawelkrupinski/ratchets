@@ -386,6 +386,7 @@ marked. The page knows no project: everything comes from a local config and from
   admits every JVM quality kind. No measure's output changes.
 ### v0.28.0
 
+- Fix: a bump step's bound is what is left of the consumer's `timeout` row (it was capped at 1 h, so a consumer's CI parity of 80-90 min was killed with rc 124 on the v0.26.1 and v0.26.4 bumps although its CI run finished green); a step ended by its bound is reported as `STEP timed out after N s (bound: the consumer's timeout, ...)`.
 - BREAKING: `bump_cli.bump_all` gained the keyword `classes`, `bump_ports.Host` the method `library_changes` (its one implementer,
   `bump_host.RunnerHost`, has it), and `bump_run.Bump.commit_and_land` / `landed` take the parity word. `bin/ratchets-bump` skips a
   consumer's `parity` rows when the library diff from its pin to the tag touches only paths of class `inert` in
