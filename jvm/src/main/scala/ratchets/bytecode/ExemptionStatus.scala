@@ -81,6 +81,9 @@ object ExemptionStatus {
   private def verdictWhenNothingRead(row: Exemption): Verdict =
     if (NotJudgedKinds(row.kind)) Verdict.NotJudged else Verdict.Unmeasured
 
+  /** The rows judged so far (newest first) and the stale ones among them, taken away together. */
+  private final case class Judged(done: List[Status], away: List[Exemption])
+
   private val TakenAway = "taking the row away adds or raises no row of the measure"
 
   def lines(all: Seq[Status]): Seq[String] = Header ++ all.map(_.line)
@@ -149,18 +152,23 @@ object ExemptionStatus {
     def counterfactual(first: Seq[Status]): Seq[Status] = {
       // a gone row exempts nothing, and a gone foundation row is an error to the measure: the table is judged without them
       val present = first.filter(_.verdict != Verdict.Gone).map(_.row)
-      val withAll = valuesOf(Exemptions(present))
-      val (judged, _) = first.foldLeft[(List[Status], List[Exemption])]((Nil, Nil)) { case ((done, away), status) =>
-        if (status.verdict != Verdict.Stale || !MeasuredKinds(status.row.kind)) (status :: done, away)
-        else
-          raised(withAll, valuesOf(Exemptions(present.diff(status.row :: away)))) match {
-            case Nil => (status :: done, status.row :: away)
-            case rows =>
-              val withOthers = if (away.isEmpty) "" else s" with the ${away.size} stale rows before it"
-              (status.copy(verdict = Verdict.Live, note = s"taking it away$withOthers raises ${rows.head}") :: done, away)
-          }
-      }
-      judged.reverse
+      first.foldLeft(Judged(Nil, Nil))(step(present, valuesOf(Exemptions(present)))).done.reverse
+    }
+
+    /** One row judged: a stale row of a measured kind stays stale (and joins `away`) only if the measure without it and
+      * `away` raises nothing over `withAll`.
+      */
+    private def step(present: Seq[Exemption], withAll: Map[(String, String), String])(judged: Judged, status: Status): Judged =
+      if (status.verdict != Verdict.Stale || !MeasuredKinds(status.row.kind)) judged.copy(done = status :: judged.done)
+      else
+        raised(withAll, valuesOf(Exemptions(present.diff(status.row :: judged.away)))) match {
+          case first +: _ => judged.copy(done = live(status, first, judged.away.size) :: judged.done)
+          case _          => Judged(status :: judged.done, status.row :: judged.away)
+        }
+
+    private def live(status: Status, raisedRow: String, staleBefore: Int): Status = {
+      val withOthers = if (staleBefore == 0) "" else s" with the $staleBefore stale rows before it"
+      status.copy(verdict = Verdict.Live, note = s"taking it away$withOthers raises $raisedRow")
     }
 
     /** `kind key value` of every row the measure writes under `of` (the limits aside: no exemption moves one). */
