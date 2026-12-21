@@ -168,6 +168,28 @@ class CouplingSpec extends AnyFlatSpec with Matchers {
       .moduleEdges(graph) shouldBe Map(("common", "base") -> 1, ("worker", "common") -> 2, ("worker", "base") -> 1)
   }
 
+  "a module-foundation row" should "leave the edges into that module out of the module-edge rows, and keep the others" in {
+    val foundation = Coupling.Exemptions.parse(Seq("module-foundation\tbase\texempt\tcore\tthe module every module rests on"))
+    Coupling.moduleEdges(graph, foundation.moduleFoundations) shouldBe Map(("worker", "common") -> 2)
+    Coupling.baselineRows(graph, exemptions = foundation).filter(_.startsWith("module-edge")) shouldBe
+      Seq("module-edge\tworker->common\t2")
+    Coupling.baselineRows(graph).filter(_.startsWith("module-edge")) should contain("module-edge\tworker->base\t1")
+  }
+
+  it should "be refused when it names no module, or a pattern" in {
+    an[IllegalArgumentException] should be thrownBy Coupling.moduleEdges(graph, Set("bsae"))
+    an[IllegalArgumentException] should be thrownBy Coupling.Exemptions.parse(
+      Seq("module-foundation\tba*\texempt\tcore\tthe module every module rests on"))
+  }
+
+  "a ce exemption row" should "be read as one package's reason and leave the ce rows as measured" in {
+    val exempt = Coupling.Exemptions.parse(Seq("ce\tservices.items\t2\tcore\tthe area waits on its decomposition"))
+    Coupling.baselineRows(graph, exemptions = exempt).filter(_.startsWith("ce\t")) shouldBe
+      Coupling.baselineRows(graph).filter(_.startsWith("ce\t"))
+    an[IllegalArgumentException] should be thrownBy Coupling.Exemptions.parse(
+      Seq("ce\tservices.*\t2\tcore\tthe area waits on its decomposition"))
+  }
+
   "package stats" should "give Ca and Ce as distinct outside classes, and I, A, D from them" in {
     val byName = Coupling.packages(graph).map(p => p.name -> p).toMap
     val movies = byName("services.items")

@@ -355,6 +355,14 @@ marked. The page knows no project: everything comes from a local config and from
   The server stops its refresh timer and closes on SIGTERM.
 
 ## Changelog
+### v0.25.0
+
+- BREAKING: none (additive; no rows move without the new rows). `Coupling`: a `module-foundation` row in the consumer's exemption table
+  (`module-foundation<TAB>module<TAB>exempt<TAB>owner<TAB>why`, one exact module, no `*`) leaves the edges INTO that module out of the
+  `module-edge` baseline rows (the report's module matrix still shows them); a row naming no module of the code is an error. A `ce`
+  row (`ce<TAB>package<TAB>limit<TAB>owner<TAB>why`, one exact package) is one package's reason for its frozen `ce` row past the
+  new-package limit: the measure never reads it, the results artifact and the page count it as that row's exception.
+
 ### v0.24.9
 
 - BREAKING: none. The web page says "no commit that old" for a point the repository is too young for, not "not measured".
