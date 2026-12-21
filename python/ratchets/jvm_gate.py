@@ -5,6 +5,8 @@ limit is frozen at today's value in `jvm-quality-baseline` / `jvm-coupling-basel
 one rising, a limit raised is refused, whatever a commit says (no trailer admits a JVM row); a fall is recorded by `update`.
 
   jvm-quality-rows / jvm-coupling-rows         the rows files the sbt task wrote (defaults target/self/quality-rows.tsv, coupling-rows.tsv)
+  jvm-quality-exceptions                       the quality rows' exception table (a `table` row; dated rows `kind key added why limit`,
+                                               each key kept on purpose at its limit, never in the baseline; none by default)
   jvm-quality-baseline / jvm-coupling-baseline  the frozen rows (defaults quality/baselines/jvm-quality.tsv, jvm-coupling.tsv)
 
 A measure that did not run is exit 2, never a pass: a rows file that is missing or empty says to run `sbt measureSelf` first, and a
@@ -64,10 +66,12 @@ def with_limits(text: str) -> str:
 
 
 def spec_for(registry: config.Config, name: str, title: str, kinds: Tuple[str, ...]) -> baseline_ratchet.Spec:
+    exceptions = registry.setting("jvm-quality-exceptions") if name == "quality" else ""  # the coupling rows keep their own exemptions table
     return baseline_ratchet.Spec(
         title=title, tool=f"jvm {name}", baseline=registry.setting(f"jvm-{name}-baseline"), header=header(title, registry.setting(f"jvm-{name}-rows")),
         hint=HINT, update_command="python3 -m ratchets.jvm_gate update", held_rows="keys past a limit", trailers={}, held=lambda _: True,
-        unadmitted=kinds, records_every_row=tuple(LIMIT_ROWS))
+        unadmitted=kinds, records_every_row=tuple(LIMIT_ROWS),
+        exceptions=exceptions)
 
 
 def rows_text(checkout: Checkout, path: str) -> str:

@@ -61,6 +61,32 @@ class Verdicts(JvmGate):
         self.assertIn("layer-violation a->b", out)
 
 
+EXCEPTIONS = "quality/jvm-exceptions.tsv"
+KEPT = "cognitive\ta.scala:A.run\t2026-12-21\tbyte-code reader: one switch over every opcode family, each arm a one-line decode\t14\n"
+REGISTRY = (FLOORS + f"setting\tjvm-quality-exceptions\t{EXCEPTIONS}\n"
+            f"table\t{EXCEPTIONS}\ttrailers=Complexity:cognitive;limited=yes\n")
+
+
+class Exceptions(JvmGate):
+    def kept(self, rows: str) -> None:
+        self.commit({"ratchets.tsv": REGISTRY, EXCEPTIONS: KEPT, QUALITY_ROWS: rows, COUPLING_ROWS: COUPLING_LIMITS}, "kept")
+
+    def test_a_kept_key_is_held_to_its_limit_and_never_reaches_the_baseline(self) -> None:
+        self.kept(LIMITS + "cognitive\ta.scala:A.run\t14\n")
+        self.assertEqual(0, self.gate("update")[0])
+        self.assertNotIn("a.scala:A.run", self.baseline(QUALITY))
+        self.assertEqual(0, self.gate("check")[0])
+
+    def test_a_kept_key_rising_past_its_limit_is_refused(self) -> None:
+        self.kept(LIMITS + "cognitive\ta.scala:A.run\t14\n")
+        self.assertEqual(0, self.gate("update")[0])
+        self.commit({QUALITY: self.baseline(QUALITY), COUPLING: self.baseline(COUPLING)}, "baselines")
+        self.commit({QUALITY_ROWS: LIMITS + "cognitive\ta.scala:A.run\t15\n"}, "rise")
+        code, out = self.gate("check")
+        self.assertEqual(1, code, out)
+        self.assertIn("a.scala:A.run", out)
+
+
 class NoMeasure(JvmGate):
     def test_missing_rows_are_could_not_measure(self) -> None:
         self.commit({"ratchets.tsv": FLOORS, "README": "x\n"}, "no rows")
