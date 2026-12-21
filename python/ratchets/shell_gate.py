@@ -126,20 +126,38 @@ def rows_text(rows: List[gate_run.Row]) -> str:
     return "".join(lines) or "# shell gate: no row past a limit\n"
 
 
+def say_rows(scripts: Dict[str, str]) -> int:
+    """`rows`: every measured row on stdout, nothing judged."""
+    print("".join(f"{kind}\t{key}\t{value}\n" for kind, key, value in measured_rows(scripts)), end="")
+    return 0
+
+
+def require_baseline(command: str, spec: baseline_ratchet.Spec, text: str) -> None:
+    """A `check` with no baseline text is no verdict (ValueError: exit 2): only `update` starts one."""
+    if command == "check" and not text.strip():
+        raise ValueError(f"{spec.baseline} is missing or empty: freeze today's rows with `{spec.update_command}`")
+
+
+def rows_files(rows_out: Optional[str], rows: List[gate_run.Row]) -> Dict[str, str]:
+    """The files `--rows-out` asks for: its path -> the rows past a limit (none asked: none)."""
+    return {rows_out: rows_text(rows)} if rows_out else {}
+
+
+def judge_scripts(checkout: Checkout, scripts: Dict[str, str], command: str, ranges: List[str], rows_out: Optional[str]) -> int:
+    """`check` or `update` over the scripts' measure."""
+    spec = spec_for(checkout.registry)
+    require_baseline(command, spec, checkout.files.read_text_or(spec.baseline, ""))
+    rows = past_limits(measured_rows(scripts), limits_of(checkout.registry))
+    for path, text in rows_files(rows_out, rows).items():
+        checkout.files.write_text(path, text)
+    return gate_run.judge(spec, rows, {SCANNED: len(scripts)}, command, ranges, checkout)
+
+
 def ratchet_of_gate(git: tool_git.Git, checkout: Checkout, command: str, ranges: List[str], rows_out: Optional[str] = None) -> int:
     scripts = shell_scripts(git, checkout)
     if not scripts:
         raise ValueError(f"no tracked shell script under {checkout.registry.setting('shell-roots')}: the scan finds none")
-    if command == "rows":
-        print("".join(f"{kind}\t{key}\t{value}\n" for kind, key, value in measured_rows(scripts)), end="")
-        return 0
-    spec = spec_for(checkout.registry)
-    if command == "check" and checkout.files.read_text_or(spec.baseline, "").strip() == "":
-        raise ValueError(f"{spec.baseline} is missing or empty: freeze today's rows with `{spec.update_command}`")
-    rows = past_limits(measured_rows(scripts), limits_of(checkout.registry))
-    if rows_out:
-        checkout.files.write_text(rows_out, rows_text(rows))
-    return gate_run.judge(spec, rows, {SCANNED: len(scripts)}, command, ranges, checkout)
+    return say_rows(scripts) if command == "rows" else judge_scripts(checkout, scripts, command, ranges, rows_out)
 
 
 def run(git: tool_git.Git, checkout: Checkout, args: argparse.Namespace) -> int:
