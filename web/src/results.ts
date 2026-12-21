@@ -106,7 +106,7 @@ export interface MeasuredRow {
   pastLimit: string;
   frozen: number;
   exceptions: number;
-  /** the rows past the limit that no exception table keeps (`key`); null when past_limit is null (could not measure, or no limit) */
+  /** the rows past the limit that no exception table keeps (`key`); null when past_limit is null (could not measure) */
   remaining: string[] | null;
 }
 

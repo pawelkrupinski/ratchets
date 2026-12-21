@@ -113,7 +113,8 @@ function remainingHtml(project: string, row: SummaryRow): string {
   const { remaining } = row;
   const head = remaining.now === null ? "not measured" : remaining.now === 0 ? "0" : `<a href="#${rowListId(project, row.kind, "remaining")}">${remaining.now}</a>`;
   const klass = remaining.now === null ? "unavailable" : remaining.now > 0 ? "bad" : "";
-  return `<td class="now remaining ${klass}">${head}</td>${remaining.past.map(pastCellHtml).join("")}`;
+  const derived = remaining.source === "committed" && remaining.now !== null;
+  return `<td class="now remaining ${klass}${derived ? " derived" : ""}"${derived ? ` title="derived from the committed baselines and exception tables: CI kept no results for this commit"` : ""}>${head}${derived ? "<sup>c</sup>" : ""}</td>${remaining.past.map(pastCellHtml).join("")}`;
 }
 
 function remainingListHtml(project: string, row: SummaryRow): string {
@@ -137,7 +138,7 @@ export function summaryHtml(project: ProjectState): string {
   const group = (title: string) => `<th>${title}</th>${labels}`;
   const lines = rows.map((row) => `<tr><th>${escapeHtml(row.kind)}</th>${remainingHtml(project.name, row)}${countHtml(project.name, row, "frozen")}${countHtml(project.name, row, "exceptions")}</tr>`);
   const lists = rows.flatMap((row) => [remainingListHtml(project.name, row), rowListHtml(project.name, row, "frozen"), rowListHtml(project.name, row, "exceptions")]);
-  const legend = "remaining = rows past the limit not covered by an exception; frozen rows count (from the CI results; not measured where CI could not tell); frozen = rows a baseline holds (the ratchet only lets them fall); exceptions = rows an exception table keeps with a reason; never added together";
+  const legend = "remaining = rows past the limit not covered by an exception; frozen rows count (from the CI results; <sup>c</sup> = derived from the committed tables where CI kept no results; not measured where CI could not tell); frozen = rows a baseline holds (the ratchet only lets them fall); exceptions = rows an exception table keeps with a reason; never added together";
   return `<article class="summary"><h3>per kind <small>${legend}</small></h3><table><tr><th>kind</th>${group("remaining now")}${group("frozen now")}${group("exceptions now")}</tr>${lines.join("")}</table>${lists.join("")}</article>`;
 }
 

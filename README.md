@@ -292,7 +292,7 @@ the shape is a new `version`):
 the rows past a limit (their `measured` then equals `past_limit`).
 
 COULD NOT MEASURE IS A VALUE, never 0: a gate whose rows are missing or malformed is `measured.state: could-not-measure` with the
-reason, and its kinds' `measured` and `past_limit` are null, not 0 or `[]` (a kind with no limit row has `past_limit` null too).
+reason, and its kinds' `measured` and `past_limit` are null, not 0 or `[]` (a kind with no limit row is a frozen kind: every row measured is past its limit, so `past_limit` lists them all).
 `frozen` is every baseline row of the kind, `exceptions` every exception-table row; `past_limit` every measured row above the
 kind's limit, held by the baseline or an exception or not (a gate's violations are `past_limit` rows neither holds, or rows past
 their frozen value).

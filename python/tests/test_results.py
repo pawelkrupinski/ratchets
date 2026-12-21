@@ -50,6 +50,14 @@ class FromJvmRows(unittest.TestCase):
         self.assertEqual([{"key": "src/main/scala/example/Billing.scala:settle", "added": "2026-12-01", "why": WHY, "limit": 14}],
                          cognitive["exceptions"])
 
+    def test_a_kind_with_no_limit_is_frozen_and_every_measured_row_is_past_it(self) -> None:
+        files = Files.in_memory()
+        files.write_text("rows.tsv", "ce\texample.A\t3\nce\texample.B\t1\n")
+        files.write_text(COMPLEXITY, "# BASELINE\nce\texample.A\t3\n")
+        ce = results.gate_result(results.Gate("coupling", COMPLEXITY, "rows.tsv", None), files)["kinds"]["ce"]
+        self.assertIsNone(ce["limit"])
+        self.assertEqual([{"key": "example.A", "value": 3}, {"key": "example.B", "value": 1}], ce["past_limit"])
+
     def test_a_shared_exception_table_adds_no_kind_to_a_gate_and_is_whole_in_its_rows(self) -> None:
         files = jvm_checkout()
         files.write_text(EXCEPTIONS, files.read_text(EXCEPTIONS) + f"family\texample.Billing\t2026-12-02\t{WHY}\t3\n")

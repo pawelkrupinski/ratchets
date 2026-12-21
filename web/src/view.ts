@@ -119,8 +119,9 @@ export interface Count {
 /** Rows past the limit in no exception table (frozen rows count), from CI's results; `now` is null where CI could not tell. */
 export interface Remaining {
   now: number | null;
-  /** `gate: key` */
+  /** `gate: key` (CI) or `table: key` (committed) */
   rows: string[];
+  source: RemainingSource;
   past: PastCell[];
 }
 
@@ -170,27 +171,49 @@ function countOf(points: Point[], local: Point | null, kind: string, measure: Me
   return { now: rows.length, local: localCount(local, kind, measure, rows.length), rows, past };
 }
 
-/** The kind's remaining rows at a point: null when that point has no CI measure of it, or any gate could not tell. */
-function remainingRows(point: Point, kind: string): string[] | null {
+/** How a remaining figure was obtained: CI's own measure, or derived from the commit's committed tables. */
+export type RemainingSource = "ci" | "committed";
+
+const DERIVED_NOTE = "derived from the commit's committed baselines and exception tables (CI kept no results for it; assumes its gates passed), not measured";
+
+/** The kind's remaining rows at a point from the committed tables: the baseline rows (each past the limit by construction on a
+ * passing commit) that no exception table keeps. null when no baseline of the point holds the kind. */
+function derivedRows(point: Point, kind: string): string[] | null {
+  const tables = point.stats?.tables ?? [];
+  const baselines = tables.filter((table) => table.role === "baseline" && kind in table.kinds);
+  if (baselines.length === 0) return null;
+  const excepted = new Set(tables.filter((table) => table.role === "exceptions").flatMap((table) => (table.kinds[kind]?.entries ?? []).map(([key]) => key)));
+  return baselines.flatMap((table) => table.kinds[kind].entries.filter(([key]) => !excepted.has(key)).map(([key]) => `${table.path}: ${key}`));
+}
+
+interface RemainingRows {
+  rows: string[] | null;
+  source: RemainingSource;
+}
+
+/** The kind's remaining rows at a point: CI's, null where a gate could not tell; derived from the committed tables where CI measured nothing. */
+function remainingRows(point: Point, kind: string): RemainingRows {
   const gates = (point.measured?.rows ?? []).filter((row) => row.kind === kind);
-  if (gates.length === 0 || gates.some((row) => row.remaining === null)) return null;
-  return gates.flatMap((row) => (row.remaining ?? []).map((key) => `${row.gate}: ${key}`));
+  if (gates.length === 0) return { rows: derivedRows(point, kind), source: "committed" };
+  if (gates.some((row) => row.remaining === null)) return { rows: null, source: "ci" };
+  return { rows: gates.flatMap((row) => (row.remaining ?? []).map((key) => `${row.gate}: ${key}`)), source: "ci" };
 }
 
 function remainingCell(point: Point, kind: string, now: number | null): PastCell {
   const base = cellBase(point);
   const missing = unavailable(point);
   if (missing !== null) return missing;
-  const past = remainingRows(point, kind);
-  if (past === null) return { ...base, state: "unavailable", text: "not measured" };
-  if (now === null) return { ...base, state: "differs", text: String(past.length), delta: 0 };
-  return past.length === now ? { ...base, state: "same", text: "=" } : { ...base, state: "differs", text: String(past.length), delta: now - past.length };
+  const { rows, source } = remainingRows(point, kind);
+  const titled = source === "committed" ? { ...base, title: `${base.title} ${DERIVED_NOTE}` } : base;
+  if (rows === null) return holdsKind(point, kind) || source === "ci" ? { ...titled, state: "unavailable", text: "not measured" } : { ...titled, state: "absent", text: "no such kind" };
+  if (now === null) return { ...titled, state: "differs", text: String(rows.length), delta: 0 };
+  return rows.length === now ? { ...titled, state: "same", text: "=" } : { ...titled, state: "differs", text: String(rows.length), delta: now - rows.length };
 }
 
 function remainingOf(points: Point[], kind: string): Remaining {
-  const rows = remainingRows(points[0], kind);
+  const { rows, source } = remainingRows(points[0], kind);
   const now = rows === null ? null : rows.length;
-  return { now, rows: rows ?? [], past: points.slice(1).map((point) => remainingCell(point, kind, now)) };
+  return { now, rows: rows ?? [], source, past: points.slice(1).map((point) => remainingCell(point, kind, now)) };
 }
 
 function kindsIn(point: Point): string[] {

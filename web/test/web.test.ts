@@ -206,13 +206,15 @@ test("remaining = past the limit and in no exception row; frozen rows count, exc
 
 test("remaining is unknown, never 0, where CI measured nothing or could not tell", () => {
   const kinds = summaryRows([ciPoint("now", withUncovered(1)), ciPoint("a day ago", null), ciPoint("a week ago", withUncovered(1))]);
-  assert.equal(kinds.find((row) => row.kind === "cognitive")?.remaining.past[0].state, "unavailable");
+  const derived = kinds.find((row) => row.kind === "cognitive")?.remaining.past[0];
+  assert.equal(derived?.text, "3", "no CI results: the committed baseline's 3 rows, none excepted, derived and labelled so");
+  assert.match(derived?.title ?? "", /derived from the commit's committed baselines/);
   const fanout = kinds.find((row) => row.kind === "fanout");
   assert.ok(fanout, "a kind only a could-not-measure gate names still has its row");
   assert.equal(fanout.remaining.now, null);
   const html = summaryHtml({ name: "p", path: "/p", points: [ciPoint("now", withUncovered(1)), ciPoint("a day ago", null), ciPoint("a week ago", null)], local: null, refreshedAt: null });
   assert.match(html, /<tr><th>fanout<\/th><td class="now remaining unavailable">not measured<\/td>/);
-  assert.match(html, /<tr><th>cognitive<\/th><td class="now remaining bad"><a [^>]*>5<\/a><\/td><td class="past unavailable"[^>]*>not measured<\/td>/);
+  assert.match(html, /<tr><th>cognitive<\/th><td class="now remaining bad"><a [^>]*>5<\/a><\/td><td class="past differs"[^>]*>3 /);
 });
 
 test("per kind is the first section of a project tab and its first column group is remaining", () => {
