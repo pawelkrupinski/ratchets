@@ -28,3 +28,5 @@ quality-language	js	baseline=quality/js-quality-baseline.tsv;areas=web/ratchet-a
 # quality, effect and coupling measures, rules in quality/baselines/). Frozen at today's rows; a row only falls, no trailer admits one.
 floor	quality/baselines/jvm-quality.tsv:sources	40
 floor	quality/baselines/jvm-quality.tsv:methods	800
+setting	jvm-quality-exceptions	quality/jvm-exceptions.tsv
+table	quality/jvm-exceptions.tsv	trailers=Design:value-class-lambda|Duplication:test-clone-lines;limited=yes
