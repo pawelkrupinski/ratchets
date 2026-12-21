@@ -55,7 +55,7 @@ EXPECTED_FUNCTIONS = {
 }
 EXPECTED = {"state": ["count"], "optionalBooleans": 2, "references": [["src/lib.js", "helper"], ["src/lib.js", "other"]],
             "functions": EXPECTED_FUNCTIONS}
-# name -> (exact text in facts.js, what replaces it)
+# name -> (exact text in one of the facts*.js files, what replaces it)
 MUTANTS: Dict[str, Tuple[str, str]] = {
     "js state not read": ("if (name) written.add(name);", ";"),
     "js network not read": ("['network', ['fetch', 'XMLHttpRequest', 'WebSocket', 'EventSource', 'navigator.sendBeacon']],", ""),
@@ -64,11 +64,11 @@ MUTANTS: Dict[str, Tuple[str, str]] = {
     "js optional boolean not read": ("if (kinds.includes('TSBooleanKeyword') && kinds.some((k) => absent.has(k))) count += 1;", ";"),
     "js imported calls not read": ("if (imported) here.importCalls.add(imported);", ";"),
     "a shadowed global is an adapter's": (" && !scopes.some((s) => s.has(name));", ";"),
-    "a js arm's computation is straight": ("    default: return false;\n  }\n}\n\nconst containsFunction", "    default: return true;\n  }\n}\n\nconst containsFunction"),
+    "a js arm's computation is straight": ("return rule ? rule(e) : false;", "return rule ? rule(e) : true;"),
     "js function effects not read": ("if (effect) here.effects[effect] = (here.effects[effect] || 0) + 1;", ";"),
     "js adapter calls not read": ("if (bound && bound.module) here.calls.add(bound.module);", ";"),
     "js decisions not counted": ("here.cyclomatic += decisionsAt(node);", ";"),
-    "js references not read": ("if (name) found.add(JSON.stringify([bound.module, name]));", ";"),
+    "js references not read": ("if (reference) found.add(JSON.stringify(reference));", ";"),
 }
 
 
@@ -100,10 +100,10 @@ def mutant_reads(name: str) -> object:
         scratch = os.path.join(work, "js-quality")
         shutil.copytree(FACTS.parent, scratch, ignore=shutil.ignore_patterns("node_modules"))
         facts = os.path.join(scratch, "facts.js")
-        text = pathlib.Path(facts).read_text(encoding="utf-8")
-        if text.count(old) != 1:
-            raise AssertionError(f"mutant text not in facts.js exactly once ({text.count(old)}x): {old!r}")
-        pathlib.Path(facts).write_text(text.replace(old, new), encoding="utf-8")
+        holders = [path for path in sorted(pathlib.Path(scratch).glob("facts*.js")) if old in path.read_text(encoding="utf-8")]
+        if len(holders) != 1 or holders[0].read_text(encoding="utf-8").count(old) != 1:
+            raise AssertionError(f"mutant text not in exactly one facts*.js, exactly once: {old!r}")
+        holders[0].write_text(holders[0].read_text(encoding="utf-8").replace(old, new), encoding="utf-8")
         try:
             return normal(read_facts(facts, work))
         except AssertionError as crash:
