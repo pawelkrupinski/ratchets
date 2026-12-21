@@ -179,6 +179,11 @@ jvm ratchets.bytecode.CouplingBaseline.Limits.<init>(fanOut: Int = _, newPackage
 jvm ratchets.bytecode.CouplingBaseline.baselineRows(g: Graph, limits: Limits = _, layers: Option[Layers] = _, exemptions: Exemptions = _): Seq[String]
 jvm ratchets.bytecode.CouplingBaseline.f2(d: Double): String
 jvm ratchets.bytecode.CouplingBaseline.report(g: Graph, declared: Map[String, Set[String]], top: Int = _, layers: Option[Layers] = _, exemptions: Exemptions = _): String
+jvm ratchets.bytecode.CouplingLimits object
+jvm ratchets.bytecode.CouplingLimits.FileName: _
+jvm ratchets.bytecode.CouplingLimits.kinds: Seq[String]
+jvm ratchets.bytecode.CouplingLimits.rows(limits: Limits = _): Seq[String]
+jvm ratchets.bytecode.CouplingLimits.target(outputs: Seq[Path]): Path
 jvm ratchets.bytecode.CouplingReport object
 jvm ratchets.bytecode.CouplingReport.main --exempted --root
 jvm ratchets.bytecode.CouplingReport.main(args: Array[String]): Unit

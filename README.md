@@ -256,6 +256,10 @@ nothing could be measured), for every kind (`ExemptionStatus`). A row of a kind 
 rows above it taken away together, adds or raises no row (a `ce` within the new-package limit included): the stale rows can all be
 deleted in one commit.
 
+`CouplingReport` also writes `limits.tsv` beside its fan-outs output (the rows output when it has none), on every run: one row
+`section<TAB>name<TAB>value<TAB>source` per effective limit (`limit`: fan-out, distance, new-package Ce, every data-rule limit and cut; `measure`:
+the measure versions; `kind`: the baseline header's row kinds). Read limits from here, not from the library's source.
+
 `DIR` holds `<module>.tsv` and `<module>.test.tsv` (the export above), `coupling-modules.tsv` (`module<TAB>deps,comma`),
 `dead-code-modules.tsv` (`module<TAB>production|support`) and `library-jars.txt`. What was constants in the consumer's code is a
 row: `measure-rules.tsv` (`root-package`, `controller-type`, `route-interpreter`, `no-auth-route-interpreter`, `profile`,
@@ -404,6 +408,16 @@ marked. The page knows no project: everything comes from a local config and from
   The server stops its refresh timer and closes on SIGTERM.
 
 ## Changelog
+### v0.35.0
+
+- Additive (no BREAKING): `CouplingReport` writes `limits.tsv` beside its fan-outs output (beside its rows output when it is given no
+  fan-outs path), on every run, before any gate judges, so a refused run leaves it too. Consumers read their effective limits from it
+  and no longer regex `Coupling.scala`, `DataCoupling.scala` or `CouplingBaseline.scala`. Rows are `section<TAB>name<TAB>value<TAB>source`:
+  `limit` (fanout, new-package-ce, distance, distance-min-types, logic-fanout, datafanout, databag, collaborator-distance, method-cut,
+  decision-cut; source `default` or `setting`, the consumer's), `measure` (fanout-measure, distance-measure, data-measure) and `kind`
+  (each row kind the baseline header documents, source `header`). A drift test finds every limit, cut and measure constant of
+  `Coupling` and `DataCoupling` by reflection and fails when one is missing from the file. New `ratchets.bytecode.CouplingLimits`.
+
 ### v0.34.0
 
 - BREAKING: a row is frozen OR exempted, never both (Paweł, 2026-12-21: "disallow frozen that's also excluded ... can be one or the other"). A
