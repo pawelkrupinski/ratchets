@@ -12,3 +12,9 @@ table	quality/design-exemptions.tsv	trailers=Naming:suffix,abbreviation|Design:e
 table	quality/quality-exceptions.tsv	trailers=Complexity:cognitive,cyclomatic,inner-defs|Length:method-lines,file-lines|Duplication:copies|Coupling:cycle;limited=yes
 floor	quality/design-baseline.tsv:python-files	40
 floor	quality/py-quality-baseline.tsv:python-files	40
+# The strict typing gate (ratchets.py_types): strict pyright over the library's own code under pyrightconfig.json; zero debt, so the
+# baseline holds only the limits. The self-tests (python/tests) are outside the roots: not measured.
+setting	pyright-baseline	quality/types-baseline.tsv
+setting	pyright-config	pyrightconfig.json
+setting	pyright-roots	python/ratchets
+floor	quality/types-baseline.tsv:python-files	40

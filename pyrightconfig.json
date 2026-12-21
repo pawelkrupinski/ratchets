@@ -1,0 +1,13 @@
+{
+  "include": ["python/ratchets"],
+  "exclude": ["**/node_modules", "**/__pycache__", "**/.*"],
+  "typeCheckingMode": "strict",
+  "pythonVersion": "3.12",
+  "extraPaths": ["python"],
+  "reportMissingModuleSource": "none",
+  "reportUnknownVariableType": "warning",
+  "reportUnknownArgumentType": "warning",
+  "reportUnknownMemberType": "warning",
+  "reportUnknownLambdaType": "warning",
+  "reportMissingImports": "warning"
+}
