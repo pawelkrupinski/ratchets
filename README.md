@@ -30,7 +30,7 @@ read (the repository's own design baseline is empty); see the changelog.
   every baseline file is derived or named hand-written), `gate_base` (the last green run of the gating workflow).
 - Design-rules core: `rules_table` (+ `defaults/design-rules.defaults.tsv`), `model`, `naming`, `collaborators`,
   `design_lint`, `packages`, `splits`, `optional_booleans`, `thread_locals`, `python_facts`, `imports`, `scala_names`,
-  `families`, `family_rows`, `family_python`, `family_python_run` (the family measure over Python),
+  `families`, `family_rows`, `family_python`, `family_python_run` (the family measure over Python), `family_js`, `family_js_run` (over JS/TS/Svelte; node side in `node/js-quality/family_*.js`),
   `mobile_facts`, `shell_measure`, `workflow_runs`, `nosync_measure`, `sleep_rule`.
 - Python gates, each `python3 -m ratchets.<gate> check|update [--root DIR] [--range A..B]...` (exit 0 holds, 1 violation,
   2 could not measure): `py_types` (strict pyright's annotation debt per file; `pyright_run`, `node/pyright/`), `py_quality` (cognitive, cyclomatic, inner-defs, method-lines, file-lines, clone `copies`,
@@ -251,6 +251,20 @@ every row. The table's `root` rows name the directories scanned for repositories
 run (exit 2), so no consumer is silently left behind.
 
 ## Changelog
+### v0.15.0
+
+- BREAKING: `family_python_run.text_of` and `.summary` (a day old, no consumer yet) moved to `family_rows`; otherwise additions.
+  The JS/TS/Svelte half of the family measure: `family_js` (the facts of `node/js-quality/family_facts.js`
+  as `TypeDef`s; two DIALECTS, `ESTREE` and `TYPESCRIPT`, each the rules of the consumer that measured JS/TS families before the
+  library: estree facts resolved by name there, TypeScript-compiler facts with scoped ids resolved in the reader here, a clone group
+  counted in every family it spans there and in one here, jscpd's clone groups here, a function belonging to a type from its first
+  line there and from the next here) and `family_js_run` (`python3 -m ratchets.family_js_run --root DIR --dialect estree|typescript
+  (--areas FILE | --production-files FILE [--test-root PATH]...) [--functions-tsv FILE] [--clones tokens|jscpd] [--rows OUT]`; node
+  and the pinned tools through the toolchain, the function measure of `functions.js` over the member files). New node scripts
+  `family_facts.js` (readers `family_estree.js`, `family_typescript.js`), `family_functions.js`, `family_clones.js`;
+  `clones.js` gains `findTextClones`; `Toolchain.run_script` and `script`; `families.measure` takes an optional clone `Finder`;
+  `family_rows` gains `text_of`, `summary` and `guarded`, which `family_python_run` now shares.
+
 ### v0.14.0
 
 - BREAKING: signatures only, every caller still works: `design_measure.modules_of`, `design_languages.python_modules` and

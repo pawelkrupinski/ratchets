@@ -26,7 +26,7 @@ def stub(name: str) -> str:
 
 
 def row_lines(h: families.Health) -> List[str]:
-    return family_python_run.text_of(family_rows.rows([h], families.Limits())).splitlines()
+    return family_rows.text_of(family_rows.rows([h], families.Limits())).splitlines()
 
 
 def measured(sources: Dict[str, str]) -> List[families.Health]:

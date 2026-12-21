@@ -62,23 +62,10 @@ def measure(sources: Dict[str, str], dialect: family_python.Dialect) -> List[fam
     return family_python.measure(members, imports.graph(trees, ""), METHOD_LIMITS, dialect)
 
 
-def text_of(rows: Rows) -> str:
-    return "".join(f"{kind}\t{key}\t{value:g}\n" for kind, key, value in rows)
-
-
 def merged(quality_rows: str, healths: Sequence[families.Health]) -> Tuple[str, int]:
     """The quality rows, then the families' (their limit lines left out), and how many families' rows were added."""
     ours = [r for r in family_rows.rows(healths, families.Limits()) if r[0] != "limit"]
-    return quality_rows.rstrip("\n") + "\n" + text_of(ours), len(ours)
-
-
-def summary(healths: Sequence[families.Health], top: int) -> List[str]:
-    limits = families.Limits()
-    ranked = families.ranked(healths, limits)
-    head = (f"python families: {len(healths)} families, {len(ranked)} measured, "
-            f"{len(families.past(healths, limits))} past {limits.score}")
-    return [head] + [f"{h.family.root.id}  score {h.score()}  members {h.members} (judged {h.judged}, production {h.production}, "
-                     f"scenario {h.scenario})  " + " ".join(f"{k[7:]} {n}" for k, n in h.components()) for h in ranked[:top]]
+    return quality_rows.rstrip("\n") + "\n" + family_rows.text_of(ours), len(ours)
 
 
 def run(args: argparse.Namespace, files: Files, git: tool_git.Git) -> int:
@@ -90,8 +77,8 @@ def run(args: argparse.Namespace, files: Files, git: tool_git.Git) -> int:
         print(f"python families: {added} rows merged after {args.merge} into {args.out}")
         return 0
     if args.rows:
-        files.write_text(args.rows, text_of(family_rows.rows(healths, families.Limits())))
-    print("\n".join(summary(healths, args.top)))
+        files.write_text(args.rows, family_rows.text_of(family_rows.rows(healths, families.Limits())))
+    print("\n".join(family_rows.summary(healths, args.top, "python")))
     return 0
 
 
@@ -113,11 +100,7 @@ def parse(argv: Optional[Sequence[str]]) -> argparse.Namespace:
 def main(argv: Optional[Sequence[str]] = None) -> int:
     args = parse(argv)
     files = Files(LocalDisk(), os.path.abspath(args.root))
-    try:
-        return run(args, files, tool_git.Git.here(args.root))
-    except (CouldNotMeasure, FileNotFoundError) as error:
-        print(f"python_families: {error}: could not measure", file=sys.stderr)
-        return 2
+    return family_rows.guarded("python_families", lambda: run(args, files, tool_git.Git.here(args.root)), (CouldNotMeasure, FileNotFoundError))
 
 
 if __name__ == "__main__":

@@ -48,9 +48,9 @@ function jscpdInputs(root, files, texts, scratch) {
   });
 }
 
-function runJscpd(root, inputs, jscpd, report) {
+function runJscpd(root, inputs, jscpd, report, minTokens = MinTokens) {
   execFileSync(jscpd, [
-    '--min-tokens', String(MinTokens), '--min-lines', '1', '--mode', 'mild', '--absolute', '--silent',
+    '--min-tokens', String(minTokens), '--min-lines', '1', '--mode', 'mild', '--absolute', '--silent',
     '--format', 'javascript,typescript', '--ignore-pattern', ImportPatterns.join(','),
     '--reporters', 'json', '--output', report, ...inputs,
   ], { cwd: root, stdio: ['ignore', 'ignore', 'pipe'], maxBuffer: 256 * 1024 * 1024 });
@@ -115,4 +115,35 @@ function findClones(root, files, texts, jscpd) {
   }
 }
 
-module.exports = { findClones, groupPairs, scriptsOf, MinTokens };
+// The clone groups among `named` texts (`name.ts` -> text, the lines outside what is compared blank), runs of `minTokens` or more:
+// the family measure reads a family's members at 30 tokens. Each copy names the text it is in.
+function findTextClones(named, jscpd, minTokens) {
+  if (named.size < 2) return [];
+  const scratch = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'js-quality-family-')));
+  try {
+    const inputs = [...named].map(([name, text]) => {
+      const file = path.join(scratch, 'texts', name);
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, text);
+      return file;
+    });
+    // A copy beginning past a line's indentation (the tail of a line that differs) is read from the next line: the lines it
+    // copies whole are what a family's logic check reads.
+    const lines = new Map([...named].map(([name, text]) => [name, text.split('\n')]));
+    const side = (s) => {
+      const file = path.relative(path.join(scratch, 'texts'), s.name);
+      const first = lines.get(file)[s.startLoc.line - 1] || '';
+      const midLine = s.startLoc.column > first.length - first.trimStart().length;
+      return { file, start: s.startLoc.line + (midLine ? 1 : 0), end: s.endLoc.line };
+    };
+    const pairs = runJscpd(scratch, inputs, jscpd, path.join(scratch, 'report'), minTokens).map((d) => ({
+      tokens: d.tokens,
+      copies: [side(d.firstFile), side(d.secondFile)],
+    }));
+    return groupPairs(pairs);
+  } finally {
+    fs.rmSync(scratch, { recursive: true, force: true });
+  }
+}
+
+module.exports = { findClones, findTextClones, groupPairs, scriptsOf, MinTokens };
