@@ -346,7 +346,7 @@ marked. The page knows no project: everything comes from a local config and from
   The server stops its refresh timer and closes on SIGTERM.
 
 ## Changelog
-### v0.22.0
+### v0.23.0
 
 - BREAKING: none (additive). The results artifact: `python3 -m ratchets.results` writes one versioned JSON (schema
   `ratchets-results` version 1) per commit from the rows the gates already measured (`RATCHETS_RESULTS_DIR`: every baseline gate records

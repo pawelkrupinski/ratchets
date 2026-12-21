@@ -130,7 +130,7 @@ test("two made-up projects and one off the library render as their tabs, CI-sour
   const [alphaHtml, betaHtml, gammaHtml] = ["alpha", "beta", "gamma"].map((name) => html.split(`id="tab-${name}"`)[1].split("<section")[0]);
   assert.match(alphaHtml, /<td class="now frozen"><a [^>]*>4<\/a>/);
   assert.match(alphaHtml, /https:\/\/ci\.example\/run\/1/);
-  assert.match(alphaHtml, /measured in CI <small>source: CI, measured by library 0\.22\.0/);
+  assert.match(alphaHtml, /measured in CI <small>source: CI, measured by library 0\.23\.0/);
   assert.match(alphaHtml, /<th>complexity<\/th><th>cognitive<\/th><td class="now">15<\/td><td class="now">6 \(sum 150\)<\/td><td class="now">4<\/td>/);
   assert.match(alphaHtml, /<td class="now unmeasured">could not measure: no file target\/coupling\/rows\.tsv<\/td><td class="now">not measured<\/td>/);
   assert.match(alphaHtml, /q\/baseline\.tsv <small>frozen, source: <a [^>]*>CI<\/a>/);

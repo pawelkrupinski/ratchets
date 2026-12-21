@@ -9,7 +9,7 @@ exemptions.parse, reasons.table_limits), so the artifact and the gate cannot dis
 
 The schema (`schema` "ratchets-results", `version` 1):
 
-  {"schema": "ratchets-results", "version": 1, "library": "0.22.0", "commit": "<40 hex or null>",
+  {"schema": "ratchets-results", "version": 1, "library": "0.23.0", "commit": "<40 hex or null>",
    "gates": [{"name": ..., "baseline": {"path": ..., "state": "read" | "could-not-measure", "reason": ...},
               "exceptions": {"path": ... or null, "state": ..., "reason": ...},
               "measured": {"path": ... or null, "state": "measured" | "could-not-measure", "reason": ...},

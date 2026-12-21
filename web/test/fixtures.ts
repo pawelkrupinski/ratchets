@@ -72,7 +72,7 @@ export function resultsDocument(version = 1): ResultsDocument {
   return {
     schema: "ratchets-results",
     version,
-    library: "0.22.0",
+    library: "0.23.0",
     commit: "a".repeat(40),
     gates: [
       {
