@@ -355,6 +355,12 @@ marked. The page knows no project: everything comes from a local config and from
   The server stops its refresh timer and closes on SIGTERM.
 
 ## Changelog
+### v0.25.2
+
+- BREAKING: none. `ExemptionSlackReport` no longer throws when a repository names no controller: the measure rules allow the three
+  controller rows to be absent ("all three or none"), and the controller side is now the pure `ExemptionSlack.controllerSide`
+  (no names: no controller, no seam, no preface; named: the same checks as before). Movies' weekly coupling-exemptions slack job had
+  died on it before writing anything.
 ### v0.25.1
 
 - BREAKING: none (the web page only). Every per-kind row opens into one sub-row per programming language (same columns, summed over that
