@@ -6,10 +6,14 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from fnmatch import fnmatchcase
+import re
 from typing import List, Optional, Sequence, Tuple
 
 RUN, INERT = "run", "inert"
 TREE_MARK = "--tree--"  # the line between the diff's paths and the tag's tree in `bump_host.library_changes`' output
+VERSION_MARK = "--version-diff--"  # the line before the zero-context diff of the version file, last in that output
+VERSION_FILE = "python/ratchets/version.py"
+VERSION_LINE = re.compile(r'VERSION = "[^"]*"')
 SHOWN = 6  # run paths named in a message
 
 
@@ -59,24 +63,40 @@ def dead_rules(tree: Sequence[str], rules: Sequence[Rule]) -> List[Rule]:
     return [rule for rule in rules if rule not in decided]
 
 
-def split_changes(output: str) -> Tuple[List[str], List[str]]:
-    """(changed paths, the tag's tree paths) of `bump_host.library_changes`' output; ValueError when the mark is missing."""
-    lines = [line.strip() for line in output.splitlines() if line.strip()]
-    if TREE_MARK not in lines:
-        raise ValueError("no tree listing in the library diff output")
-    mark = lines.index(TREE_MARK)
-    return lines[:mark], lines[mark + 1:]
+def split_changes(output: str) -> Tuple[List[str], List[str], List[str]]:
+    """(changed paths, the tag's tree paths, the version file's zero-context diff lines) of `bump_host.library_changes`' output;
+    ValueError when a mark is missing."""
+    lines = [line.rstrip("\n") for line in output.splitlines() if line.strip()]
+    if TREE_MARK not in lines or VERSION_MARK not in lines:
+        raise ValueError("no tree listing or version diff in the library diff output")
+    tree, version = lines.index(TREE_MARK), lines.index(VERSION_MARK)
+    return [line.strip() for line in lines[:tree]], [line.strip() for line in lines[tree + 1:version]], lines[version + 1:]
 
 
-def judge(changed: Sequence[str], tree: Sequence[str], rules: Sequence[Rule]) -> Judgement:
-    """The verdict on a diff: paths unclassified (changed or in the tag's tree) refuse; a diff naming nothing is not judged fast."""
+def version_label_only(diff: Sequence[str]) -> bool:
+    """Whether the version file's diff changes exactly its `VERSION = "..."` line (one line out, one in) and nothing else."""
+    changed = [line for line in diff if line[:1] in "+-" and not line.startswith(("+++", "---"))]
+    return (len(changed) == 2 and changed[0].startswith("-") and changed[1].startswith("+")
+            and all(VERSION_LINE.fullmatch(line[1:]) for line in changed))
+
+
+def judge(changed: Sequence[str], tree: Sequence[str], rules: Sequence[Rule], version_diff: Sequence[str] = ()) -> Judgement:
+    """The verdict on a diff: paths unclassified (changed or in the tag's tree) refuse; a diff naming nothing is not judged fast.
+    The version file, a `run` path, counts as inert when its diff is the version label alone."""
     missing = unclassified([*changed, *tree], rules)
     if missing:
         return Judgement(False, (), tuple(missing), f"{len(missing)} path(s) in no class of consumers/bump-classes.tsv: {', '.join(missing[:SHOWN])}")
     if not changed:
         return Judgement(False, (), (), "the diff names no path (cannot judge it)")
-    run = tuple(path for path in changed if (class_of(path, rules) or Rule(RUN, "", "")).kind == RUN)
+    label = VERSION_FILE in changed and version_label_only(version_diff)
+    run = code_paths(changed, rules, label)
     if run:
         more = f" (+{len(run) - SHOWN})" if len(run) > SHOWN else ""
         return Judgement(False, run, (), f"{len(run)} of {len(changed)} changed paths are code a gate runs: {', '.join(run[:SHOWN])}{more}")
-    return Judgement(True, (), (), f"all {len(changed)} changed paths are code no consumer gate runs")
+    note = "; version label only" if label else ""
+    return Judgement(True, (), (), f"all {len(changed)} changed paths are code no consumer gate runs{note}")
+
+
+def code_paths(changed: Sequence[str], rules: Sequence[Rule], label_only: bool) -> Tuple[str, ...]:
+    """The changed paths of class `run`; the version file is left out when only its label changed."""
+    return tuple(path for path in changed if (class_of(path, rules) or Rule(RUN, "", "")).kind == RUN and not (label_only and path == VERSION_FILE))

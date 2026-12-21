@@ -379,6 +379,14 @@ marked. The page knows no project: everything comes from a local config and from
   The server stops its refresh timer and closes on SIGTERM.
 
 ## Changelog
+### v0.29.0
+
+- BREAKING: `bump_paths.split_changes` also returns the version file's zero-context diff, and `bump_paths.judge` takes it
+  (`version_diff`, default none): `python/ratchets/version.py` is class `run` (`ratchets.results`, which consumers' CI runs, imports it),
+  yet a release whose diff changes exactly its `VERSION = "..."` line and nothing else counts it as inert, so a release whose only
+  code change is the version number takes the bump's fast path ("version label only" in the decision). Any other line of
+  version.py, or any other `run` path (results.py included), keeps the full parity. `consumers/bump-classes.tsv` classes
+  results.py and version.py `run`, and `test_bump_paths` requires every module this README tells consumers to run with `python3 -m`, and what it imports, to be `run`.
 ### v0.28.0
 
 - Fix: a bump step's bound is what is left of the consumer's `timeout` row (it was capped at 1 h, so a consumer's CI parity of 80-90 min was killed with rc 124 on the v0.26.1 and v0.26.4 bumps although its CI run finished green); a step ended by its bound is reported as `STEP timed out after N s (bound: the consumer's timeout, ...)`.

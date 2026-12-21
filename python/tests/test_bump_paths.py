@@ -23,7 +23,7 @@ run\tpython/*\tthe engine
 inert\tREADME.md\tdocs
 """
 RULES = bump_paths.parse_rules(CLASSES)
-TREE = ["web/app.js", "python/ratchets/bump_run.py", "python/ratchets/gate_run.py", "README.md"]
+TREE = ["python/ratchets/version.py", "python/ratchets/results.py", "web/app.js", "python/ratchets/bump_run.py", "python/ratchets/gate_run.py", "README.md"]
 
 
 def asks_for_diff(command: Command, text: str) -> bool:
@@ -33,9 +33,9 @@ def asks_for_diff(command: Command, text: str) -> bool:
 class DiffRunner(FakeRunner):
     """Answers the library diff with `changed` (and the tag's tree), or fails it with `rc`."""
 
-    def __init__(self, changed: Sequence[str], rc: int = 0, tree: Sequence[str] = TREE, **kwargs: Any):
+    def __init__(self, changed: Sequence[str], rc: int = 0, tree: Sequence[str] = TREE, version_diff: Sequence[str] = (), **kwargs: Any):
         super().__init__(**kwargs)
-        self.changed, self.rc, self.tree = list(changed), rc, list(tree)
+        self.changed, self.rc, self.tree, self.version_diff = list(changed), rc, list(tree), list(version_diff)
 
     def answer(self, command: Command, text: str) -> Captured:
         return self.diff_reply() if asks_for_diff(command, text) else super().answer(command, text)
@@ -43,7 +43,11 @@ class DiffRunner(FakeRunner):
     def diff_reply(self) -> Captured:
         if self.rc != 0:
             return Captured(self.rc, "", "fatal: bad revision")
-        return Captured(0, "\n".join([*self.changed, bump_paths.TREE_MARK, *self.tree]) + "\n", "")
+        lines = [*self.changed, bump_paths.TREE_MARK, *self.tree, bump_paths.VERSION_MARK, *self.version_diff]
+        return Captured(0, "\n".join(lines) + "\n", "")
+
+
+VERSION_ONLY = ['-VERSION = "0.27.0"', '+VERSION = "0.28.0"']
 
 
 def kind_of(path: str, rules: Sequence[bump_paths.Rule]) -> str:
@@ -75,6 +79,24 @@ class FastPathTest(unittest.TestCase):
         self.assertRegex(said, r"service-a\s+\S+ -> v0.10.0\s+skipped")
         self.assertIn("Parity skipped, all 3 changed paths", runner.messages[0])
         self.assertNotIn("every parity step passed", runner.messages[0])
+
+    def test_a_release_changing_only_the_version_label_takes_the_fast_path(self):
+        runner = runner_for(["python/ratchets/version.py", "README.md"], version_diff=VERSION_ONLY)
+        code, said = bump(runner)
+        self.assertEqual((code, runner.ran_text("compare rows")), (0, []), said)
+        self.assertIn("all 2 changed paths are code no consumer gate runs; version label only", said)
+
+    def test_a_version_diff_with_any_other_line_keeps_the_full_parity(self):
+        runner = runner_for(["python/ratchets/version.py"], version_diff=[*VERSION_ONLY, '-"""old docstring"""', '+"""new docstring"""'])
+        said = bump(runner)[1]
+        self.assertEqual(len(runner.ran_text("compare rows")), 1, said)
+        self.assertIn("python/ratchets/version.py", said)
+
+    def test_a_results_change_keeps_the_full_parity_even_beside_the_version_label(self):
+        runner = runner_for(["python/ratchets/version.py", "python/ratchets/results.py"], version_diff=VERSION_ONLY)
+        said = bump(runner)[1]
+        self.assertEqual(len(runner.ran_text("compare rows")), 1, said)
+        self.assertIn("1 of 2 changed paths are code a gate runs: python/ratchets/results.py", said)
 
     def test_one_code_path_keeps_the_full_parity_and_names_it(self):
         runner = runner_for(["web/app.js", "python/ratchets/gate_run.py"])
@@ -126,9 +148,10 @@ class RulesTest(unittest.TestCase):
             with self.assertRaises(ValueError, msg=text):
                 bump_paths.parse_rules(text)
 
-    def test_the_diff_output_needs_its_tree_mark(self):
-        with self.assertRaises(ValueError):
-            bump_paths.split_changes("web/app.js\n")
+    def test_the_diff_output_needs_its_marks(self):
+        for text in ("web/app.js\n", f"web/app.js\n{bump_paths.TREE_MARK}\nREADME.md\n"):
+            with self.assertRaises(ValueError):
+                bump_paths.split_changes(text)
 
 
 def imported_modules(text: str) -> Set[str]:

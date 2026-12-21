@@ -115,11 +115,13 @@ py bump_lock.take(host: 'Host', locks: 'str', consumer: 'str', tag: 'str', owner
 py bump_paths.Judgement()
 py bump_paths.Rule()
 py bump_paths.class_of(path: 'str', rules: 'Sequence[Rule]') -> 'Optional[Rule]'
+py bump_paths.code_paths(changed: 'Sequence[str]', rules: 'Sequence[Rule]', label_only: 'bool') -> 'Tuple[str, ...]'
 py bump_paths.dead_rules(tree: 'Sequence[str]', rules: 'Sequence[Rule]') -> 'List[Rule]'
-py bump_paths.judge(changed: 'Sequence[str]', tree: 'Sequence[str]', rules: 'Sequence[Rule]') -> 'Judgement'
+py bump_paths.judge(changed: 'Sequence[str]', tree: 'Sequence[str]', rules: 'Sequence[Rule]', version_diff: 'Sequence[str]' = ()) -> 'Judgement'
 py bump_paths.parse_rules(text: 'str') -> 'List[Rule]'
-py bump_paths.split_changes(output: 'str') -> 'Tuple[List[str], List[str]]'
+py bump_paths.split_changes(output: 'str') -> 'Tuple[List[str], List[str], List[str]]'
 py bump_paths.unclassified(paths: 'Sequence[str]', rules: 'Sequence[Rule]') -> 'List[str]'
+py bump_paths.version_label_only(diff: 'Sequence[str]') -> 'bool'
 py bump_plan.Row()
 py bump_plan.ci_from(reply: 'Reply', slug: 'str', commit: 'str') -> 'Tuple[str, str]'
 py bump_plan.commit_message(consumer: 'Consumer', tag: 'str', pin: 'str', skipped: 'str' = '') -> 'str'

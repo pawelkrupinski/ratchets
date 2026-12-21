@@ -95,8 +95,8 @@ class Bump:
         try:
             if got.code != 0:
                 raise ValueError(f"git rc {got.code}: {tail(got.text, 2)}")
-            changed, tree = bump_paths.split_changes(got.out)
-            judged = bump_paths.judge(changed, tree, self.run.classes)
+            changed, tree, version = bump_paths.split_changes(got.out)
+            judged = bump_paths.judge(changed, tree, self.run.classes, version)
         except ValueError as error:
             self.say(f"{name}: full parity: cannot read the library diff {label}: {error}")
             return None

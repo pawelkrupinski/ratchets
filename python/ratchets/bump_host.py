@@ -4,7 +4,7 @@ from __future__ import annotations
 import shlex
 from typing import List, Mapping, Optional, Sequence, Tuple
 
-from ratchets.bump_paths import TREE_MARK
+from ratchets.bump_paths import TREE_MARK, VERSION_FILE, VERSION_MARK
 from ratchets.bump_ports import Reply
 from ratchets.seams.tool_files import Files
 from ratchets.tool_process import Captured, Command, Runner
@@ -47,7 +47,8 @@ class RunnerHost:
         """The library's tags fetched into a bare repository of this run, then the paths changed old..new, the mark, the tree of new."""
         git, quoted = f"git --git-dir={shlex.quote(gitdir)}", [shlex.quote(word) for word in (url, old, new)]
         script = (f"set -euo pipefail\ngit init --quiet --bare {shlex.quote(gitdir)}\n{git} fetch --quiet {quoted[0]} '+refs/tags/*:refs/tags/*'\n"
-                  f"{git} diff --name-only {quoted[1]} {quoted[2]}\necho {TREE_MARK}\n{git} ls-tree -r --name-only {quoted[2]}")
+                  f"{git} diff --name-only {quoted[1]} {quoted[2]}\necho {TREE_MARK}\n{git} ls-tree -r --name-only {quoted[2]}\n"
+                  f"echo {VERSION_MARK}\n{git} diff -U0 {quoted[1]} {quoted[2]} -- {VERSION_FILE}")
         return self.ask(["bash", "-c", script], None, LONG * 5)
 
     def git(self, arguments: Sequence[str], cwd: str, seconds: float, text: Optional[str] = None) -> Reply:
