@@ -281,7 +281,7 @@ class SplitTest(unittest.TestCase):
         self.assertIsNone(splits.parse("a reason"))
 
 
-class ExemptionsTest(unittest.TestCase):
+class DesignExemptionsTest(unittest.TestCase):
     def test_a_generic_or_undated_why_is_refused_and_a_specific_one_passes(self) -> None:
         bad = exemptions.parse("effect\ttools/t.py\tyesterday\tneeded for now\n")
         problems = exemptions.row_problems(bad)
