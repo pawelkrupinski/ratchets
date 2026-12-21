@@ -253,7 +253,7 @@ run (exit 2), so no consumer is silently left behind.
 ## Changelog
 ### v0.14.0
 
-- BREAKING (signatures only; every caller still works): `design_measure.modules_of`, `design_languages.python_modules` and
+- BREAKING: signatures only, every caller still works: `design_measure.modules_of`, `design_languages.python_modules` and
   `mobile_modules`, and `nosync_measure.rows` gain optional trailing parameters (`sources`, `cache`). New `measure_cache`:
   a measure of one file is kept under `$RATCHETS_MEASURE_CACHE` (unset = off, the old behaviour), keyed by the file's text and a
   digest of the library's own code, so a process that reads the same text under the same library reads the answer. Used by the Python
