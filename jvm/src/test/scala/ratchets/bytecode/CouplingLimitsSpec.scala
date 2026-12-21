@@ -57,8 +57,7 @@ class CouplingLimitsSpec extends AnyFlatSpec with Matchers {
   }
 
   it should "sit beside the fan-outs output, else beside the rows output" in {
-    val outs = Seq("a/rows", "b/md", "c/edges", "d/fanouts").map(Paths.get(_))
-    CouplingLimits.target(outs) shouldBe Paths.get("d/limits.tsv")
-    CouplingLimits.target(outs.take(2)) shouldBe Paths.get("a/limits.tsv")
+    CouplingLimits.target(Paths.get("a/rows"), Some(Paths.get("d/fanouts"))) shouldBe Paths.get("d/limits.tsv")
+    CouplingLimits.target(Paths.get("a/rows"), None) shouldBe Paths.get("a/limits.tsv")
   }
 }

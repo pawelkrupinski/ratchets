@@ -183,7 +183,7 @@ jvm ratchets.bytecode.CouplingLimits object
 jvm ratchets.bytecode.CouplingLimits.FileName: _
 jvm ratchets.bytecode.CouplingLimits.kinds: Seq[String]
 jvm ratchets.bytecode.CouplingLimits.rows(limits: Limits = _): Seq[String]
-jvm ratchets.bytecode.CouplingLimits.target(outputs: Seq[Path]): Path
+jvm ratchets.bytecode.CouplingLimits.target(rows: Path, fanOuts: Option[Path]): Path
 jvm ratchets.bytecode.CouplingReport object
 jvm ratchets.bytecode.CouplingReport.main --exempted --root
 jvm ratchets.bytecode.CouplingReport.main(args: Array[String]): Unit

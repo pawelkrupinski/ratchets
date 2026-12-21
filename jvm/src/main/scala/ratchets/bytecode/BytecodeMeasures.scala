@@ -117,7 +117,7 @@ object CouplingReport {
     val (graph, layers, exemptions) = (inputs.graph, inputs.layers, inputs.exemptions)
     val outs = a.positional.map(Paths.get(_))
     val dataRows = DataCoupling.all(inputs.data, exemptions)
-    writeLines(CouplingLimits.target(outs), CouplingLimits.rows())
+    writeLines(CouplingLimits.target(outs(0), outs.lift(3)), CouplingLimits.rows())
     writeLines(
       outs(0),
       CouplingBaseline.BaselineHeader ++

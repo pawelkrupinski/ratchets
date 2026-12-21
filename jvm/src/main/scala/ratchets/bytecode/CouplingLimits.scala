@@ -17,7 +17,7 @@ object CouplingLimits {
   val FileName = "limits.tsv"
 
   /** Where the file goes: beside the fan-outs output (the fourth), else beside the rows output (the first). */
-  def target(outputs: Seq[Path]): Path = outputs.lift(3).getOrElse(outputs.head).resolveSibling(FileName)
+  def target(rows: Path, fanOuts: Option[Path]): Path = fanOuts.getOrElse(rows).resolveSibling(FileName)
 
   private val Default = Limits()
 
@@ -47,8 +47,7 @@ object CouplingLimits {
   def kinds: Seq[String] =
     CouplingBaseline.BaselineHeader.collect { case line if line.matches("""#   \S.*""") =>
       val text = line.drop(4).replaceAll("<[^>]*>", "")
-      val head = text.split("""  |: """, 2).head
-      """[a-z][a-z-]+""".r.findAllIn(head).toSeq
+      text.split("""  |: """, 2).toSeq.take(1).flatMap("""[a-z][a-z-]+""".r.findAllIn(_))
     }.flatten.distinct
 
   private def kindRows: Seq[String] = kinds.map(kind => s"kind\t$kind\t\theader")
