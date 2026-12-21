@@ -47,7 +47,11 @@ class DiffRunner(FakeRunner):
         return Captured(0, "\n".join(lines) + "\n", "")
 
 
-VERSION_ONLY = ['-VERSION = "0.27.0"', '+VERSION = "0.28.0"']
+# what `git diff -U0 v0.34.0 v0.35.0 -- python/ratchets/version.py` printed (2026-12-22): its header lines included
+VERSION_ONLY = ["diff --git a/python/ratchets/version.py b/python/ratchets/version.py", "index a5c7f58..b28d71c 100644",
+                "--- a/python/ratchets/version.py", "+++ b/python/ratchets/version.py", "@@ -5 +5 @@ from __future__ import annotations",
+                '-VERSION = "0.27.0"', '+VERSION = "0.28.0"']
+HEADER = VERSION_ONLY[:5]
 
 
 def kind_of(path: str, rules: Sequence[bump_paths.Rule]) -> str:
@@ -183,6 +187,31 @@ def reachable(names: Set[str]) -> Set[str]:
 
 def tracked() -> List[str]:
     return subprocess.run(["git", "ls-files"], cwd=ROOT, capture_output=True, text=True, check=True).stdout.split("\n")[:-1]
+
+
+class VersionLabelTest(unittest.TestCase):
+    """version_label_only: exactly one `VERSION = "..."` line out and one in, nothing else, is the label; each case kills one of its checks."""
+
+    def test_the_label_alone_is_the_label(self):
+        self.assertTrue(bump_paths.version_label_only(VERSION_ONLY))
+
+    def test_a_second_version_line_added_is_not(self):
+        self.assertFalse(bump_paths.version_label_only([*VERSION_ONLY, '+VERSION = "0.29.0"']))
+
+    def test_two_version_lines_added_and_none_removed_is_not(self):
+        self.assertFalse(bump_paths.version_label_only([*HEADER, '+VERSION = "0.28.0"', '+VERSION = "0.29.0"']))
+
+    def test_two_version_lines_removed_and_none_added_is_not(self):
+        self.assertFalse(bump_paths.version_label_only([*HEADER, '-VERSION = "0.27.0"', '-VERSION = "0.28.0"']))
+
+    def test_the_label_replaced_by_another_line_is_not(self):
+        self.assertFalse(bump_paths.version_label_only([*HEADER, '-VERSION = "0.27.0"', "+DEBUG = True"]))
+
+    def test_code_after_the_label_on_its_line_is_not(self):
+        self.assertFalse(bump_paths.version_label_only([*HEADER, '-VERSION = "0.27.0"', '+VERSION = "0.28.0"; import os']))
+
+    def test_no_changed_line_is_not(self):
+        self.assertFalse(bump_paths.version_label_only(HEADER))
 
 
 class LibraryDriftTest(unittest.TestCase):
