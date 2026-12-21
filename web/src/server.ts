@@ -12,7 +12,7 @@ import type { WebConfig } from "./config.ts";
 import { nodeGit } from "./git.ts";
 import { gitLibrary } from "./library.ts";
 import { Monitor } from "./monitor.ts";
-import { cacheDirectory, configDirectory, configFile } from "./paths.ts";
+import { cacheDirectory, configDirectory, configFile, libraryRepository } from "./paths.ts";
 import { renderPage } from "./render.ts";
 
 const WEB_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -88,7 +88,7 @@ async function main(): Promise<void> {
     git: nodeGit,
     cache: fileCache(cacheDirectory(process.env, settings.cacheDir, home)),
     ci: ghCi(runGh),
-    library: gitLibrary(nodeGit, dirname(WEB_ROOT)),
+    library: gitLibrary(nodeGit, libraryRepository(process.env, dirname(WEB_ROOT))),
     readConfig: () => loadConfig(file, home),
     fiveMinuteLoad: () => loadavg()[FIVE_MINUTE_LOAD],
     now: Date.now,

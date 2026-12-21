@@ -9,7 +9,7 @@ import { importConsumers, parseWebConfig } from "../src/config.ts";
 import { nodeGit } from "../src/git.ts";
 import { Monitor } from "../src/monitor.ts";
 import type { Point } from "../src/monitor.ts";
-import { configFile } from "../src/paths.ts";
+import { configFile, libraryRepository } from "../src/paths.ts";
 import { measureCommit } from "../src/measure.ts";
 import { viewPin } from "../src/library.ts";
 import { pinText, renderPage, summaryHtml } from "../src/render.ts";
@@ -63,6 +63,11 @@ test("config rows: projects, settings, defaults and errors", () => {
   assert.throws(() => parseWebConfig("alpha\tcolour\tred\n", "/h"), /unknown key/);
   assert.throws(() => parseWebConfig("alpha\tbranch\tmain\n", "/h"), /no path row/);
   assert.equal(importConsumers("*\troot\t~/x\nc\trepo\t~/c\nc\tpin\tsubmodule v\n", "/h").projects[0].path, "/h/c");
+});
+
+test("the library's tags come from RATCHETS_WEB_LIBRARY, else the checkout the page runs from", () => {
+  assert.equal(libraryRepository({ RATCHETS_WEB_LIBRARY: "/data/library.git" }, "/checkout"), "/data/library.git");
+  assert.equal(libraryRepository({}, "/checkout"), "/checkout");
 });
 
 test("the config file comes from the flag, the environment, XDG_CONFIG_HOME, then the home", () => {

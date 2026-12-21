@@ -1,0 +1,67 @@
+#!/usr/bin/env bash
+# What bin/ratchets-web-install does about releases: keep a bare clone of this checkout's tags (the page reads its release tags from it),
+# export one tag with `git archive` into <data>/<tag>, and repoint <data>/current at it atomically. Prints the chosen release as a last
+# line `tag <name>`; with --print it shows each command (as `$ ...`) and changes nothing.
+#   bin/ratchets-web-release --data DIR [--ref TAG] [--upgrade] [--print]
+#   --ref      the release (default: the latest v*.*.* tag)
+#   --upgrade  fetch the origin's tags first
+set -euo pipefail
+source_clone="$(cd "$(dirname "$0")/.." && pwd)"
+data="" ref="" upgrade=no print=no
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --print) print=yes ;;
+    --upgrade) upgrade=yes ;;
+    --data | --ref) printf -v "${1#--}" '%s' "${2:?$1 needs a value}"; shift ;;
+    *) echo "unknown argument: $1" >&2; exit 2 ;;
+  esac
+  shift
+done
+[ -n "$data" ] || { echo "--data DIR is required" >&2; exit 2; }
+library="$data/library.git"
+
+sync_library() { # this checkout's tags (and the origin's, on --upgrade) into the bare clone
+  if [ "$print" = yes ]; then
+    [ -d "$library" ] || printf '$ git clone --quiet --bare %s %s\n' "$source_clone" "$library"
+    return 0
+  fi
+  [ -d "$library" ] || git clone --quiet --bare "$source_clone" "$library"
+  local origin
+  origin="$(git -C "$source_clone" remote get-url origin 2>/dev/null || true)"
+  if [ -n "$origin" ]; then git --git-dir "$library" remote set-url origin "$origin" 2>/dev/null || git --git-dir "$library" remote add origin "$origin"; fi
+  git --git-dir "$library" fetch --quiet --tags "$source_clone" 'refs/tags/*:refs/tags/*' || echo "could not read the tags of $source_clone" >&2
+  [ "$upgrade" = no ] || [ -z "$origin" ] || git --git-dir "$library" fetch --quiet --tags origin || echo "could not fetch the origin's tags; using the tags held here" >&2
+}
+
+choose_release() { # the tag: --ref, else the latest v*.*.*
+  local repository=(--git-dir "$library") # --print before the first install reads the checkout's own tags
+  [ -d "$library" ] || repository=(-C "$source_clone")
+  tag="${ref:-$(git "${repository[@]}" tag --list 'v[0-9]*.[0-9]*.[0-9]*' --sort=-v:refname | head -1)}"
+  [ -n "$tag" ] || { echo "no release tag (v*.*.*) in ${repository[1]}" >&2; exit 2; }
+  git "${repository[@]}" rev-parse --verify --quiet "refs/tags/$tag^{commit}" >/dev/null || { echo "no release tag $tag" >&2; exit 2; }
+}
+
+export_release() { # <data>/<tag> from the tag's tree, once: a tag never changes
+  local target="$data/$tag" staging="$data/$tag.staging.$$"
+  if [ "$print" = yes ]; then
+    printf '$ git --git-dir %s archive %s | tar -x -C %s  (then mv to %s)\n' "$library" "$tag" "$staging" "$target"
+  elif [ ! -d "$target" ]; then
+    mkdir -p "$staging"
+    git --git-dir "$library" archive "$tag" | tar -x -C "$staging"
+    mv "$staging" "$target"
+  fi
+}
+
+repoint_current() { # atomic: a new link beside `current`, renamed over it
+  local link="$data/current.new.$$"
+  if [ "$print" = yes ]; then printf '$ ln -s %s %s && rename over %s\n' "$data/$tag" "$link" "$data/current"; return 0; fi
+  ln -s "$data/$tag" "$link"
+  python3 -c 'import os, sys; os.replace(sys.argv[1], sys.argv[2])' "$link" "$data/current"
+}
+
+[ "$print" = yes ] || mkdir -p "$data"
+sync_library
+choose_release
+export_release
+repoint_current
+printf 'tag %s\n' "$tag"

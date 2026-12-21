@@ -1,21 +1,27 @@
 #!/usr/bin/env bash
 # Installs the web page as a service of the user's own: a launchd agent plus a watchdog agent on macOS, a systemd --user unit plus a
-# watchdog timer on Linux. Paths come from this machine at install time (HOME, the node on PATH, this checkout).
-#   bin/ratchets-web-install [--print] [--uninstall] [--label NAME] [--port N] [--node PATH] [--config FILE] [--platform macos|linux]
+# watchdog timer on Linux. The service runs a RELEASE, never this working tree: the chosen tag is exported with `git archive` into
+# $XDG_DATA_HOME/ratchets/web/<tag> (default ~/.local/share/...), a `current` symlink there is repointed atomically, and the units name
+# `current`. Release tags are read from the installer's own bare clone, $XDG_DATA_HOME/ratchets/web/library.git, so nothing the service
+# reads lives in this checkout (a branch switch or rebase here cannot break it). Paths come from this machine at install time.
+#   bin/ratchets-web-install [--print] [--uninstall] [--upgrade] [--ref TAG] [--label NAME] [--port N] [--node PATH] [--config FILE] [--platform macos|linux]
+#   --ref         the release to install (default: the latest v*.*.* tag)
+#   --upgrade     fetch the origin's tags, install the latest release and restart the service
 #   --print       show every file it would write (and each command) instead of doing it
 #   --uninstall   stop and remove what an install wrote
 #   --label       the service's name (default ratchets-web); the watchdog is <label>-watchdog
 #   --port        the page's port, for the watchdog's probe (default 8795; set the same `port` row in web.tsv)
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
-label=ratchets-web port=8795 node="" config="" platform="" print=no uninstall=no
+label=ratchets-web port=8795 node="" config="" platform="" ref="" print=no uninstall=no upgrade=no
 
 parse_arguments() {
   while [ $# -gt 0 ]; do
     case "$1" in
       --print) print=yes ;;
       --uninstall) uninstall=yes ;;
-      --label | --port | --node | --config | --platform) set_option "${1#--}" "${2:?$1 needs a value}"; shift ;;
+      --upgrade) upgrade=yes ;;
+      --label | --port | --node | --config | --platform | --ref) set_option "${1#--}" "${2:?$1 needs a value}"; shift ;;
       *) echo "unknown argument: $1" >&2; exit 2 ;;
     esac
     shift
@@ -37,6 +43,9 @@ detect_platform() {
 parse_arguments "$@"
 detect_node
 detect_platform
+data="${XDG_DATA_HOME:-$HOME/.local/share}/ratchets/web"
+library="$data/library.git"
+current="$data/current"
 args=""
 [ -z "$config" ] || args="--config $config"
 url="http://127.0.0.1:$port"
@@ -49,6 +58,13 @@ act() { # a command to run (or show)
 }
 remove() {
   if [ "$print" = yes ]; then printf 'rm %s\n' "$1"; else rm -f "$1"; fi
+}
+
+install_release() { # exports the release and repoints `current`; sets $tag
+  local out
+  out="$("$root/bin/ratchets-web-release" --data "$data" ${ref:+--ref "$ref"} $([ "$upgrade" = no ] || echo --upgrade) $([ "$print" = no ] || echo --print))"
+  grep -v '^tag ' <<<"$out" || true
+  tag="$(sed -n 's/^tag //p' <<<"$out")"
 }
 
 macos_plist() { # label, program arguments (xml), extra keys (xml), log stem
@@ -75,11 +91,11 @@ install_macos() {
     act launchctl bootout "$domain/$label-watchdog"; act launchctl bootout "$domain/$label"
     remove "$dog"; remove "$main"; return
   fi
-  local start_args="<string>/bin/sh</string><string>$root/web/service/start.sh</string>"
+  local start_args="<string>/bin/sh</string><string>$current/web/service/start.sh</string>"
   for word in $args; do start_args="$start_args<string>$word</string>"; done
-  local node_env="<key>RATCHETS_WEB_NODE</key><string>$node</string>"
+  local node_env="<key>RATCHETS_WEB_NODE</key><string>$node</string><key>RATCHETS_WEB_LIBRARY</key><string>$library</string>"
   macos_plist "$label" "$start_args" "<key>RunAtLoad</key><true/><key>KeepAlive</key><true/><key>ExitTimeOut</key><integer>20</integer>" "$label" "$node_env" | emit "$main"
-  local dog_args="<string>/bin/sh</string><string>$root/web/service/watchdog.sh</string>"
+  local dog_args="<string>/bin/sh</string><string>$current/web/service/watchdog.sh</string>"
   local dog_env="<key>RATCHETS_WEB_URL</key><string>$url</string><key>RATCHETS_WEB_RESTART</key><string>launchctl kickstart -k $domain/$label</string>"
   macos_plist "$label-watchdog" "$dog_args" "<key>RunAtLoad</key><true/><key>StartInterval</key><integer>30</integer>" "$label-watchdog" "$dog_env" | emit "$dog"
   [ "$print" = yes ] || mkdir -p "$HOME/Library/Logs/ratchets-web"
@@ -100,7 +116,8 @@ Description=ratchets web page
 
 [Service]
 Environment=RATCHETS_WEB_NODE=$node
-ExecStart=/bin/sh $root/web/service/start.sh $args
+Environment=RATCHETS_WEB_LIBRARY=$library
+ExecStart=/bin/sh $current/web/service/start.sh $args
 Restart=always
 TimeoutStopSec=20
 
@@ -115,7 +132,7 @@ Description=ratchets web page watchdog
 Type=oneshot
 Environment=RATCHETS_WEB_URL=$url
 Environment="RATCHETS_WEB_RESTART=systemctl --user restart $label.service"
-ExecStart=/bin/sh $root/web/service/watchdog.sh
+ExecStart=/bin/sh $current/web/service/watchdog.sh
 UNIT
   emit "$units/$label-watchdog.timer" <<UNIT
 [Unit]
@@ -132,4 +149,5 @@ UNIT
   act systemctl --user enable --now "$label.service" "$label-watchdog.timer"
 }
 
+[ "$uninstall" = yes ] || install_release
 case "$platform" in macos) install_macos ;; linux) install_linux ;; *) echo "unknown platform $platform" >&2; exit 2 ;; esac

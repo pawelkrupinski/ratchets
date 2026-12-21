@@ -20,3 +20,8 @@ export function configFile(env: Environment, args: string[], home: string = home
 export function cacheDirectory(env: Environment, configured: string | null, home: string = homedir()): string {
   return configured ?? join(env.XDG_CACHE_HOME ?? join(home, ".cache"), "ratchets-web");
 }
+
+/** The git repository that holds the library's release tags: RATCHETS_WEB_LIBRARY (the installer's own bare clone), else the checkout the page runs from. */
+export function libraryRepository(env: Environment, checkout: string): string {
+  return env.RATCHETS_WEB_LIBRARY ?? checkout;
+}

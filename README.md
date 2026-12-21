@@ -340,12 +340,21 @@ marked. The page knows no project: everything comes from a local config and from
 - Refresh every `refresh-minutes` (git runs under `nice -n 19`), skipped while the 5-minute load average is at `load-limit` or more (the
   page says "stale since"). Results are cached by (project, commit, page version). "Could not measure" is its own state, per project.
 - Run it on another machine: clone the library, write `web.tsv` (copy `web/example/web.tsv`), try `node web/bin/ratchets-web.mjs`, then
-  `bin/ratchets-web-install [--label NAME] [--port N] [--config FILE]`: a launchd agent plus a watchdog agent on macOS, a systemd `--user`
+  `bin/ratchets-web-install [--ref TAG] [--upgrade] [--label NAME] [--port N] [--config FILE]`: a launchd agent plus a watchdog agent on macOS, a systemd `--user`
   unit (`Restart=always`) plus a watchdog timer on Linux, paths filled from the machine; `--print` shows every file and command without
-  writing, `--uninstall` stops and removes. The watchdog probes `/healthz` over HTTP every 30 s and restarts after two failed probes.
+  writing, `--uninstall` stops and removes the units (the releases stay). The service runs a release, never the working tree: the installer keeps a bare clone
+  `$XDG_DATA_HOME/ratchets/web/library.git` (default `~/.local/share/ratchets/web/`; the page reads its release tags from it, `RATCHETS_WEB_LIBRARY`), exports the
+  tag (default the latest `v*.*.*`, or `--ref`) with `git archive` into `<tag>/` beside it, repoints `current` at it atomically, and the units name `current`, so a
+  branch switch or rebase in this checkout cannot break the running page. `--upgrade` fetches the origin's tags, installs the latest and restarts. The watchdog probes `/healthz` over HTTP every 30 s and restarts after two failed probes.
   The server stops its refresh timer and closes on SIGTERM.
 
 ## Changelog
+### v0.24.0
+
+- BREAKING: none (additive). `bin/ratchets-web-install` installs a release (`git archive` of the tag into `~/.local/share/ratchets/web/<tag>`, an atomically repointed `current`
+  link, its own `library.git` for the release tags; `--ref`, `--upgrade`), so the units never name the working tree; CI sets node up for the ratchets job too, which runs
+  the JS gate over `web/`.
+
 ### v0.23.0
 
 - BREAKING: none (additive). The results artifact: `python3 -m ratchets.results` writes one versioned JSON (schema

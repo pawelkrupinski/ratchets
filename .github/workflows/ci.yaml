@@ -35,6 +35,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
+      # bin/test runs the python suites, then the web page's node tests, then sbt; the web step by itself first so a red names it
+      - name: web page node tests
+        run: node --test web/test/
       - run: bin/test
   private-names:
     runs-on: ubuntu-latest
@@ -67,6 +70,10 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      # bin/ratchets runs the JS gate (ratchets.js_quality) over web/: eslint 10 needs node 20.19, 22.13 or 24
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
       - name: gate base, then the ratchets over base..sha
         env:
           GITHUB_TOKEN: ${{ github.token }}
