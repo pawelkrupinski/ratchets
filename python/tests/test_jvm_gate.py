@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import os
 import unittest
-from typing import Dict, Optional, Tuple
+from typing import Tuple
 
 from scratch_git import ScratchRepositoryCase
 

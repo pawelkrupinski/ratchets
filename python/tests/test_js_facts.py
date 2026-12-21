@@ -94,18 +94,22 @@ def normal(summary: object) -> object:
     return json.loads(json.dumps(summary))  # tuples as lists, as the expectation compares
 
 
+def mutated(scratch: str, old: str, new: str) -> None:
+    """The one facts*.js file of `scratch` holding `old` exactly once, with `new` in its place."""
+    holders = [path for path in sorted(pathlib.Path(scratch).glob("facts*.js")) if path.read_text(encoding="utf-8").count(old) == 1]
+    if len(holders) != 1:
+        raise AssertionError(f"mutant text not exactly once in exactly one facts*.js: {old!r}")
+    holders[0].write_text(holders[0].read_text(encoding="utf-8").replace(old, new), encoding="utf-8")
+
+
 def mutant_reads(name: str) -> object:
     old, new = MUTANTS[name]
     with tempfile.TemporaryDirectory() as work:
         scratch = os.path.join(work, "js-quality")
         shutil.copytree(FACTS.parent, scratch, ignore=shutil.ignore_patterns("node_modules"))
-        facts = os.path.join(scratch, "facts.js")
-        holders = [path for path in sorted(pathlib.Path(scratch).glob("facts*.js")) if old in path.read_text(encoding="utf-8")]
-        if len(holders) != 1 or holders[0].read_text(encoding="utf-8").count(old) != 1:
-            raise AssertionError(f"mutant text not in exactly one facts*.js, exactly once: {old!r}")
-        holders[0].write_text(holders[0].read_text(encoding="utf-8").replace(old, new), encoding="utf-8")
+        mutated(scratch, old, new)
         try:
-            return normal(read_facts(facts, work))
+            return normal(read_facts(os.path.join(scratch, "facts.js"), work))
         except AssertionError as crash:
             return f"crashed: {crash}"
 
