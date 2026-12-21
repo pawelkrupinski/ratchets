@@ -27,3 +27,4 @@ beta	subject	Sync the vendored ratchets library to {tag}
 beta	trailer	Co-Authored-By: Some Author <author@example.invalid>
 beta	land	scripts/land-this-branch
 beta	timeout	3600
+beta	owner	the-session-that-moves-beta

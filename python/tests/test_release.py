@@ -46,7 +46,7 @@ class World(RecordingRunner):
 
 def run(world: World, tag: str = "v0.27.0"):
     said: List[str] = []
-    code = release_cli.release(RunnerHost(world, Files.here(), {}), "/repo", tag, said.append)
+    code = release_cli.release(RunnerHost(world, Files.here(), {}, 1), "/repo", tag, said.append)
     return code, "\n".join(said)
 
 
@@ -116,7 +116,7 @@ class ReleaseTest(unittest.TestCase):
 
     def test_check_tag_for_ci_passes_a_matching_tag_and_fails_a_hand_made_one(self):
         said: List[str] = []
-        host = RunnerHost(World(), Files.here(), {})
+        host = RunnerHost(World(), Files.here(), {}, 1)
         self.assertEqual(0, release_cli.check(host, "/repo", "v0.27.0", said.append))
         self.assertEqual(1, release_cli.check(host, "/repo", "v0.26.4", said.append))
         self.assertIn("tag v0.26.4 refused", said[-1])
@@ -124,7 +124,7 @@ class ReleaseTest(unittest.TestCase):
     def test_check_tag_that_cannot_read_the_commit_is_could_not_tell(self):
         world = World()
         world.failing = lambda argv: argv[:2] == ["git", "show"]
-        self.assertEqual(2, release_cli.check(RunnerHost(world, Files.here(), {}), "/repo", "v0.27.0", lambda line: None))
+        self.assertEqual(2, release_cli.check(RunnerHost(world, Files.here(), {}, 1), "/repo", "v0.27.0", lambda line: None))
 
     def test_the_pure_gate(self):
         self.assertEqual("0.27.0", release_gate.version_of_file(VERSION_PY))

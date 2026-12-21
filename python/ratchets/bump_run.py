@@ -9,7 +9,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Callable, Dict, List, Optional, Sequence
 
-from ratchets import bump_plan
+from ratchets import bump_lock, bump_plan
 from ratchets.bump_plan import COULD_NOT_TELL, Row, fill, tail
 from ratchets.bump_ports import Host, Reply
 from ratchets.bump_table import Consumer
@@ -34,6 +34,8 @@ class Run:
     library_url: str
     deadline: float
     land: bool
+    locks: str = ""
+    owner: str = ""
 
 
 class Bump:
@@ -49,7 +51,13 @@ class Bump:
         self.pin = pin
         if pin == self.run.tag:
             return Row(self.consumer.name, "skipped", f"{pin} (already at)", result="already at")
-        return self.start() or self.move()
+        refused = bump_lock.take(self.host, self.run.locks, self.consumer.name, self.run.tag, self.run.owner, int(self.now()), self.say)
+        if refused:
+            return Row(self.consumer.name, "stopped", pin, result=refused)
+        try:
+            return self.start() or self.move()
+        finally:
+            bump_lock.release(self.host, self.run.locks, self.consumer.name)
 
     def move(self) -> Row:
         """The steps on the made worktree: before, the pin, the parity, the staging with the checks, the commit."""

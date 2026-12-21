@@ -1,6 +1,6 @@
 """BUMP EVERY REPOSITORY THAT PINS THIS LIBRARY to one release, in one command (python3 -m ratchets.bump_cli; bin/ratchets-bump):
 
-  bin/ratchets-bump [TAG] [--consumers FILE] [--repo NAME ...] [--land] [--library-url URL]
+  bin/ratchets-bump [TAG] [--consumers FILE] [--repo NAME ...] [--owner TEXT] [--land] [--library-url URL]
 
 TAG is a release tag `vX.Y.Z`; none means the LATEST release of the library's origin (the highest semantic version of its
 `git ls-remote --tags`, a tag that is no release ignored; the chosen tag is printed). The consumers are the rows of a LOCAL table
@@ -13,12 +13,16 @@ TAG is a release tag `vX.Y.Z`; none means the LATEST release of the library's or
      a CI that cannot be read is exit 2);
   3. per repository (two at once, each bounded): a worktree from origin/main, the pin moved, its parity steps (any
      difference stops that repository with the output), its checks, one commit; a repository already at the tag is skipped;
+  3b. a row with an `owner` is refused unless the caller is that owner (`--owner`, else RATCHETS_BUMP_OWNER); and a repository is
+     bumped by one run at a time: a lock per repository under ~/.cache/ratchets-bump/locks (bump_lock.py) refuses a second, naming
+     the holder, and is taken over when its process is dead;
   4. only with --land are the commits landed, each by the repository's own `land` rows; without it the command prints each one.
 
 Prints a summary table. Exit 0 all moved or already there, 1 a repository stopped or the tag was refused, 2 could not tell."""
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -37,6 +41,7 @@ from ratchets.tool_process import SubprocessRunner, environment
 LIBRARY_SLUG = "pawelkrupinski/ratchets"
 DEFAULT_TABLE = "~/.config/ratchets/consumers.tsv"
 RUNS = "~/.cache/ratchets-bump"
+OWNER_ENV = "RATCHETS_BUMP_OWNER"
 WORKERS = 2  # repositories bumped at once
 
 
@@ -78,8 +83,15 @@ def judge_tag(host: Host, requested: Optional[str], url: str, say: Callable[[str
     return tag, commits, verdict
 
 
+def owner_refusal(consumer: Consumer, caller: str) -> Optional[str]:
+    """Why the caller may not move this pin: its row names another owner. None when it names none or names the caller."""
+    if not consumer.owner or consumer.owner == caller:
+        return None
+    return f"owned by {consumer.owner}, not {caller or 'an unnamed caller'} (--owner / {OWNER_ENV})"
+
+
 def bump_all(host: Host, table: Table, requested: Optional[str], only: Sequence[str], land: bool, *, now: Callable[[], float],
-             say: Callable[[str], None], library_url: str, runs_root: str) -> int:
+             say: Callable[[str], None], library_url: str, runs_root: str, owner: str = "") -> int:
     """The whole command. `now` is read once, at the start: the run's folder name and every deadline."""
     started = now()
     try:
@@ -93,7 +105,13 @@ def bump_all(host: Host, table: Table, requested: Optional[str], only: Sequence[
     chosen = [consumer for consumer in table.consumers if not only or consumer.name in only]
 
     def one(consumer: Consumer) -> bump_plan.Row:
-        run = Run(tag, dict(commits), f"{runs_root}/{tag}-{int(started)}/{consumer.name}", library_url, started + consumer.timeout, land)
+        if consumer.owner:
+            say(f"ratchets-bump: {consumer.name} is owned by {consumer.owner}")
+        refused = owner_refusal(consumer, owner)
+        if refused:
+            return bump_plan.Row(consumer.name, "stopped", result=refused)
+        run = Run(tag, dict(commits), f"{runs_root}/{tag}-{int(started)}/{consumer.name}", library_url, started + consumer.timeout, land,
+                  f"{runs_root}/locks", owner)
         return Bump(host, consumer, run, now, say).go()
 
     with ThreadPoolExecutor(max_workers=WORKERS) as pool:
@@ -107,6 +125,7 @@ def parser() -> argparse.ArgumentParser:
     ap.add_argument("tag", nargs="?", metavar="TAG", help="a release tag vX.Y.Z; omitted: the latest release")
     ap.add_argument("--consumers", default=DEFAULT_TABLE, metavar="FILE", help=f"the consumer table (default {DEFAULT_TABLE})")
     ap.add_argument("--repo", action="append", default=[], metavar="NAME", help="only this consumer (repeatable)")
+    ap.add_argument("--owner", default=None, metavar="TEXT", help=f"who is bumping (default ${OWNER_ENV}); a consumer whose row names another owner is refused")
     ap.add_argument("--land", action="store_true", help="land each commit through the consumer's own `land` rows")
     ap.add_argument("--library-url", default=f"https://github.com/{LIBRARY_SLUG}", help="where the library's tags and clone come from")
     return ap
@@ -130,8 +149,10 @@ def main(argv: Sequence[str]) -> int:
     except (OSError, ValueError) as error:
         print(f"ratchets-bump: could not use the consumer table {args.consumers}: {error}", file=sys.stderr)
         return EXIT_UNREAD
-    return bump_all(RunnerHost(SubprocessRunner(), files, env), table, args.tag, args.repo, args.land, now=time.time,
-                    say=lambda line: print(line, flush=True), library_url=args.library_url, runs_root=bump_table.expand(RUNS, home))
+    host = RunnerHost(SubprocessRunner(), files, env, os.getpid())
+    return bump_all(host, table, args.tag, args.repo, args.land, now=time.time, say=lambda line: print(line, flush=True),
+                    library_url=args.library_url, runs_root=bump_table.expand(RUNS, home),
+                    owner=args.owner if args.owner is not None else env.get(OWNER_ENV, ""))
 
 
 if __name__ == "__main__":

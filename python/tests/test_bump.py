@@ -189,17 +189,19 @@ def workspace() -> Files:
 
 def at(old: str, **kwargs: Any) -> FakeRunner:
     commits = release_commits(LS_REMOTE)
+    kwargs["fail"] = {"hostname": (0, "laptop\n"), **kwargs.get("fail", {})}  # this process runs on `laptop`
     return FakeRunner(pins={"/work/service-a": f"160000 commit {commits[old]}\tvendor/ratchets", "/work/service-b": f"{old}\n"}, **kwargs)
 
 
-def host_of(runner: FakeRunner) -> RunnerHost:
-    return RunnerHost(runner, workspace(), {"PATH": "/bin"})
+def host_of(runner: FakeRunner, files: Optional[Files] = None) -> RunnerHost:
+    return RunnerHost(runner, files or workspace(), {"PATH": "/bin"}, 4242)
 
 
-def bump(runner: FakeRunner, tag: Optional[str] = "v0.10.0", only: Sequence[str] = (), land: bool = False, table_text: str = TABLE):
+def bump(runner: FakeRunner, tag: Optional[str] = "v0.10.0", only: Sequence[str] = (), land: bool = False, table_text: str = TABLE,
+         files: Optional[Files] = None, owner: str = ""):
     said: List[str] = []
-    code = bump_cli.bump_all(host_of(runner), bump_table.parse_table(table_text, "/h"), tag, only, land, now=lambda: 1000.0,
-                             say=said.append, library_url="https://example.invalid/lib", runs_root="/runs")
+    code = bump_cli.bump_all(host_of(runner, files), bump_table.parse_table(table_text, "/h"), tag, only, land, now=lambda: 1000.0,
+                             say=said.append, library_url="https://example.invalid/lib", runs_root="/runs", owner=owner)
     return code, "\n".join(said)
 
 
@@ -354,6 +356,112 @@ class MoveTest(unittest.TestCase):
         for command in steps:
             self.assertEqual(command.env["TMPDIR"], "/runs/v0.10.0-1000/service-b/tmp")
             self.assertEqual(command.env["JAVA_TOOL_OPTIONS"], "-Djava.io.tmpdir=/runs/v0.10.0-1000/service-b/tmp")
+
+
+HOLDER_TEXT = "pid=777\nhost=laptop\ntag=v0.9.9\nstart=500\nowner=other-session\n"
+LOCK = "/runs/locks/service-b"
+
+
+def locked(text: Optional[str] = HOLDER_TEXT) -> Files:
+    files = workspace()
+    files.make_directories(LOCK)
+    if text is not None:
+        files.write_text(f"{LOCK}/holder", text)
+    return files
+
+
+class OwnerTest(unittest.TestCase):
+    OWNED = TABLE + "\nservice-b\towner\tmovies-session"
+
+    def test_the_owner_row_is_read_and_optional(self):
+        first, second = bump_table.parse_table(self.OWNED, "/h").consumers
+        self.assertEqual((first.owner, second.owner), ("", "movies-session"))
+
+    def test_another_caller_is_refused_and_the_owner_is_named(self):
+        runner = at("v0.8.1")
+        for caller in ("", "coordination-session"):
+            with self.subTest(caller):
+                code, said = bump(runner, only=["service-b"], table_text=self.OWNED, owner=caller)
+                self.assertEqual(code, 1)
+                self.assertIn("owned by movies-session", said)
+                self.assertEqual(runner.ran_text("worktree add"), [], "no worktree for a refused consumer")
+
+    def test_the_owner_may_bump_and_the_owner_is_printed(self):
+        code, said = bump(at("v0.8.1"), only=["service-b"], table_text=self.OWNED, owner="movies-session")
+        self.assertEqual(code, 0)
+        self.assertIn("service-b is owned by movies-session", said)
+
+    def test_a_row_with_no_owner_takes_any_caller(self):
+        self.assertEqual(bump(at("v0.8.1"), only=["service-a"], table_text=self.OWNED, owner="anyone")[0], 0)
+
+
+class LockTest(unittest.TestCase):
+    def test_a_live_lock_refuses_and_names_its_holder_and_is_left_alone(self):
+        runner, files = at("v0.8.1"), locked()
+        code, said = bump(runner, only=["service-b"], files=files)
+        self.assertEqual(code, 1)
+        self.assertIn("another bump of service-b is running (pid 777 on laptop, bumping to v0.9.9", said)
+        self.assertIn("owner other-session", said)
+        self.assertEqual(runner.ran_text("sync-tree"), [], "nothing moved")
+        self.assertEqual(files.read_text(f"{LOCK}/holder"), HOLDER_TEXT, "the holder's lock is still its own")
+
+    def test_a_holder_on_another_host_cannot_be_judged_dead_and_refuses(self):
+        runner = at("v0.8.1", fail={"kill -0": (1, "")})
+        code, said = bump(runner, only=["service-b"], files=locked(HOLDER_TEXT.replace("laptop", "elsewhere")))
+        self.assertEqual((code, "another bump of service-b is running" in said), (1, True))
+
+    def test_a_lock_with_no_holder_record_refuses(self):
+        code, said = bump(at("v0.8.1"), only=["service-b"], files=locked(None))
+        self.assertEqual((code, "no readable holder record" in said), (1, True))
+
+    def test_a_dead_holders_lock_is_reported_and_taken_over(self):
+        runner, files = at("v0.8.1", fail={"kill -0 777": (1, "no such process")}), locked()
+        code, said = bump(runner, only=["service-b"], files=files)
+        self.assertEqual(code, 0, said)
+        self.assertIn("a dead process: taken over", said)
+        self.assertTrue(runner.ran_text("sync-tree"))
+        self.assertFalse(files.exists(LOCK), "released when the bump is over")
+
+    def test_the_lock_names_the_bump_while_it_runs_and_is_released_after_a_clean_one(self):
+        files, seen = workspace(), []
+        runner = at("v0.8.1")
+        original = runner.answer_checkout
+
+        def watching(command: Command, text: str) -> Captured:
+            if "sync-tree" in text:
+                seen.append(files.read_text(f"{LOCK}/holder"))
+            return original(command, text)
+
+        runner.answer_checkout = watching  # type: ignore[method-assign]
+        self.assertEqual(bump(runner, only=["service-b"], files=files, owner="me")[0], 0)
+        self.assertEqual(seen, ["pid=4242\nhost=laptop\ntag=v0.10.0\nstart=1000\nowner=me\n"])
+        self.assertFalse(files.exists(LOCK))
+
+    def test_the_lock_is_released_when_the_bump_stops(self):
+        for why, fail in (("parity differs", {"compare rows": (1, "differs")}), ("worktree not made", {"worktree add": (1, "no")})):
+            with self.subTest(why):
+                files = workspace()
+                self.assertEqual(bump(at("v0.8.1", fail=fail), only=["service-b"], files=files)[0], 1)
+                self.assertFalse(files.exists(LOCK))
+
+    def test_a_consumer_already_at_the_tag_takes_no_lock(self):
+        files = locked()
+        self.assertEqual(bump(at("v0.10.0"), only=["service-b"], files=files)[0], 0)
+
+    def test_a_crash_inside_the_bump_still_releases_the_lock(self):
+        files, runner = workspace(), at("v0.8.1")
+
+        original = runner.answer_checkout
+
+        def crashing(command: Command, text: str) -> Captured:
+            if "sync-tree" in text:
+                raise RuntimeError("boom")
+            return original(command, text)
+
+        runner.answer_checkout = crashing  # type: ignore[method-assign]
+        with self.assertRaises(RuntimeError):
+            bump(runner, only=["service-b"], files=files)
+        self.assertFalse(files.exists(LOCK))
 
 
 if __name__ == "__main__":

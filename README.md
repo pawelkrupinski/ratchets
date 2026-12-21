@@ -270,11 +270,14 @@ A consumer compiles the library's `jvm/src/main/resources` into the same module 
 ## Bumping every consumer (`bin/ratchets-bump`)
 
 One command moves every repository that pins the library to a release: `bin/ratchets-bump [TAG] [--consumers FILE] [--repo NAME ...]
-[--land]`. No TAG is the latest release (the highest `vX.Y.Z` of the library's origin; other tags are ignored; the chosen tag is
+[--owner TEXT] [--land]`. No TAG is the latest release (the highest `vX.Y.Z` of the library's origin; other tags are ignored; the chosen tag is
 printed), a TAG is that version; every consumer of the table is covered unless `--repo` narrows it. The tag must exist and the
 library's CI for its commit must be green. Per consumer (two at once, each bounded): a worktree from origin/main, the pin moved,
 the consumer's parity steps (any difference stops that consumer with the output), its checks, one commit; only `--land` runs its
-`land` rows. A summary table; exit 0 done, 1 a consumer stopped or the tag was refused, 2 could not tell.
+`land` rows. A consumer row's optional `owner` names who moves that pin: it is printed, and the row is refused unless the caller
+passes `--owner` (or RATCHETS_BUMP_OWNER) with it. One bump per consumer at a time: a lock directory per consumer under
+`~/.cache/ratchets-bump/locks/` (pid, host, tag, start, owner) is taken before the worktree and released on every exit; a live one
+refuses naming its holder, a dead pid's is reported and taken over. A summary table; exit 0 done, 1 a consumer stopped or the tag was refused, 2 could not tell.
 
 The consumers are rows of a LOCAL table (default `~/.config/ratchets/consumers.tsv`), never in this repository:
 `consumers/ratchets-bump.example.tsv` is a commented example with placeholder names, `python/ratchets/bump_table.py` documents
@@ -376,6 +379,15 @@ marked. The page knows no project: everything comes from a local config and from
   The server stops its refresh timer and closes on SIGTERM.
 
 ## Changelog
+### v0.27.0
+
+- BREAKING: `bump_cli.bump_all` gained the keyword `owner` (default empty), and `bump_host.RunnerHost` takes the process's `pid` (no caller outside `bump_cli` and `release_cli` builds one). One bump per consumer at a time, one owner per pin: a
+  consumer row may carry `owner TEXT`; `bin/ratchets-bump` prints it and refuses the row unless called with `--owner TEXT` (or
+  `RATCHETS_BUMP_OWNER`), a row with no owner takes any caller. A lock per consumer (`bump_lock`, `~/.cache/ratchets-bump/locks/<consumer>`:
+  a directory made atomically holding pid, host, tag, start, owner) is taken before the worktree is made and released on every exit
+  path; a live holder refuses the bump (exit 1, naming it), a holder whose pid is dead on this host is reported and taken over, one on
+  another host or with no record refuses. Incident 2026-12-21: two sessions each made a bump worktree for one consumer at once.
+
 ### v0.26.4
 
 - Fix: `jvm_gate` compiles on Python 3.9 again (v0.26.1 to v0.26.3 had an f-string with nested quotes, 3.12+ only; a consumer on 3.9
