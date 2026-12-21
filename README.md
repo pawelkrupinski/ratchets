@@ -357,6 +357,11 @@ marked. The page knows no project: everything comes from a local config and from
   The server stops its refresh timer and closes on SIGTERM.
 
 ## Changelog
+### v0.26.2
+
+- BREAKING: none (additive). `jvm-quality-exceptions` names an exception table for the JVM quality rows (dated rows `kind key added why limit`: a kept key is held at its
+  limit and never reaches `quality/baselines/jvm-quality.tsv`; none by default). The library's own 18 fixture rows (16 value-class-lambda, 2 test-clone-lines) are rows of
+  `quality/jvm-exceptions.tsv`; four boolean parameters of its own Scala became enums (212 -> 190 baseline rows).
 ### v0.26.1
 
 - BREAKING: none. `sbt measureSelf` runs its three measures in order (the quality rows read the effect sites the first writes; v0.26.0 raced them and
