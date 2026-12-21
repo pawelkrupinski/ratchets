@@ -239,9 +239,13 @@ report), `ratchets.bytecode` (the class-file measures: coupling, data coupling, 
 exemption slack, dead code, the move simulation) and `ratchets.config` (the rows a consumer sets). A consumer compiles
 `jvm/src/main/scala` into one of its own modules and runs the mains below with the export files of its modules in one directory:
 
-    CouplingReport    --root R --exports DIR --layers F --exemptions F --measure-rules F --effect-rules F <outputs...>
+    CouplingReport    --root R --exports DIR --layers F --exemptions F --measure-rules F --effect-rules F [--exempted OUT] <outputs...>
     EffectSites, ClassCyclesReport, CouplingSimulate, ExemptionSlackReport, DeadCodeReport   (same options, their own outputs)
     QualityReport     --root R --rows F --report F ...
+
+`CouplingReport` also judges the exemption table: `--exempted OUT` writes `kind subject measured limit verdict` for every row, and a row
+that exempts nothing (its subject within its limit, gone, or no longer judged) is refused after the outputs are written (exit 1; exit 2 when
+nothing could be measured), for every kind (`ExemptionStatus`).
 
 `DIR` holds `<module>.tsv` and `<module>.test.tsv` (the export above), `coupling-modules.tsv` (`module<TAB>deps,comma`),
 `dead-code-modules.tsv` (`module<TAB>production|support`) and `library-jars.txt`. What was constants in the consumer's code is a
@@ -391,6 +395,21 @@ marked. The page knows no project: everything comes from a local config and from
   The server stops its refresh timer and closes on SIGTERM.
 
 ## Changelog
+### v0.33.0
+
+- BREAKING: a stale coupling exemption is refused. `CouplingReport` now measures every row of the exemption table
+  (`ExemptionStatus`, one answer for every kind of `Exemptions.AllKinds`) and, after it has written every output, prints
+  `stale exemption: <kind> <subject> measured X <= limit Y; delete the row` (or `... names nothing in the code (gone: ...)`,
+  or `... is not judged (...)`) for each row that exempts nothing and exits 1; a row that cannot be measured (the graph has no
+  class) is exit 2. A consumer with stale rows (a `class` row whose class is back within the fan-out limit, a `package` /
+  `foundation` row whose package is within the distance limit or under `distance-min-types`, a `root` row whose removal
+  changes no row, a `ce`, `ce-foundation`, `module-foundation`, `module-pair` or data-kind row likewise) fails its coupling task
+  until it deletes them. Find them first: `CouplingReport ... --exempted OUT` writes `kind subject measured limit verdict` for
+  every row and fails the same way, so run it, read `OUT`, delete the `stale` / `gone` rows. `contract`, `member` and
+  `contract-size` rows declare a contract, not a limit exemption: `notjudged`, never refused. `Exemptions.KnownKinds` (private)
+  is now the public `Exemptions.AllKinds`; `DataCoupling.classLimit` is new. The library's maximal consumer fixture keeps its
+  slack-report subject as a frozen `fanout` row of its baseline, since no class of the library is past the limit.
+
 ### v0.32.0
 
 - BREAKING: shipped unannounced in v0.30.0, announced here: `Coupling.BaselineHeader` moved to `CouplingBaseline.BaselineHeader`;

@@ -895,7 +895,7 @@ object Coupling {
       */
     val ContractSizeKind = "contract-size"
 
-    private val KnownKinds: Set[String] =
+    val AllKinds: Set[String] =
       FanOutKinds ++ DistanceKinds ++ DataKinds ++ ContractKinds + ContractSizeKind + ModulePairKind + CeFoundationKind +
         ModuleFoundationKind + CeKind
     val empty: Exemptions = Exemptions(Nil)
@@ -934,7 +934,7 @@ object Coupling {
             bad(s"`${row.added}` is no date (YYYY-MM-DD)")
           if (SingleKinds(row.kind) && row.pattern.contains("*"))
             bad(s"a `${row.kind}` row names one ${row.kind}, no `*`")
-          if (!KnownKinds(row.kind))
+          if (!AllKinds(row.kind))
             bad(s"unknown kind `${row.kind}`")
           if (row.pattern.isEmpty) bad("no pattern")
           if (!ContractKinds(row.kind) && row.value != "exempt" && !(row.value.nonEmpty && row.value.forall(_.isDigit)))

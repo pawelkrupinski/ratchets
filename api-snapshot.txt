@@ -93,6 +93,7 @@ jvm ratchets.bytecode.Coupling.Exemption.matches(name: String): Boolean
 jvm ratchets.bytecode.Coupling.Exemptions case class
 jvm ratchets.bytecode.Coupling.Exemptions object
 jvm ratchets.bytecode.Coupling.Exemptions.<init>(rows: Seq[Exemption])
+jvm ratchets.bytecode.Coupling.Exemptions.AllKinds: Set[String]
 jvm ratchets.bytecode.Coupling.Exemptions.CeFoundationKind: _
 jvm ratchets.bytecode.Coupling.Exemptions.CeKind: _
 jvm ratchets.bytecode.Coupling.Exemptions.ContractKinds: Set[String]
@@ -179,7 +180,7 @@ jvm ratchets.bytecode.CouplingBaseline.baselineRows(g: Graph, limits: Limits = _
 jvm ratchets.bytecode.CouplingBaseline.f2(d: Double): String
 jvm ratchets.bytecode.CouplingBaseline.report(g: Graph, declared: Map[String, Set[String]], top: Int = _, layers: Option[Layers] = _, exemptions: Exemptions = _): String
 jvm ratchets.bytecode.CouplingReport object
-jvm ratchets.bytecode.CouplingReport.main --root
+jvm ratchets.bytecode.CouplingReport.main --exempted --root
 jvm ratchets.bytecode.CouplingReport.main(args: Array[String]): Unit
 jvm ratchets.bytecode.CouplingSimulate object
 jvm ratchets.bytecode.CouplingSimulate.main --root
@@ -216,6 +217,7 @@ jvm ratchets.bytecode.DataCoupling.SourceShape case class
 jvm ratchets.bytecode.DataCoupling.SourceShape.<init>(tops: Set[String], names: Set[String], values: Set[String], logic: Map[String, WrittenCode.Logic])
 jvm ratchets.bytecode.DataCoupling.all(m: Measured, exemptions: Exemptions): Seq[Row]
 jvm ratchets.bytecode.DataCoupling.baselineRows(rows: Seq[Row], exemptions: Exemptions): Seq[String]
+jvm ratchets.bytecode.DataCoupling.classLimit(kind: String): Int
 jvm ratchets.bytecode.DataCoupling.evidenceRows(m: Measured, rows: Seq[Row]): Seq[String]
 jvm ratchets.bytecode.DataCoupling.measure(graph: Graph, sources: Seq[SourceShape], coupledBy: (String => Boolean) => Set[(String, String)], topOf: String => String, infrastructure: Set[String] = _): Measured
 jvm ratchets.bytecode.DataCoupling.withLogic(reasons: Map[String, String], logic: Map[String, WrittenCode.Logic], infrastructure: Set[String] = _): Map[String, String]
@@ -339,6 +341,26 @@ jvm ratchets.bytecode.ExemptionSlackCapture.write(s: ExemptionSlack.Subject): Se
 jvm ratchets.bytecode.ExemptionSlackReport object
 jvm ratchets.bytecode.ExemptionSlackReport.main --baseline --root
 jvm ratchets.bytecode.ExemptionSlackReport.main(args: Array[String]): Unit
+jvm ratchets.bytecode.ExemptionStatus object
+jvm ratchets.bytecode.ExemptionStatus.Header: Seq[String]
+jvm ratchets.bytecode.ExemptionStatus.Measure case class
+jvm ratchets.bytecode.ExemptionStatus.Measure.<init>(graph: Graph, data: DataCoupling.Measured, dataRows: Seq[DataCoupling.Row], limits: Limits = _)
+jvm ratchets.bytecode.ExemptionStatus.NotJudgedKinds: Set[String]
+jvm ratchets.bytecode.ExemptionStatus.Status case class
+jvm ratchets.bytecode.ExemptionStatus.Status.<init>(row: Exemption, measured: Option[Int], limit: Option[Int], verdict: Verdict, note: String = _)
+jvm ratchets.bytecode.ExemptionStatus.Status.line: String
+jvm ratchets.bytecode.ExemptionStatus.Status.refusal: Option[String]
+jvm ratchets.bytecode.ExemptionStatus.Verdict enum
+jvm ratchets.bytecode.ExemptionStatus.Verdict.<init>
+jvm ratchets.bytecode.ExemptionStatus.Verdict.Gone case
+jvm ratchets.bytecode.ExemptionStatus.Verdict.Live case
+jvm ratchets.bytecode.ExemptionStatus.Verdict.NotJudged case
+jvm ratchets.bytecode.ExemptionStatus.Verdict.Stale case
+jvm ratchets.bytecode.ExemptionStatus.Verdict.Unmeasured case
+jvm ratchets.bytecode.ExemptionStatus.exitCode(all: Seq[Status]): Int
+jvm ratchets.bytecode.ExemptionStatus.lines(all: Seq[Status]): Seq[String]
+jvm ratchets.bytecode.ExemptionStatus.refusals(all: Seq[Status]): Seq[String]
+jvm ratchets.bytecode.ExemptionStatus.statuses(measure: Measure, exemptions: Exemptions): Seq[Status]
 jvm ratchets.bytecode.ExportedModule case class
 jvm ratchets.bytecode.ExportedModule object
 jvm ratchets.bytecode.ExportedModule.<init>(module: String, classDirectories: Seq[String], classes: Seq[(String, String)], products: Seq[(String, String)], binaries: Seq[(String, String)], internalDependencies: Seq[(String, String)], externalDependencies: Seq[(String, String)], abstractClasses: Set[String], usedNames: Seq[(String, String)])

@@ -96,10 +96,12 @@ object BytecodeMeasures {
 
 import BytecodeMeasures.*
 
-/** `--root R --exports E --layers L --exemptions X [--measure-rules M] <rows out> [<markdown out> [<edges out>
+/** `--root R --exports E --layers L --exemptions X [--measure-rules M] [--exempted OUT] <rows out> [<markdown out> [<edges out>
   * [<fanouts out> [<collaborators out> [<shapes out>]]]]]`: the production code's coupling rows (the shape of the
   * consumer's coupling baseline) and, given more paths, the human report, every class reference, every class's held
-  * fan-out, every type's verdict, and what is behind every value of the data rules.
+  * fan-out, every type's verdict, and what is behind every value of the data rules. `--exempted OUT` writes each
+  * exemption row's measured value, limit and verdict ([[ExemptionStatus]]); a stale or gone row is refused after every
+  * output is written (stderr, exit 1), a row that cannot be measured is exit 2.
   */
 object CouplingReport {
   def main(args: Array[String]): Unit = {
@@ -125,10 +127,15 @@ object CouplingReport {
     if (outs.size >= 4) writeLines(outs(3), Coupling.fanOutRows(graph, exemptions))
     if (outs.size >= 5) writeLines(outs(4), Coupling.collaboratorRows(graph))
     if (outs.size == 6) writeLines(outs(5), DataCoupling.evidenceRows(inputs.data, dataRows))
+    val statuses = ExemptionStatus.statuses(ExemptionStatus.Measure(graph, inputs.data, dataRows), exemptions)
+    a.options.get("--exempted").foreach(out => writeLines(Paths.get(out), ExemptionStatus.lines(statuses)))
     println(
       s"couplingReport: ${graph.types.size} classes (${graph.data.size} data), ${graph.known.size} dependencies " +
         s"(${graph.coupled.size} on collaborators), ${milliseconds(started)} ms after the compiles, " +
-        s"to ${a.positional.mkString(" and ")}")
+        s"to ${a.positional.mkString(" and ")}; ${exemptions.rows.size} exemption rows, ${statuses.count(_.refusal.isDefined)} refused")
+    ExemptionStatus.refusals(statuses).foreach(System.err.println)
+    val code = ExemptionStatus.exitCode(statuses)
+    if (code != 0) sys.exit(code)
   }
 }
 
