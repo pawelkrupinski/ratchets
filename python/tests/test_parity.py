@@ -171,6 +171,19 @@ class RunTest(ScratchRepositoryCase):
         self.assertIn("before exit 0, after exit 1", done.stdout)
         self.assertIn(self.odd[:8], done.stdout)
 
+    def test_judges_get_one_measure_cache_directory_of_the_run_that_the_run_removes(self) -> None:
+        shown = os.path.join(self.dir, "cache-seen.txt")
+        script = f"import os; open({shown!r}, 'a').write(os.environ.get('RATCHETS_MEASURE_CACHE', 'UNSET') + chr(10))"
+        done = self.run_python("-m", "ratchets.parity_run", "verdicts", "--before", f'python3 -B -c "{script}"',
+                               "--after", f'python3 -B -c "{script}"', "--branch", "main", "--jobs", "3")
+        self.assertEqual(0, done.returncode, done.stdout + done.stderr)
+        with open(shown, encoding="utf-8") as f:
+            seen = f.read().split()
+        self.assertEqual(8, len(seen), seen)
+        self.assertEqual(1, len(set(seen)), seen)
+        self.assertNotIn("UNSET", seen)
+        self.assertFalse(os.path.exists(seen[0]), "the run's cache directory is removed when it ends")
+
     def test_too_few_landed_ranges_cannot_be_compared(self) -> None:
         self.assertEqual(2, self.verdicts("new.py", "--min-ranges", "9").returncode)
 

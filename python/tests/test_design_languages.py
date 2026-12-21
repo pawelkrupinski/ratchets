@@ -8,12 +8,17 @@ import io
 import json
 import os
 import unittest
+from unittest import mock
 from typing import List, Tuple
 
 from ratchets import config
 from ratchets import design_check
 from ratchets import design_languages
+from ratchets import measure_cache
+from ratchets import mobile_facts
 from ratchets import naming_lint
+from ratchets import tool_git
+from ratchets.seams.tool_files import Files
 from scratch_git import ScratchRepositoryCase, commit_all, scratch_git
 
 REGISTRY = "\n".join([
@@ -125,6 +130,27 @@ class LanguageRowsTest(DesignGateCase):
         self.assertEqual("scala", design_languages.language_of(registry, "app/A.scala->app/B.scala"))
         self.assertEqual("js", design_languages.language_of(registry, "web/a.js:f"))
         self.assertEqual("py", design_languages.language_of(registry, "pkg/web/a.py"))
+
+
+class MobileCacheTest(DesignGateCase):
+    def modules(self, cache: measure_cache.MeasureCache, added: set):
+        git, files = tool_git.Git.here(self.repo), Files.here()
+        registry = config.load(files, self.repo, {})
+        return design_languages.mobile_modules(git, files, registry, "swift", added, cache)
+
+    def test_the_swift_modules_are_kept_for_the_set_of_texts_and_measured_again_when_one_changes(self) -> None:
+        self.commit({"ios/Flag.swift": SWIFT_BAD}, "swift")
+        cache = measure_cache.MeasureCache(Files.here(), os.path.join(self.repo, ".cache"), os.path.dirname(measure_cache.__file__))
+        plain = self.modules(measure_cache.MeasureCache(Files.here(), None), set())
+        cold = self.modules(cache, set())
+        with mock.patch.object(mobile_facts, "modules", side_effect=AssertionError("measured again")):
+            warm = self.modules(cache, set())
+        self.assertEqual((plain, plain), (cold, warm))
+        self.commit({"ios/Flag.swift": SWIFT_BAD + "// more\n"}, "changed")
+        with mock.patch.object(mobile_facts, "modules", wraps=mobile_facts.modules) as measured:
+            self.modules(cache, set())
+            self.modules(cache, {"ios/Flag.swift"})
+        self.assertEqual(2, measured.call_count)
 
 
 class DefaultsTest(unittest.TestCase):

@@ -177,6 +177,8 @@ with the library (after):
   each fixture row (`name<TAB>range<TAB>refused|held`); exit code and every line said must match. A fixture the before judge
   does not answer as its row says, or a judge that could not judge any range, is exit 2, not a pass. `--jobs N` runs N
   calls at a time (default 1): a judge that measures the whole tree on every call takes tens of seconds, times ~400 calls.
+  The judges run with `$RATCHETS_MEASURE_CACHE` set to a directory of the run (see `measure_cache.py`): the library's own measures
+  keep each file's answer there, so the tree is measured once per library side, not once per call.
 - `updates`: each command runs in its own copy of the checkout; the named baselines must be byte-identical, and the commands
   must exit alike.
 - An intended difference is a row of the consumer's expected-diff TSV (kept in the consumer repository, passed as `--expected`) (`file<TAB>-|+<TAB>line<TAB>why`; the why is
@@ -249,6 +251,18 @@ every row. The table's `root` rows name the directories scanned for repositories
 run (exit 2), so no consumer is silently left behind.
 
 ## Changelog
+### v0.14.0
+
+- BREAKING (signatures only; every caller still works): `design_measure.modules_of`, `design_languages.python_modules` and
+  `mobile_modules`, and `nosync_measure.rows` gain optional trailing parameters (`sources`, `cache`). New `measure_cache`:
+  a measure of one file is kept under `$RATCHETS_MEASURE_CACHE` (unset = off, the old behaviour), keyed by the file's text and a
+  digest of the library's own code, so a process that reads the same text under the same library reads the answer. Used by the Python
+  design modules (`design_check`, `naming_lint`), the Swift/Kotlin modules (kept for the whole set of texts) and the no-`synchronized`
+  counts. `parity verdicts` now sets it to a directory of its run for its judges: every judge call measures the whole of one
+  checkout, so ~410 calls measured the same 661 Python modules and 4800 JVM sources 410 times (measured 2026-12-21 on movies:
+  one call, four judges, 33.9 s without, 10.6 s with the cache warm, the judges' output byte-identical). A side without this
+  release (the pinned one) measures as before.
+
 ### v0.13.1
 
 - BREAKING: none (additions). `py_types errors [--root DIR]` lists every strict error as `path:line: message  [rule]` (agentctl's
