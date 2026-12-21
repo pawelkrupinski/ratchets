@@ -357,6 +357,10 @@ marked. The page knows no project: everything comes from a local config and from
   The server stops its refresh timer and closes on SIGTERM.
 
 ## Changelog
+### v0.26.1
+
+- BREAKING: none. `sbt measureSelf` runs its three measures in order (the quality rows read the effect sites the first writes; v0.26.0 raced them and
+  its CI `ratchets` job was red) and reads the main classes only for the list-append rule. v0.26.0 is otherwise this release.
 ### v0.26.0
 
 - BREAKING: none (additive). The library's own Scala is under its own gates: `python3 -m ratchets.jvm_gate check|update` judges the rows

@@ -171,7 +171,6 @@ inner-defs	jvm/src/main/scala/ratchets/quality/PartialCalls.scala:PartialCalls.R
 inner-defs	jvm/src/main/scala/ratchets/quality/SafetyRows.scala:SafetyRows.counted	3
 inner-defs	jvm/src/main/scala/ratchets/quality/ThinDispatch.scala:ThinDispatch.of	3
 inner-defs	jvm/src/main/scala/ratchets/quality/ThinDispatch.scala:ThinDispatch.operators	5
-list-append	src/test/scala/ratchets/quality/ListAppendShapes.scala	12
 method-lines	jvm/src/main/scala/ratchets/bytecode/ClassReferences.scala:ClassReferences.Operands.of	91
 method-lines	jvm/src/main/scala/ratchets/bytecode/ClassReferences.scala:ClassReferences.read	292
 method-lines	jvm/src/main/scala/ratchets/bytecode/Coupling.scala:Coupling.Collaborators.classify	99

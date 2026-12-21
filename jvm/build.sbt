@@ -51,14 +51,13 @@ measureSelf := Def.taskDyn {
   val id = thisProject.value.id
   val rules = root / "quality" / "baselines"
   val classes = (Compile / classDirectory).value
-  val testClasses = (Test / classDirectory).value
   val converter = fileConverter.value
   val classpath = (Test / dependencyClasspath).value.map(entry => converter.toPath(entry.data).toString).mkString(java.io.File.pathSeparator)
-  (Test / compile).value  // the list-append rule reads the compiled tests too, whether or not a test ran before
   ratchetsExport.value
+  // main classes only for the list-append rule: the tests hold that rule's own positive fixtures (ListAppendShapes), which would be rows
   IO.createDirectory(out)
   IO.writeLines(exports / "coupling-modules.tsv", Seq(s"$id\t"), IO.utf8)
-  IO.writeLines(out / "tasty-inputs.tsv", Seq(s"$id\t${classes.getAbsolutePath}${java.io.File.pathSeparator}${testClasses.getAbsolutePath}\t$classpath"), IO.utf8)
+  IO.writeLines(out / "tasty-inputs.tsv", Seq(s"$id\t${classes.getAbsolutePath}\t$classpath"), IO.utf8)
   def words(files: Seq[(String, File)]) = files.flatMap { case (name, file) => Seq(name, file.getAbsolutePath) }
   def paths(files: File*) = files.map(_.getAbsolutePath)
   def run(main: String, args: Seq[String]) = (Compile / runMain).toTask(args.mkString(s" $main ", " ", ""))
