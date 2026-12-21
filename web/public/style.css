@@ -1,36 +1,38 @@
-body { font: 14px/1.4 -apple-system, system-ui, sans-serif; margin: 0; background: #fafafa; color: #222; }
-header { background: #fff; border-bottom: 1px solid #ddd; padding: 8px 16px 0; position: sticky; top: 0; }
+:root { color-scheme: dark; --bg: #1c1c1e; --card: #2c2c2e; --inset: #242426; --fg: #f2f2f7; --muted: #98989d; --dim: #8e8e93; --line: #38383a; --accent: #64a8ff; --ok: #30d158; --bad: #ff6b6b; --warn: #f5a623; --warn-bg: #3a2f10; --warn-line: #7a5f1c; --bad-bg: #3d1d1f; --bad-line: #8a3a3e; }
+body { font: 14px/1.4 -apple-system, system-ui, sans-serif; margin: 0; background: var(--bg); color: var(--fg); }
+header { background: var(--card); border-bottom: 1px solid var(--line); padding: 8px 16px 0; position: sticky; top: 0; }
 h1 { font-size: 18px; margin: 0 0 6px; }
-small { color: #777; font-weight: normal; }
-nav a { display: inline-block; padding: 6px 14px; text-decoration: none; color: #444; border-bottom: 3px solid transparent; }
-nav a.active { border-color: #2a6; color: #000; font-weight: 600; }
+small { color: var(--muted); font-weight: normal; }
+nav a { display: inline-block; padding: 6px 14px; text-decoration: none; color: var(--muted); border-bottom: 3px solid transparent; }
+nav a.active { border-color: var(--ok); color: var(--fg); font-weight: 600; }
 main { padding: 8px 16px 40px; }
 .tabs section.tab { display: none; }
 .tabs section.tab.active { display: block; }
-article { background: #fff; border: 1px solid #ddd; border-radius: 4px; padding: 6px 12px; margin: 12px 0; }
+article { background: var(--card); border: 1px solid var(--line); border-radius: 4px; padding: 6px 12px; margin: 12px 0; }
 h3 { font-size: 14px; margin: 4px 0; font-family: ui-monospace, monospace; }
-.title, .limits, .tracked { margin: 2px 0; color: #666; font-size: 12px; }
+.title, .limits, .tracked { margin: 2px 0; color: var(--muted); font-size: 12px; }
 table { border-collapse: collapse; margin: 6px 0; }
 th, td { text-align: left; padding: 2px 14px 2px 0; vertical-align: top; }
 td.now { font-weight: 600; }
-.past.same, .past.absent { color: #aaa; }
-.past.unavailable { color: #a60; }
-.rise { color: #b22; font-weight: 600; }
-.fall { color: #181; font-weight: 600; }
-.banner, .unmeasured { background: #fff3cd; border: 1px solid #e0c060; padding: 6px 12px; }
-.unmeasured { background: #fde2e2; border-color: #d99; }
-.points { list-style: none; padding: 0; margin: 4px 0; color: #555; font-size: 12px; }
-details summary { cursor: pointer; font-weight: normal; color: #06c; font-size: 12px; }
+.past.same, .past.absent { color: var(--dim); }
+.past.unavailable { color: var(--warn); }
+.rise { color: var(--bad); font-weight: 600; }
+.fall { color: var(--ok); font-weight: 600; }
+.banner, .unmeasured { background: var(--warn-bg); border: 1px solid var(--warn-line); padding: 6px 12px; }
+.unmeasured { background: var(--bad-bg); border-color: var(--bad-line); }
+.points { list-style: none; padding: 0; margin: 4px 0; color: var(--muted); font-size: 12px; }
+details summary { cursor: pointer; font-weight: normal; color: var(--accent); font-size: 12px; }
 table.entries { font: 12px ui-monospace, monospace; }
-.rowlist { display: none; background: #f4f4f4; padding: 4px 12px; margin: 6px 0; }
+.rowlist { display: none; background: var(--inset); padding: 4px 12px; margin: 6px 0; }
 .rowlist:target { display: block; }
 .rowlist ul { font: 12px ui-monospace, monospace; margin: 2px 0; padding-left: 18px; }
-.both { color: #a60; font-size: 11px; }
-.summary { border-color: #999; }
-td.frozen, td.exceptions { border-left: 2px solid #ccc; padding-left: 8px; }
-.local { color: #06c; font-size: 11px; font-weight: normal; }
-.source { font-size: 11px; color: #777; }
-.source.ok { color: #181; }
-.source.not-finished, .source.unavailable { color: #a60; }
+.both { color: var(--warn); font-size: 11px; }
+.summary { border-color: var(--muted); }
+td.frozen, td.exceptions { border-left: 2px solid var(--line); padding-left: 8px; }
+.local { color: var(--accent); font-size: 11px; font-weight: normal; }
+.source { font-size: 11px; color: var(--muted); }
+.source.ok { color: var(--ok); }
+.source.not-finished, .source.unavailable { color: var(--warn); }
 .pin { margin: 4px 0; }
-.same { color: #aaa; }
+.same { color: var(--dim); }
+a { color: var(--accent); }
