@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import json
 import os
-import pathlib
 import re
 import shutil
 import subprocess
@@ -16,9 +15,7 @@ import tempfile
 import unittest
 from typing import Dict, List, Tuple
 
-from ratchets import tool_process
-from ratchets.js_tools import Toolchain
-from scratch_git import commit_all, scratch_repo
+from node_report import make_repo, run_node_report
 
 NODE = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "node", "js-quality")
 LIMITS = {"cognitive": 10, "cyclomatic": 10, "innerDefs": 2, "lines": 50, "fileLines": 500, "fanOut": 9, "distance": 0.2,
@@ -106,19 +103,8 @@ class Report:
 
 
 def run_report(work: str, files: Dict[str, str], areas: List[str]) -> Report:
-    toolchain = Toolchain.here()
-    repo = scratch_repo(os.path.join(work, "repo"))
-    for name, text in files.items():
-        os.makedirs(os.path.dirname(os.path.join(repo, name)), exist_ok=True)
-        pathlib.Path(repo, name).write_text(text, encoding="utf-8")
-    commit_all(repo, "files")
-    limits_file, out = os.path.join(work, "limits.json"), os.path.join(work, "out")
-    pathlib.Path(limits_file).write_text(json.dumps(LIMITS), encoding="utf-8")
-    argv = ["node", toolchain.report_script(), "--root", repo, "--out", out, "--limits", limits_file,
-            *[word for area in areas for word in ("--area", area)]]
-    done = toolchain.runner.capture(tool_process.Command(argv, toolchain.node_env(toolchain.ensure()), cwd=repo))
-    written = {name: pathlib.Path(out, name).read_text(encoding="utf-8") for name in os.listdir(out)} if os.path.isdir(out) else {}
-    return Report(done.code, done.stderr, written)
+    code, stderr, written = run_node_report(work, make_repo(work, files), LIMITS, *[word for area in areas for word in ("--area", area)])
+    return Report(code, stderr, written)
 
 
 @unittest.skipIf(shutil.which("node") is None, "node is not installed")

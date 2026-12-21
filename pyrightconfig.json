@@ -1,5 +1,5 @@
 {
-  "include": ["python/ratchets"],
+  "include": ["python/ratchets", "python/tests"],
   "exclude": ["**/node_modules", "**/__pycache__", "**/.*"],
   "typeCheckingMode": "strict",
   "pythonVersion": "3.12",

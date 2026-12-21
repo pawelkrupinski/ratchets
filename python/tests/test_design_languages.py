@@ -5,11 +5,10 @@ from __future__ import annotations
 
 import contextlib
 import io
-import json
 import os
 import unittest
 from unittest import mock
-from typing import List, Tuple
+from typing import Dict, List, Set, Tuple
 
 from ratchets import config
 from ratchets import design_check
@@ -133,7 +132,7 @@ class LanguageRowsTest(DesignGateCase):
 
 
 class MobileCacheTest(DesignGateCase):
-    def modules(self, cache: measure_cache.MeasureCache, added: set):
+    def modules(self, cache: measure_cache.MeasureCache, added: Set[str]):
         git, files = tool_git.Git.here(self.repo), Files.here()
         registry = config.load(files, self.repo, {})
         return design_languages.mobile_modules(git, files, registry, "swift", added, cache)
@@ -189,13 +188,13 @@ WHY = "first-read tree: the naming rules now read it, its findings frozen once s
 class IntroductionTest(DesignGateCase):
     registry = PY_REGISTRY + "\nsetting\tdesign-introductions\tdesign-introductions.tsv\ntable\tdesign-introductions.tsv\ttrailers=Design:scope\n"
 
-    def legacy(self, count: int, start: int = 0) -> dict:
+    def legacy(self, count: int, start: int = 0) -> Dict[str, str]:
         return {f"pkg/legacy/m{i}.py": f"class Thing{i}Manager:\n    pass\n" for i in range(start, start + count)}
 
-    def scope(self, limit: int) -> dict:
+    def scope(self, limit: int) -> Dict[str, str]:
         return {"design-introductions.tsv": f"scope\tpkg/legacy/\t2026-12-20\t{WHY}\t{limit}\n"}
 
-    def push(self, files: dict, message: str) -> Tuple[int, int, str]:
+    def push(self, files: Dict[str, str], message: str) -> Tuple[int, int, str]:
         """The files written, `update` run, all committed with `message`; the update's exit, the range's check exit and its words."""
         before = scratch_git(self.repo, "rev-parse", "HEAD")
         for path, text in files.items():
@@ -315,7 +314,7 @@ class SplitCreditTest(DesignGateCase):
         self.assertEqual(0, self.gate("update")[0])
         self.commit({}, "baseline")
 
-    def split(self, files: dict, message: str = "split x\n\nCoupling: split of x into p") -> Tuple[int, str]:
+    def split(self, files: Dict[str, str], message: str = "split x\n\nCoupling: split of x into p") -> Tuple[int, str]:
         before = scratch_git(self.repo, "rev-parse", "HEAD")
         for path, text in files.items():
             with open(os.path.join(self.repo, path), "w", encoding="utf-8") as handle:

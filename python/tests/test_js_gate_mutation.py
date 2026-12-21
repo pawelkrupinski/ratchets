@@ -7,15 +7,12 @@ that is no test's verdict), fails this test too: the gate changed, re-aim the mu
 scratch directory, so the real tree is never touched."""
 from __future__ import annotations
 
-import os
-import subprocess
-import sys
 import tempfile
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from typing import Dict, List, Tuple
 
-from test_design_mutation import mutate, scratch_copy
+from test_design_mutation import run_mutant, run_tests, scratch_copy
 
 VERDICT_TESTS = ("tests.test_js_gate_verdicts",)
 WIDTH = 3
@@ -35,25 +32,14 @@ MUTANTS: Dict[str, Tuple[str, str, str]] = {
 }
 
 
-def run_verdict_tests(python_dir: str) -> Tuple[int, str]:
-    env = {**os.environ, "PYTHONPATH": os.pathsep.join((".", "tests")), "PYTHONDONTWRITEBYTECODE": "1"}
-    done = subprocess.run([sys.executable, "-B", "-m", "unittest", "-f", *VERDICT_TESTS], cwd=python_dir, env=env,
-                          capture_output=True, text=True, timeout=600)
-    return done.returncode, done.stdout + done.stderr
-
-
 def mutant_run(name: str) -> Tuple[int, str]:
-    file, old, new = MUTANTS[name]
-    with tempfile.TemporaryDirectory() as root:
-        python_dir = scratch_copy(root)
-        mutate(python_dir, file, old, new)
-        return run_verdict_tests(python_dir)
+    return run_mutant(MUTANTS[name], VERDICT_TESTS)
 
 
 class JsGateMutationTest(unittest.TestCase):
     def test_the_verdict_tests_pass_against_the_unmutated_copy(self) -> None:
         with tempfile.TemporaryDirectory() as root:
-            code, output = run_verdict_tests(scratch_copy(root))
+            code, output = run_tests(scratch_copy(root), VERDICT_TESTS)
         self.assertEqual(0, code, output)
 
     def test_the_verdict_tests_fail_against_every_mutant(self) -> None:

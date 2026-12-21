@@ -15,6 +15,7 @@ import tempfile
 import threading
 import time
 import unittest
+from typing import Any, List
 from contextlib import redirect_stderr, redirect_stdout
 
 from ratchets import gate_base as gate
@@ -70,7 +71,7 @@ class GateBaseTest(unittest.TestCase):
         self.git("commit", "-q", "--allow-empty", "-m", name)
         return self.git("rev-parse", "HEAD")
 
-    def judged(self, base: str, after: str) -> list:
+    def judged(self, base: str, after: str) -> List[str]:
         return self.git("rev-list", "--reverse", f"{base}..{after}").split()
 
     def test_a_cancelled_push_is_judged_by_the_next_run(self) -> None:
@@ -99,7 +100,7 @@ class GateBaseTest(unittest.TestCase):
         self.assertEqual(self.judged(base, topic[-1]), topic)
 
     def test_since_wins_and_must_be_an_ancestor(self) -> None:
-        def unasked() -> list:
+        def unasked() -> List[str]:
             raise AssertionError("the runs are not read when --since is given")
         self.assertEqual(gate.gate_base(self.second, "main", self.repo, unasked, since=self.root), self.root)
         with self.assertRaises(gate.NoBase):
@@ -194,7 +195,7 @@ class FakeRunsApi:
                 self.end_headers()
                 self.wfile.write(fake.body)
 
-            def log_message(self, *args: object) -> None:
+            def log_message(self, format: str, *args: Any) -> None:
                 pass
 
         self.server = http.server.HTTPServer(("127.0.0.1", 0), Handler)

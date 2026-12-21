@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import unittest
+from typing import Dict, List, Optional
 
 from ratchets import api_guard, tool_git
 from ratchets.seams.tool_files import Files, LocalDisk
@@ -24,12 +25,12 @@ V070 = "### v0.7.0\n\n- BREAKING: gate_run.judge takes `scanned` as a mapping.\n
 V070_UNNAMED = "### v0.7.0\n\n- gate_run.judge changed.\n"
 
 
-def files_of(snapshot: str, log: str) -> dict:
+def files_of(snapshot: str, log: str) -> Dict[str, str]:
     return {api_guard.SNAPSHOT: snapshot, api_guard.CHANGELOG: log}
 
 
 class VerdictTest(unittest.TestCase):
-    def judge(self, base_snapshot, base_log, head_snapshot, head_log, tree=None):
+    def judge(self, base_snapshot: str, base_log: str, head_snapshot: str, head_log: str, tree: Optional[str] = None) -> List[str]:
         return api_guard.verdict(files_of(base_snapshot, base_log), files_of(head_snapshot, head_log),
                                  head_snapshot if tree is None else tree)
 

@@ -8,12 +8,10 @@ from __future__ import annotations
 import contextlib
 import io
 import os
-from typing import List, Optional, Tuple
+from typing import Optional, Tuple
 
-from ratchets import config, js_quality, tool_git
-from ratchets.checkout import Checkout
-from ratchets.seams.tool_files import Files
-from scratch_git import ScratchRepositoryCase, scratch_git
+from ratchets import js_quality
+from scratch_git import ScratchRepositoryCase, entered_checkout, scratch_git
 from test_quality_languages import FakeToolchain
 
 BASELINE = "quality/js.tsv"
@@ -65,9 +63,7 @@ class JsGateVerdictsCase(ScratchRepositoryCase):
         self.base = self.commit({BASELINE: ROWS}, "base")
 
     def run_gate(self, command: str, report: str, rng: Optional[str] = None) -> Tuple[int, str]:
-        os.chdir(self.repo)
-        files, git = Files.here(), tool_git.Git.here(self.repo)
-        checkout = Checkout(files, tool_git.SubprocessGitRepo(git), config.load(files, self.repo, {}))
+        files, git, checkout = entered_checkout(self.repo)
         said = io.StringIO()
         with contextlib.redirect_stderr(said), contextlib.redirect_stdout(said):
             code = js_quality.ratchet_of_gate(git, checkout, command, [rng] if rng else [], lambda: FakeToolchain(files, report))

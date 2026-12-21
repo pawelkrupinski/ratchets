@@ -201,7 +201,7 @@ default, nightly and on dispatch) and runs the three comparisons through the con
 ## Self-hosting
 
 This repository is its own consumer: `ratchets.tsv` and `quality/` hold its registry, design rules, baselines and exception
-tables, and `bin/ratchets [BASE..HEAD]` runs the table check, `api_guard`, `py_types` (strict pyright over `python/ratchets`, zero debt; the self-tests are outside its roots),
+tables, and `bin/ratchets [BASE..HEAD]` runs the table check, `api_guard`, `py_types` (strict pyright over `python/ratchets` and `python/tests`, zero debt),
 `shell_gate`, `py_quality`, `design_check`, `naming_lint` and the trailer lint over the library's own Python. Not run here: the families gate
 (held until the family rules are unified), the JS gate over `node/js-quality` (its parser imports `espree` and
 `@typescript-eslint/typescript-estree` come transitively and no package row explains them: a library gap). The shell gate holds `bin/`. CI's `ratchets` job runs it on every push from the last commit the workflow passed (`gate_base`).

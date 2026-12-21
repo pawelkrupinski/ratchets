@@ -2,14 +2,14 @@
 from __future__ import annotations
 
 import unittest
-from typing import Optional
+from typing import Dict, Optional
 
 from ratchets import git_renames
 from ratchets import renames
 
 
 class Moved:
-    def __init__(self, where: dict) -> None:
+    def __init__(self, where: Dict[str, Optional[str]]) -> None:
         self.where = where
 
     def follow(self, path: str) -> Optional[str]:

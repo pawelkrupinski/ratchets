@@ -8,8 +8,8 @@ git by tool_git_contract_test.py); `lint` black-box, on a repository git makes."
 from __future__ import annotations
 
 import os
-import sys
 import unittest
+from typing import Callable, Dict, List, Tuple
 
 
 from scratch_git import ScratchRepositoryCase  # noqa: E402
@@ -37,8 +37,9 @@ class MisplacedTest(unittest.TestCase):
         self.assertEqual([], trailers.misplaced(f"split it\n\nSome prose.\n\nCoupling: split of X\n{CO}\n", KEYS, repo=self.repo))
 
     def test_candidates_git_read_as_trailers_are_placed_and_the_rest_misplaced_over_the_pairs_it_read(self):
-        lines = f"s\n\nCoupling: split of X\n\nDesign: why\n{CO}".splitlines()
-        candidates = trailers._candidates(lines, ("Coupling", "Design"))
+        lines: List[str] = list(f"s\n\nCoupling: split of X\n\nDesign: why\n{CO}".splitlines())
+        pattern = trailers.key_line(("Coupling", "Design"))
+        candidates = [(number, found) for number, line in enumerate(lines[1:], start=2) if (found := pattern.match(line))]
         read = {("design", "why")}
         self.assertEqual([("Coupling", 3)], [(m.key, m.line) for m in trailers.unread_among(lines, candidates, read, KEYS)])
         self.assertEqual([], trailers.unread_among(lines, candidates[1:], read, KEYS))
@@ -79,7 +80,7 @@ class RangeTest(ScratchRepositoryCase):
         super().setUp()
         self.base = self.commit({"a.txt": "a\n"}, "base")
 
-    def lint(self, rng):
+    def lint(self, rng: str) -> Tuple[int, str]:
         done = self.run_python("-m", "ratchets.trailers", "lint", "--range", rng)
         return done.returncode, done.stdout + done.stderr
 
@@ -136,7 +137,7 @@ class RangeReadingsTest(unittest.TestCase):
         self.repo = tool_git.InMemoryGitRepo()
         self.base = self.commit({"a.txt": "a\n"}, "base")
 
-    def commit(self, files, message):
+    def commit(self, files: Dict[str, str], message: str) -> str:
         return self.repo.commit(files, message)
 
     def test_notes_name_only_commits_changing_the_path(self):
@@ -146,10 +147,10 @@ class RangeReadingsTest(unittest.TestCase):
         self.assertEqual(1, len(notes), notes)
         self.assertIn("`Length: this one` on line 3", notes[0])
 
-    def rises(self, rng, rose):
+    def rises(self, rng: str, rose: Callable[[str, str], List[str]]) -> List[str]:
         return trailers.unjustified_rises(rng, "a.txt", "Length", rose, self.repo)
     @staticmethod
-    def longer(before, after):
+    def longer(before: str, after: str) -> List[str]:
         return [f"{len(before)} -> {len(after)}"] if len(after) > len(before) else []
 
     def test_each_commit_is_judged_on_its_own_step(self):

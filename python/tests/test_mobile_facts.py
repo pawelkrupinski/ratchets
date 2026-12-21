@@ -4,8 +4,6 @@
 must not (a false positive gets its pair here first)."""
 from __future__ import annotations
 
-import os
-import sys
 import unittest
 from typing import Dict, Tuple
 

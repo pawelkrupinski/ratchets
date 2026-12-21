@@ -3,17 +3,13 @@ tool cache: the first run of a machine installs them): a .svelte file's function
 `alias` row, the `fanout` / `distance` / `parameters` rows, the coverage refusals. The other tests fake the node run."""
 from __future__ import annotations
 
-import json
 import os
-import pathlib
 import shutil
 import tempfile
 import unittest
 from typing import Dict, List, Tuple
 
-from ratchets import tool_process
-from ratchets.js_tools import Toolchain
-from scratch_git import commit_all, scratch_repo
+from node_report import make_repo, run_node_report
 
 AREAS = ("# scoped\napp\tproduction\tweb/src !*.test.*\nshared\tproduction\tshared\nunit-tests\treport\tweb/src\n"
          "alias\t@lib/shared\tshared\n")
@@ -32,29 +28,10 @@ FILES = {
 }
 
 
-def make_repo(work: str, files: Dict[str, str]) -> str:
-    """A scratch repository under `work` holding `files`, committed; its path."""
-    repo = scratch_repo(os.path.join(work, "repo"))
-    for name, text in files.items():
-        os.makedirs(os.path.dirname(os.path.join(repo, name)), exist_ok=True)
-        with open(os.path.join(repo, name), "w", encoding="utf-8") as handle:
-            handle.write(text)
-    commit_all(repo, "files")
-    return repo
-
-
 def run_report(work: str, files: Dict[str, str], limits: Dict[str, float] = LIMITS) -> Tuple[int, str, Dict[str, str]]:
     """(the node exit status, its stderr, the files it wrote by name) of the production-only report over `files`."""
-    toolchain = Toolchain.here()
     repo = make_repo(work, files)
-    limits_file, out = os.path.join(work, "limits.json"), os.path.join(work, "out")
-    with open(limits_file, "w", encoding="utf-8") as handle:
-        json.dump(limits, handle)
-    argv = ["node", toolchain.report_script(), "--root", repo, "--out", out, "--areas", os.path.join(repo, "areas.tsv"),
-            "--limits", limits_file, "--production-only"]
-    done = toolchain.runner.capture(tool_process.Command(argv, toolchain.node_env(toolchain.ensure()), cwd=repo))
-    written = {name: pathlib.Path(out, name).read_text(encoding="utf-8") for name in os.listdir(out)} if os.path.isdir(out) else {}
-    return done.code, done.stderr, written
+    return run_node_report(work, repo, limits, "--areas", os.path.join(repo, "areas.tsv"), "--production-only")
 
 
 def rows_of(text: str) -> List[Tuple[str, ...]]:

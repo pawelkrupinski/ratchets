@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import ast
 import unittest
-from typing import List
+from typing import Dict, List
 from unittest import mock
 
 from ratchets import design_measure, measure_cache, nosync_measure, python_facts
@@ -81,7 +81,7 @@ class RecallTest(unittest.TestCase):
 
 
 class MeasuresUseItTest(unittest.TestCase):
-    def trees(self):
+    def trees(self) -> Dict[str, ast.AST]:
         return {path: ast.parse(text, filename=path) for path, text in SOURCES.items()}
 
     def test_modules_are_the_same_with_the_cache_and_without_and_a_hit_measures_nothing(self) -> None:
@@ -99,7 +99,7 @@ class MeasuresUseItTest(unittest.TestCase):
         cache = cache_over(files)
         design_measure.modules_of(self.trees(), set(), "", SOURCES, cache)
         changed = {**SOURCES, "b.py": "def g():\n    return 2\n"}
-        trees = {path: ast.parse(text, filename=path) for path, text in changed.items()}
+        trees: Dict[str, ast.AST] = {path: ast.parse(text, filename=path) for path, text in changed.items()}
         with mock.patch.object(python_facts, "module", wraps=python_facts.module) as measured:
             design_measure.modules_of(trees, set(), "", changed, cache)
         self.assertEqual(["b.py"], [call.args[0] for call in measured.call_args_list])

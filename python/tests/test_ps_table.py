@@ -3,8 +3,6 @@
 the tree under some pids, and ps clocks in seconds."""
 from __future__ import annotations
 
-import os
-import sys
 import unittest
 
 from ratchets import ps_table

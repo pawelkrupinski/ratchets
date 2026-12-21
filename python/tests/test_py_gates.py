@@ -9,8 +9,9 @@ import io
 import os
 import tempfile
 import unittest
-from typing import List, Tuple
+from typing import Callable, List, Tuple
 
+from ratchets import baseline_ratchet
 from ratchets import config
 from ratchets import design_check
 from ratchets import py_functions
@@ -19,7 +20,7 @@ from ratchets import py_quality
 from ratchets import py_sources
 from ratchets import tool_git
 from ratchets.seams.tool_files import Files
-from scratch_git import commit_all, scratch_repo
+from scratch_git import ScratchRepositoryCase, commit_all, scratch_repo
 
 REGISTRY = "\n".join([
     "setting\tpython-roots\tpkg",
@@ -66,109 +67,85 @@ class MeasureTest(unittest.TestCase):
             py_measure.refuse_unparsed(unparsed)
 
 
-class GateTest(unittest.TestCase):
+class GateTest(ScratchRepositoryCase):
     def setUp(self) -> None:
-        self.old_cwd = os.getcwd()
-        self.tmp = tempfile.TemporaryDirectory()
-        self.root = scratch_repo(os.path.join(self.tmp.name, "repo"))
+        super().setUp()
         self.write("ratchets.tsv", REGISTRY)
         self.write("design-rules.tsv", "")
         self.write("quality/design-exemptions.tsv", "")
         self.write("quality/quality-exceptions.tsv", "")
         self.write("pkg/ok.py", "def fine(x):\n    return x\n")
-        commit_all(self.root, "start")
+        commit_all(self.repo, "start")
 
-    def tearDown(self) -> None:
-        os.chdir(self.old_cwd)
-        self.tmp.cleanup()
-
-    def write(self, relative: str, text: str) -> None:
-        path = os.path.join(self.root, relative)
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        with open(path, "w", encoding="utf-8") as handle:
-            handle.write(text)
-
-    def gate(self, module, command: str) -> Tuple[int, str]:
+    def gate(self, main: Callable[[List[str]], int], command: str) -> Tuple[int, str]:
         err = io.StringIO()
         out = io.StringIO()
         with contextlib.redirect_stderr(err), contextlib.redirect_stdout(out):
-            code = module.main([command, "--root", self.root])
+            code = main([command, "--root", self.repo])
         return code, out.getvalue() + err.getvalue()
 
     def test_a_planted_branchy_function_turns_the_quality_gate_red_and_cutting_it_back_green(self) -> None:
-        self.assertEqual(self.gate(py_quality, "update")[0], 0)
-        self.assertEqual(self.gate(py_quality, "check")[0], 0)
+        self.assertEqual(self.gate(py_quality.main, "update")[0], 0)
+        self.assertEqual(self.gate(py_quality.main, "check")[0], 0)
         self.write("pkg/branchy.py", BRANCHY)
-        commit_all(self.root, "plant")
-        code, said = self.gate(py_quality, "check")
+        commit_all(self.repo, "plant")
+        code, said = self.gate(py_quality.main, "check")
         self.assertEqual(code, 1)
         self.assertIn("branchy", said)
         self.write("pkg/branchy.py", "def branchy(x):\n    return x\n")
-        commit_all(self.root, "cut back")
-        self.assertEqual(self.gate(py_quality, "check")[0], 0)
+        commit_all(self.repo, "cut back")
+        self.assertEqual(self.gate(py_quality.main, "check")[0], 0)
 
     def test_a_planted_state_turns_the_design_gate_red(self) -> None:
-        self.assertEqual(self.gate(design_check, "update")[0], 0)
+        self.assertEqual(self.gate(design_check.main, "update")[0], 0)
         self.write("pkg/state.py", "CACHE = {}\n\n\ndef put(k, v):\n    CACHE[k] = v\n")
-        commit_all(self.root, "plant")
-        code, said = self.gate(design_check, "check")
+        commit_all(self.repo, "plant")
+        code, said = self.gate(design_check.main, "check")
         self.assertEqual(code, 1)
         self.assertIn("state", said)
 
     def test_a_gate_that_read_no_python_could_not_measure(self) -> None:
         self.write("ratchets.tsv", REGISTRY.replace("python-roots\tpkg", "python-roots\tnowhere"))
-        commit_all(self.root, "wrong place")
-        for module in (py_quality, design_check):
+        commit_all(self.repo, "wrong place")
+        for module in (py_quality.main, design_check.main):
             code, said = self.gate(module, "check")
             self.assertEqual(code, 2, said)
 
     def test_an_unparseable_file_makes_both_gates_exit_2(self) -> None:
         self.write("pkg/bad.py", "def (:\n")
-        commit_all(self.root, "broken")
-        for module in (py_quality, design_check):
+        commit_all(self.repo, "broken")
+        for module in (py_quality.main, design_check.main):
             self.assertEqual(self.gate(module, "check")[0], 2)
 
     def test_no_python_roots_setting_is_an_error(self) -> None:
         self.write("ratchets.tsv", REGISTRY.replace("setting\tpython-roots\tpkg\n", ""))
-        self.assertEqual(self.gate(py_quality, "check")[0], 2)
+        self.assertEqual(self.gate(py_quality.main, "check")[0], 2)
 
 
-class OptInSettingsTest(unittest.TestCase):
+class OptInSettingsTest(ScratchRepositoryCase):
     """`python-extra-rows` (a consumer's family rows) and `python-strict-files`: opt-in, and the gate is unchanged without them."""
 
     def setUp(self) -> None:
-        self.old_cwd = os.getcwd()
-        self.tmp = tempfile.TemporaryDirectory()
-        self.root = scratch_repo(os.path.join(self.tmp.name, "repo"))
+        super().setUp()
         self.registry("")
         self.write("design-rules.tsv", "")
         self.write("quality/design-exemptions.tsv", "")
         self.write("quality/quality-exceptions.tsv", "")
         self.write("pkg/ok.py", "def fine(x):\n    return x\n")
         self.write("pkg/strict.py", "def fine(x):\n    return x\n")
-        commit_all(self.root, "start")
-
-    def tearDown(self) -> None:
-        os.chdir(self.old_cwd)
-        self.tmp.cleanup()
+        commit_all(self.repo, "start")
 
     def registry(self, extra: str) -> None:
         self.write("ratchets.tsv", REGISTRY + extra)
 
-    def write(self, relative: str, text: str) -> None:
-        path = os.path.join(self.root, relative)
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        with open(path, "w", encoding="utf-8") as handle:
-            handle.write(text)
-
     def baseline(self) -> str:
-        with open(os.path.join(self.root, "quality/py-quality-baseline.tsv"), encoding="utf-8") as handle:
+        with open(os.path.join(self.repo, "quality/py-quality-baseline.tsv"), encoding="utf-8") as handle:
             return handle.read()
 
     def gate(self, command: str) -> Tuple[int, str]:
         err, out = io.StringIO(), io.StringIO()
         with contextlib.redirect_stderr(err), contextlib.redirect_stdout(out):
-            code = py_quality.main([command, "--root", self.root])
+            code = py_quality.main([command, "--root", self.repo])
         return code, out.getvalue() + err.getvalue()
 
     def families(self, score: str) -> str:
@@ -208,7 +185,7 @@ class OptInSettingsTest(unittest.TestCase):
     def test_a_strict_file_may_have_no_row_past_a_limit_even_when_the_baseline_holds_one(self) -> None:
         self.write("pkg/strict.py", BRANCHY)
         self.write("pkg/other.py", BRANCHY.replace("branchy", "other"))
-        commit_all(self.root, "branchy")
+        commit_all(self.repo, "branchy")
         self.assertEqual(0, self.gate("update")[0])
         self.assertIn("pkg/strict.py:branchy", self.baseline())
         self.assertEqual(0, self.gate("check")[0])
@@ -224,16 +201,16 @@ class OptInSettingsTest(unittest.TestCase):
 
     def test_every_python_file_includes_the_self_tests_the_held_ones_leave_out(self) -> None:
         self.write("pkg/ok_test.py", "def test_fine():\n    pass\n")
-        commit_all(self.root, "a self-test")
-        git = tool_git.Git.here(self.root)
-        registry = config.load(Files.here(), self.root, {})
+        commit_all(self.repo, "a self-test")
+        git = tool_git.Git.here(self.repo)
+        registry = config.load(Files.here(), self.repo, {})
         self.assertNotIn("pkg/ok_test.py", py_sources.read(git, registry))
         self.assertIn("pkg/ok_test.py", py_sources.read_all(git, registry))
         self.assertEqual(sorted(list(py_sources.read(git, registry)) + ["pkg/ok_test.py"]), sorted(py_sources.read_all(git, registry)))
 
     def test_the_report_lists_the_worst_rows_past_each_limit_and_judges_nothing(self) -> None:
         self.write("pkg/branchy.py", BRANCHY)
-        commit_all(self.root, "branchy")
+        commit_all(self.repo, "branchy")
         code, said = self.gate("report")
         self.assertEqual(0, code, said)
         self.assertIn("## cognitive (limit 10)", said)
@@ -249,7 +226,7 @@ class UnadmittedSettingTest(unittest.TestCase):
         self.old_cwd = os.getcwd()  # a gate run with --root enters the checkout
         self.addCleanup(os.chdir, self.old_cwd)
 
-    def specs(self, rows: str) -> Tuple[object, object]:
+    def specs(self, rows: str) -> Tuple[baseline_ratchet.Spec, baseline_ratchet.Spec]:
         registry = config.parse(rows)
         return py_quality.spec_for(registry), design_check.spec_for(registry)
 

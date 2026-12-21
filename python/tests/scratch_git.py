@@ -8,7 +8,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from typing import Dict, Mapping, Optional
+from typing import Dict, Mapping, Optional, Tuple
 
 from ratchets import config, tool_git
 from ratchets.checkout import Checkout
@@ -80,9 +80,12 @@ def commit_files(repo: str, files: Mapping[str, Optional[str]], message: str) ->
 
 class ScratchRepositoryCase(unittest.TestCase):
     """A case over one scratch repository, `self.repo`, with no GIT_* variable of the run in this process's
-    environment while it runs (a module imported in-process reads os.environ)."""
+    environment while it runs (a module imported in-process reads os.environ) and the working directory restored after it
+    (a gate run with --root enters the checkout). `write` puts a file in the repository."""
 
     def setUp(self) -> None:
+        old_cwd = os.getcwd()
+        self.addCleanup(os.chdir, old_cwd)
         saved = {k: os.environ.pop(k) for k in list(os.environ) if k.startswith("GIT_")}
         self.addCleanup(os.environ.update, saved)
         self.dir = tempfile.mkdtemp(prefix="ratchets-test-")
@@ -91,6 +94,12 @@ class ScratchRepositoryCase(unittest.TestCase):
 
     def commit(self, files: Mapping[str, Optional[str]], message: str) -> str:
         return commit_files(self.repo, files, message)
+
+    def write(self, relative: str, text: str) -> None:
+        path = os.path.join(self.repo, relative)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8") as handle:
+            handle.write(text)
 
     def run_python(self, *argv: str) -> "subprocess.CompletedProcess[str]":
         """`python3 -B <argv>` from the scratch repository with the library importable, no git config reaching it."""
@@ -106,3 +115,11 @@ def real_files(root: str) -> Files:
 def real_checkout(root: str, registry: Optional[config.Config] = None) -> Checkout:
     """The checkout at `root` as a tool's entry point builds it: the real disk and the real git."""
     return Checkout(real_files(root), tool_git.SubprocessGitRepo(tool_git.Git.here(root)), registry or config.Config())
+
+
+def entered_checkout(root: str) -> Tuple[Files, tool_git.Git, Checkout]:
+    """The working directory moved into `root` as a gate run with --root does, then the real disk, the real git and the
+    checkout with the registry `root` holds."""
+    os.chdir(root)
+    files, git = Files.here(), tool_git.Git.here(root)
+    return files, git, Checkout(files, tool_git.SubprocessGitRepo(git), config.load(files, root, {}))

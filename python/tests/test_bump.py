@@ -3,7 +3,7 @@ highest vX.Y.Z, non-release tags ignored), the scan that no repository pinning t
 each consumer's move, over a recording runner standing at the one boundary. One test per refusal. Names are placeholders."""
 import json
 import unittest
-from typing import Dict, List, Optional
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from ratchets import bump_cli, bump_plan, bump_table
 from ratchets.bump_host import RunnerHost
@@ -135,8 +135,8 @@ class FakeRunner(RecordingRunner):
     """The boundary: answers by what the command is. `pins` maps a consumer's repository to what its pin read prints; `fail` maps
     a fragment of a command's text to the (code, output) it answers; `pinning` the repositories the scan finds pinning the library."""
 
-    def __init__(self, ci=None, pins: Optional[Dict[str, str]] = None, fail: Optional[Dict[str, tuple]] = None,
-                 pinning=("/work/service-a", "/work/service-b"), ls_remote: Optional[str] = LS_REMOTE):
+    def __init__(self, ci: Any = None, pins: Optional[Dict[str, str]] = None, fail: Optional[Dict[str, Tuple[int, str]]] = None,
+                 pinning: Sequence[str] = ("/work/service-a", "/work/service-b"), ls_remote: Optional[str] = LS_REMOTE):
         super().__init__()
         self.ci, self.pins, self.fail, self.pinning, self.ls_remote = (GREEN if ci is None else ci), pins or {}, fail or {}, pinning, ls_remote
         self.messages: List[str] = []
@@ -155,14 +155,21 @@ class FakeRunner(RecordingRunner):
             return Captured(0 if self.ls_remote is not None else 128, self.ls_remote or "", "")
         if command.argv[:3] == ["gh", "run", "list"]:
             return Captured(1, "", "HTTP 502") if self.ci == "unreadable" else Captured(0, json.dumps(self.ci), "")
-        if command.argv[:2] == ["git", "-C"] and "ls-tree" in text:
-            return Captured(0, "vendor/ratchets\n" if command.argv[2] in self.pinning else "README\n", "")
         if command.argv[:2] == ["git", "-C"]:
-            return Captured(1, "", "")
+            return self.answer_scan(command, text)
+        return self.answer_checkout(command, text)
+
+    def answer_scan(self, command: Command, text: str) -> Captured:
+        """The scan of a workspace repository for what it pins."""
+        if "ls-tree" in text:
+            return Captured(0, "vendor/ratchets\n" if command.argv[2] in self.pinning else "README\n", "")
+        return Captured(1, "", "")
+
+    def answer_checkout(self, command: Command, text: str) -> Captured:
         if "git fetch --quiet origin && " in text:
             return Captured(0, self.pins.get(command.cwd or "", ""), "")
         if "worktree add" in text or "make-tree" in text:
-            return Captured(0, f"noise\n/trees/{command.cwd.rsplit('/', 1)[-1]}-tree\n", "")
+            return Captured(0, f"noise\n/trees/{(command.cwd or '').rsplit('/', 1)[-1]}-tree\n", "")
         if command.argv[:2] == ["git", "rev-parse"]:
             return Captured(0, "abc1234\n", "")
         return Captured(0, "", "")
@@ -180,7 +187,7 @@ def workspace() -> Files:
     return files
 
 
-def at(old: str, **kwargs) -> FakeRunner:
+def at(old: str, **kwargs: Any) -> FakeRunner:
     commits = release_commits(LS_REMOTE)
     return FakeRunner(pins={"/work/service-a": f"160000 commit {commits[old]}\tvendor/ratchets", "/work/service-b": f"{old}\n"}, **kwargs)
 
@@ -189,7 +196,7 @@ def host_of(runner: FakeRunner) -> RunnerHost:
     return RunnerHost(runner, workspace(), {"PATH": "/bin"})
 
 
-def bump(runner: FakeRunner, tag: Optional[str] = "v0.10.0", only=(), land: bool = False, table_text: str = TABLE):
+def bump(runner: FakeRunner, tag: Optional[str] = "v0.10.0", only: Sequence[str] = (), land: bool = False, table_text: str = TABLE):
     said: List[str] = []
     code = bump_cli.bump_all(host_of(runner), bump_table.parse_table(table_text, "/h"), tag, only, land, now=lambda: 1000.0,
                              say=said.append, library_url="https://example.invalid/lib", runs_root="/runs")
@@ -197,7 +204,7 @@ def bump(runner: FakeRunner, tag: Optional[str] = "v0.10.0", only=(), land: bool
 
 
 class RefusalTest(unittest.TestCase):
-    def assert_nothing_touched(self, runner):
+    def assert_nothing_touched(self, runner: FakeRunner) -> None:
         self.assertEqual(runner.ran_text("worktree add"), [])
         self.assertEqual(runner.ran_text("make-tree"), [])
         self.assertEqual(runner.ran_text("compare rows"), [])

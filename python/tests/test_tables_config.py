@@ -8,6 +8,7 @@ import io
 import os
 import tempfile
 import unittest
+from typing import Dict, List, Optional, Tuple
 
 from ratchets import config, reasons, tables, tool_git
 from ratchets.seams.tool_files import Files, LocalDisk
@@ -85,7 +86,8 @@ class TablesTest(unittest.TestCase):
     EX = REG.table("ex/exceptions.tsv")
     DATA = REG.table("ex/data.tsv")
 
-    def refusals(self, entry, text, measured=None):
+    def refusals(self, entry: Optional[config.TableConfig], text: str, measured: Optional[Dict[Tuple[str, str], float]] = None) -> List[str]:
+        assert entry is not None
         return tables.refusals(entry, text, measured, [])
 
     def test_a_held_row_at_its_limit_passes_and_off_it_is_refused(self) -> None:

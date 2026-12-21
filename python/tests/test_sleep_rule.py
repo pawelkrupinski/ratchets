@@ -6,10 +6,9 @@ from __future__ import annotations
 import contextlib
 import io
 import os
-import sys
 import tempfile
 import unittest
-from typing import Callable, Dict, Generator, Tuple
+from typing import Callable, Dict, Generator, List, Tuple
 
 import scratch_git as cli_harness  # noqa: E402
 from ratchets import config
@@ -48,7 +47,7 @@ def uses(counts: Dict[str, int]) -> rule.Measured:
     return {(rule.KIND, path): float(n) for path, n in counts.items()}
 
 
-def check_in(root: str, measured: rule.Measured, ranges: list) -> bool:
+def check_in(root: str, measured: rule.Measured, ranges: List[str]) -> bool:
     """`rule.check` over the scratch checkout at `root`, its registry read as the entry point reads it."""
     co = cli_harness.real_checkout(root)
     return rule.check(measured, ranges, co.files, config.load(co.files, root, {}), co.repo)

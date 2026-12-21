@@ -3,8 +3,6 @@
 nesting and lines -- quoted text, comments and here-documents read as no keyword."""
 from __future__ import annotations
 
-import os
-import sys
 import unittest
 from typing import Dict
 

@@ -1,10 +1,12 @@
 import os, pathlib, subprocess, sys, tempfile, unittest
+from typing import Dict, Mapping, Optional, Union
 
 SCRIPT = pathlib.Path(__file__).resolve().parents[2] / "bin" / "check-private-names"
 # A made-up consumer: the real list is never in this repository.
 NAMES = "# test list\nacme" + "corp\n\\b(?:\\d{1,3}\\.){3}\\d{1,3}\\b\ncode:\\bcommon" + "_test\\b|\\bwidget" + "ctl\n"
 
-def run_in(files, names=NAMES, env=None, flag=True):
+def run_in(files: Mapping[str, str], names: Optional[str] = NAMES, env: Optional[Dict[str, str]] = None,
+           flag: bool = True) -> "subprocess.CompletedProcess[str]":
     with tempfile.TemporaryDirectory() as d, tempfile.TemporaryDirectory() as home:
         subprocess.run(["git", "init", "-q", d], check=True)
         for name, text in files.items():
@@ -17,7 +19,7 @@ def run_in(files, names=NAMES, env=None, flag=True):
         environment = {"PATH": os.environ["PATH"], "HOME": home, **(env or {})}
         return subprocess.run(command, capture_output=True, text=True, env=environment)
 
-def run_plain(directory, names=NAMES, git=True):
+def run_plain(directory: Union[str, pathlib.Path], names: str = NAMES, git: bool = True) -> "subprocess.CompletedProcess[str]":
     """The script over `directory` as it is (no git init), the list in a file of its own."""
     with tempfile.TemporaryDirectory() as home:
         (pathlib.Path(home) / "n.txt").write_text(names)
@@ -25,7 +27,7 @@ def run_plain(directory, names=NAMES, git=True):
         return subprocess.run([sys.executable, str(SCRIPT), "--root", str(directory), "--names", str(pathlib.Path(home) / "n.txt")],
                               capture_output=True, text=True, env=environment)
 
-def assert_one_line_reason(case, result):
+def assert_one_line_reason(case: unittest.TestCase, result: "subprocess.CompletedProcess[str]") -> None:
     case.assertEqual(2, result.returncode, result.stderr)
     case.assertNotIn("Traceback", result.stderr)
     case.assertEqual(1, len(result.stderr.strip().splitlines()), result.stderr)

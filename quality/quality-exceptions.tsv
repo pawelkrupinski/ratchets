@@ -1,0 +1,1 @@
+copies	python/tests/test_shell_gate.py	2026-12-21	test module: two scenario tests commit a grown script then run the gate and assert the refusal; the action and the assertions stay inline in each test per the testing rule, so the 2 copies are kept	2

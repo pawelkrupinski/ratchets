@@ -6,18 +6,18 @@ setting	gate-workflow	ci.yaml
 setting	main-branch	main
 setting	main-ref	origin/main
 setting	baselines-dir	quality
-setting	python-roots	python/ratchets
-setting	python-test-markers	_test.py /tests/
+setting	python-roots	python/ratchets python/tests
+setting	python-test-markers	_test.py
 table	quality/design-exemptions.tsv	trailers=Naming:suffix,abbreviation|Design:effect,state,import-io,mixed,optional-boolean,thread-local|Coupling:fanout,distance,layer,unplaced,dircycle,databag,datafanout;limited=yes
 table	quality/quality-exceptions.tsv	trailers=Complexity:cognitive,cyclomatic,inner-defs|Length:method-lines,file-lines|Duplication:copies|Coupling:cycle;limited=yes
-floor	quality/design-baseline.tsv:python-files	40
-floor	quality/py-quality-baseline.tsv:python-files	40
+floor	quality/design-baseline.tsv:python-files	120
+floor	quality/py-quality-baseline.tsv:python-files	120
 # The strict typing gate (ratchets.py_types): strict pyright over the library's own code under pyrightconfig.json; zero debt, so the
-# baseline holds only the limits. The self-tests (python/tests) are outside the roots: not measured.
+# baseline holds only the limits. The self-tests (python/tests, test_*.py) are inside the roots, held like the library's own code.
 setting	pyright-baseline	quality/types-baseline.tsv
 setting	pyright-config	pyrightconfig.json
-setting	pyright-roots	python/ratchets
-floor	quality/types-baseline.tsv:python-files	40
+setting	pyright-roots	python/ratchets python/tests
+floor	quality/types-baseline.tsv:python-files	120
 # The shell gate (ratchets.shell_gate): the repository's own scripts (bin/) measured, a script past a limit frozen. None is past one,
 # so the baseline holds only the limits; the scan reads the tracked scripts, the floor says how few means it looks in the wrong place.
 setting	shell-baseline	quality/shell-baseline.tsv

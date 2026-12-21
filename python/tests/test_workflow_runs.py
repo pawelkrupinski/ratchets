@@ -3,8 +3,6 @@
 dedented, expressions neutralised, `with: run:` inputs and `defaults: run:` left out, a composite action's steps read."""
 from __future__ import annotations
 
-import os
-import sys
 import unittest
 
 from ratchets import workflow_runs

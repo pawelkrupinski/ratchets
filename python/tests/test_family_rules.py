@@ -3,8 +3,9 @@ of the SPELLED and STRUCTURAL dialects, 2026-12-21). Each test names its rule; t
 from __future__ import annotations
 
 import ast
+import inspect
 import unittest
-from typing import Dict, List, Mapping, Optional, Set
+from typing import Dict, Mapping, Set
 
 from ratchets import families, family_python
 from ratchets.families import TypeDef
@@ -88,7 +89,7 @@ class RulesTest(unittest.TestCase):
                          ("bin/x_harness.py", "bin/x_test.py", "tests/test_x.py", "bin/x.py")])
 
     def test_14_a_clone_group_counts_in_one_family_only(self) -> None:
-        self.assertEqual(families.Rules(), family_python.measure.__defaults__[0])  # the measure takes the library default
+        self.assertEqual(families.Rules(), inspect.signature(family_python.measure).parameters["rules"].default)  # the measure takes the library default
         self.assertTrue(families.Rules().one_family_per_clone)  # test_a_clone_between_members_of_two_families_is_counted_once
 
 

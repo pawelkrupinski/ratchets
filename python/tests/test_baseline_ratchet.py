@@ -6,9 +6,9 @@ from __future__ import annotations
 import contextlib
 import io
 import os
-import sys
 import tempfile
 import unittest
+from typing import Dict, Tuple
 
 from scratch_git import real_checkout, real_files, scratch_git, scratch_repo  # noqa: E402
 from ratchets import baseline_ratchet
@@ -42,7 +42,7 @@ class RiseOffsetByALaterFallTest(unittest.TestCase):
         scratch_git(self.work, "commit", "-q", "-m", message)
         return scratch_git(self.work, "rev-parse", "HEAD").strip()
 
-    def refused(self, rng: str, final: int) -> tuple:
+    def refused(self, rng: str, final: int) -> Tuple[bool, str]:
         baseline = baseline_ratchet.parse(f"limit\tcognitive\t10\ncognitive\ta.py:f\t{final}\n")
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
@@ -70,7 +70,7 @@ class RiseOffsetByALaterFallTest(unittest.TestCase):
 class UpdateRisesTest(unittest.TestCase):
     """`update` records a rise like a fall, but says every rise (row, old, new) and fails: the push would refuse it."""
 
-    def update(self, old: str, current: dict) -> tuple:
+    def update(self, old: str, current: Dict[Tuple[str, str], float]) -> Tuple[bool, str, str]:
         with tempfile.TemporaryDirectory() as work:
             path = os.path.join(work, "baseline.tsv")
             with open(path, "w") as f:
@@ -114,7 +114,7 @@ class UnadmittedKindTest(unittest.TestCase):
     def baseline(self, sync: int, lock: int) -> str:
         return f"limit\tsync\t0\nlimit\tlock\t0\nsync\ta.py\t{sync}\nlock\ta.py\t{lock}\n"
 
-    def push(self, sync: int, lock: int, trailer: str) -> tuple:
+    def push(self, sync: int, lock: int, trailer: str) -> Tuple[bool, str]:
         with tempfile.TemporaryDirectory() as work:
             scratch_repo(work)
             path = os.path.join(work, "baseline.tsv")

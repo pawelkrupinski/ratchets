@@ -8,12 +8,14 @@ import io
 import os
 import tempfile
 import unittest
-from typing import Dict, Tuple
+from typing import Callable, Dict, Sequence, Tuple, TypeVar
 
 from ratchets import baseline_ratchet, config, drift, floors, freshness, tool_git
 from scratch_git import commit_all, real_checkout, real_files, scratch_repo
 
 RULES = {"suffix": (".scala",), "prefix": ("project/",), "path": ("tables/layers.tsv",)}
+
+T = TypeVar("T")
 
 
 def write(root: str, path: str, text: str, mtime: float) -> None:
@@ -25,7 +27,7 @@ def write(root: str, path: str, text: str, mtime: float) -> None:
     os.utime(os.path.dirname(full), (mtime, mtime))
 
 
-def quiet(call):
+def quiet(call: Callable[[], T]) -> Tuple[T, str]:
     out = io.StringIO()
     with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
         result = call()
@@ -101,7 +103,7 @@ class DriftTest(unittest.TestCase):
         with open(self.spec.baseline, "w") as f:
             f.write(text)
 
-    def check(self, measured: Dict, ranges=()) -> Tuple[int, str]:
+    def check(self, measured: Dict[Tuple[str, str], float], ranges: Sequence[str] = ()) -> Tuple[int, str]:
         family = drift.spec_family(self.spec)
         return quiet(lambda: drift.check({family: drift.expected_text(self.spec, measured, self.files)}, self.registry, list(ranges), self.files, self.repo))
 
@@ -160,10 +162,10 @@ class FloorsTest(unittest.TestCase):
     def test_too_few_sources_no_scanned_row_or_too_few_rows_is_vacuous(self) -> None:
         base = {("ce", f"p{n}"): 1.0 for n in range(4)}
         self.assertIn("read 10 sources, expected at least 100",
-                      floors.vacuity("b/q.tsv", {("scanned", "sources"): 10.0, **base}, base, self.REGISTRY))
-        self.assertIn("no `scanned<TAB>sources<TAB>N` row", floors.vacuity("b/q.tsv", base, base, self.REGISTRY))
+                      floors.vacuity("b/q.tsv", {("scanned", "sources"): 10.0, **base}, base, self.REGISTRY) or "")
+        self.assertIn("no `scanned<TAB>sources<TAB>N` row", floors.vacuity("b/q.tsv", base, base, self.REGISTRY) or "")
         self.assertIn("holds 1 `ce` rows against the baseline's 4",
-                      floors.vacuity("b/q.tsv", {("scanned", "sources"): 500.0, ("ce", "p0"): 1.0}, base, self.REGISTRY))
+                      floors.vacuity("b/q.tsv", {("scanned", "sources"): 500.0, ("ce", "p0"): 1.0}, base, self.REGISTRY) or "")
 
     def test_a_ratchet_with_no_floor_rows_has_none(self) -> None:
         self.assertIsNone(floors.vacuity("b/none.tsv", {}, {}, self.REGISTRY))

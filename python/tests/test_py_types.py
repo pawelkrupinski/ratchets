@@ -13,10 +13,9 @@ import shutil
 import unittest
 from typing import Dict, List, Optional, Sequence, Tuple, Union
 
-from ratchets import config, py_types, pyright_run, tool_git, tool_process
-from ratchets.checkout import Checkout
+from ratchets import py_types, pyright_run, tool_process
 from ratchets.seams.tool_files import Files
-from scratch_git import ScratchRepositoryCase
+from scratch_git import ScratchRepositoryCase, entered_checkout
 
 CLEAN = "def add(a: int, b: int) -> int:\n    return a + b\n"
 UNTYPED = "def add(a, b) -> int:\n    return a + b\n"
@@ -90,7 +89,8 @@ class FakeNode(tool_process.RecordingRunner):
 
     def __init__(self, files: Files, reports: Sequence[Union[str, Tuple[int, str]]], present: bool = True) -> None:
         super().__init__()
-        self.files, self.reports, self.present, self.configs = files, list(reports), present, []  # type: List[Dict[str, object]]
+        self.files, self.reports, self.present = files, list(reports), present
+        self.configs: List[Dict[str, object]] = []
 
     def captured(self, command: tool_process.Command) -> tool_process.Captured:
         argv = list(command.argv)
@@ -101,7 +101,8 @@ class FakeNode(tool_process.RecordingRunner):
             self.files.write_text(os.path.join(build, "node_modules", "pyright", "index.js"), "// pyright\n")
             return tool_process.Captured(0, "", "")
         self.configs.append(json.loads(self.files.read_text(argv[argv.index("--project") + 1])))
-        code, out = self.reports.pop(0) if isinstance(self.reports[0], tuple) else (0, self.reports.pop(0))
+        answer = self.reports.pop(0)
+        code, out = answer if isinstance(answer, tuple) else (0, answer)
         return tool_process.Captured(code, out, "")
 
 
@@ -180,7 +181,9 @@ class FakePyright(pyright_run.Pyright):
     """pyright_run.Pyright answering a fixed report: the files it was asked and the python directory it was given are kept."""
 
     def __init__(self, found: pyright_run.Diagnostics) -> None:
-        self.found, self.asked, self.directory = found, [], None  # type: pyright_run.Diagnostics, List[str], Optional[str]
+        self.found = found
+        self.asked: List[str] = []
+        self.directory: Optional[str] = None
 
     def using(self, python_directory: str) -> "FakePyright":
         self.directory = python_directory
@@ -208,9 +211,7 @@ class TypesGate(ScratchRepositoryCase):
 
     def run_gate(self, command: str, found: pyright_run.Diagnostics, rng: Optional[str] = None,
                  paths: Optional[Sequence[str]] = None) -> Tuple[int, str]:
-        os.chdir(self.repo)
-        files, git = Files.here(), tool_git.Git.here(self.repo)
-        checkout = Checkout(files, tool_git.SubprocessGitRepo(git), config.load(files, self.repo, {}))
+        _, git, checkout = entered_checkout(self.repo)
         said = io.StringIO()
         self.pyright = FakePyright(found)
         with contextlib.redirect_stderr(said), contextlib.redirect_stdout(said):
@@ -237,9 +238,7 @@ class Verdicts(TypesGate):
 
     def test_the_gate_asks_pyright_for_the_tracked_python_under_its_roots_only(self) -> None:
         self.commit({"elsewhere/c.py": UNTYPED, "src/notes.txt": "x"}, "more")
-        os.chdir(self.repo)
-        files, git = Files.here(), tool_git.Git.here(self.repo)
-        checkout = Checkout(files, tool_git.SubprocessGitRepo(git), config.load(files, self.repo, {}))
+        _, git, checkout = entered_checkout(self.repo)
         self.assertEqual(["src/a.py", "src/b.py"], py_types.tracked_python(git, checkout))
 
     def test_a_row_rising_is_refused(self) -> None:
@@ -320,10 +319,9 @@ class Trailer(TypesGate):
         self.assertEqual(1, code, out)
 
 
-NODE = shutil.which("node") and shutil.which("npm")
 
 
-@unittest.skipUnless(NODE, "node and npm are needed once to install the pinned pyright")
+@unittest.skipUnless(shutil.which("node") and shutil.which("npm"), "node and npm are needed once to install the pinned pyright")
 class RealPyright(ScratchRepositoryCase):
     """The pinned pyright itself, over a planted repository: the harness parses the real report, not a copy of one."""
 

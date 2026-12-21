@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """THE DESIGN RULE CORE FAILS CLOSED, proved by mutation (movies' design_check_mutation_test.py, lost when movies moved onto this
 library, restored): each mutant below is python/ratchets with ONE rule taken out, and the library's design tests (test_design_rules,
-test_design_languages, test_mobile_facts) must FAIL against every one -- a rule whose removal no test notices could silently stop
+test_design_mixed, test_design_languages, test_mobile_facts) must FAIL against every one -- a rule whose removal no test notices could silently stop
 holding a language. A mutant is applied by exact text; a mutant whose text is not in its file exactly once, or whose mutated file
 no longer compiles (a failure that is no test's verdict), fails this test too: the core changed, re-aim the mutant. The mutated
 copy is the whole checkout in a scratch directory, so the real tree is never touched.
@@ -17,10 +17,10 @@ import sys
 import tempfile
 import unittest
 from concurrent.futures import ThreadPoolExecutor
-from typing import Dict, List, Tuple
+from typing import Dict, List, Sequence, Tuple
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-DESIGN_TESTS = ("tests.test_design_rules", "tests.test_design_languages", "tests.test_mobile_facts")
+DESIGN_TESTS = ("tests.test_design_rules", "tests.test_design_mixed", "tests.test_design_languages", "tests.test_mobile_facts")
 WIDTH = 3  # each run is ~15 s of git-heavy tests: three at a time keep the laptop usable
 # name -> (file under python/ratchets, exact text in it, what replaces it)
 MUTANTS: Dict[str, Tuple[str, str, str]] = {
@@ -108,26 +108,31 @@ def mutate(python_dir: str, file: str, old: str, new: str) -> None:
         handle.write(mutated)
 
 
-def run_design_tests(python_dir: str) -> Tuple[int, str]:
-    """The design tests (-f: the first failure ends the run) against the copy's own ratchets package."""
+def run_tests(python_dir: str, tests: Sequence[str]) -> Tuple[int, str]:
+    """The `tests` (-f: the first failure ends the run) against the copy's own ratchets package."""
     env = {**os.environ, "PYTHONPATH": os.pathsep.join((".", "tests")), "PYTHONDONTWRITEBYTECODE": "1"}
-    done = subprocess.run([sys.executable, "-B", "-m", "unittest", "-f", *DESIGN_TESTS], cwd=python_dir, env=env,
+    done = subprocess.run([sys.executable, "-B", "-m", "unittest", "-f", *tests], cwd=python_dir, env=env,
                           capture_output=True, text=True, timeout=600)
     return done.returncode, done.stdout + done.stderr
 
 
-def mutant_run(name: str) -> Tuple[int, str]:
-    file, old, new = MUTANTS[name]
+def run_mutant(mutant: Tuple[str, str, str], tests: Sequence[str]) -> Tuple[int, str]:
+    """The `tests` run against a fresh copy with the one `mutant` (file, exact text, replacement) applied."""
+    file, old, new = mutant
     with tempfile.TemporaryDirectory() as root:
         python_dir = scratch_copy(root)
         mutate(python_dir, file, old, new)
-        return run_design_tests(python_dir)
+        return run_tests(python_dir, tests)
+
+
+def mutant_run(name: str) -> Tuple[int, str]:
+    return run_mutant(MUTANTS[name], DESIGN_TESTS)
 
 
 class DesignMutationTest(unittest.TestCase):
     def test_the_design_tests_pass_against_the_unmutated_copy(self) -> None:
         with tempfile.TemporaryDirectory() as root:
-            code, output = run_design_tests(scratch_copy(root))
+            code, output = run_tests(scratch_copy(root), DESIGN_TESTS)
         self.assertEqual(0, code, output)
         self.assertIn("OK", output.splitlines()[-1], output)
 
