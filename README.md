@@ -353,6 +353,10 @@ marked. The page knows no project: everything comes from a local config and from
   The server stops its refresh timer and closes on SIGTERM.
 
 ## Changelog
+### v0.24.7
+
+- BREAKING: none. The web page shows 0 remaining (derived) for a kind some gate counts when the commit's baselines hold no row of it.
+
 ### v0.24.6
 
 - BREAKING: none. The web page derives remaining from the committed tables also where a results artifact written by a library before 0.24.5 holds

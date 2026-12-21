@@ -298,3 +298,12 @@ test("the state file round-trips, and a malformed or other-version file is no st
   writeFileSync(path, JSON.stringify({ version: 99, projects: [project] }));
   assert.deepEqual(await store.load(), [], "another version");
 });
+
+test("a kind some gate counts, no baseline of the commit holds a row of, has 0 remaining derived, not 'not measured'", () => {
+  const withKind = ciPoint("now", withUncovered(1));
+  const onlyKind = pointWith("now", [["q/exceptions.tsv", EXCEPTION_TABLE]]);
+  const rows = summaryRows([{ ...onlyKind, measured: null }, { ...withKind, label: "a day ago" }, { ...withKind, label: "a week ago" }]);
+  const cognitive = rows.find((row) => row.kind === "cognitive");
+  assert.equal(cognitive?.remaining.now, 0);
+  assert.equal(cognitive?.remaining.source, "committed");
+});

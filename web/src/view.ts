@@ -178,10 +178,10 @@ const DERIVED_NOTE = "derived from the commit's committed baselines and exceptio
 
 /** The kind's remaining rows at a point from the committed tables: the baseline rows (each past the limit by construction on a
  * passing commit) that no exception table keeps. null when no baseline of the point holds the kind. */
-function derivedRows(point: Point, kind: string): string[] | null {
+function derivedRows(point: Point, kind: string, gated: boolean): string[] | null {
   const tables = point.stats?.tables ?? [];
   const baselines = tables.filter((table) => table.role === "baseline" && kind in table.kinds);
-  if (baselines.length === 0) return null;
+  if (baselines.length === 0) return gated && point.stats?.onLibrary === true ? [] : null; // a gated kind its baseline holds no row of: nothing is frozen, so nothing remains
   const excepted = new Set(tables.filter((table) => table.role === "exceptions").flatMap((table) => (table.kinds[kind]?.entries ?? []).map(([key]) => key)));
   return baselines.flatMap((table) => table.kinds[kind].entries.filter(([key]) => !excepted.has(key)).map(([key]) => `${table.path}: ${key}`));
 }
@@ -192,11 +192,11 @@ interface RemainingRows {
 }
 
 /** The kind's remaining rows at a point: CI's, null where a gate could not tell; derived from the committed tables where CI measured nothing. */
-function remainingRows(point: Point, kind: string): RemainingRows {
+function remainingRows(point: Point, kind: string, gated = false): RemainingRows {
   const gates = (point.measured?.rows ?? []).filter((row) => row.kind === kind);
-  if (gates.length === 0) return { rows: derivedRows(point, kind), source: "committed" };
+  if (gates.length === 0) return { rows: derivedRows(point, kind, gated), source: "committed" };
   if (gates.some((row) => row.remaining === null && row.measured.startsWith("could not measure"))) return { rows: null, source: "ci" };
-  if (gates.some((row) => row.remaining === null)) return { rows: derivedRows(point, kind), source: "committed" }; // a library before 0.24.5 wrote no past_limit for a kind with no limit row
+  if (gates.some((row) => row.remaining === null)) return { rows: derivedRows(point, kind, gated), source: "committed" }; // a library before 0.24.5 wrote no past_limit for a kind with no limit row
   return { rows: gates.flatMap((row) => (row.remaining ?? []).map((key) => `${row.gate}: ${key}`)), source: "ci" };
 }
 
@@ -212,7 +212,7 @@ function remainingCell(point: Point, kind: string, now: number | null): PastCell
 }
 
 function remainingOf(points: Point[], kind: string): Remaining {
-  const { rows, source } = remainingRows(points[0], kind);
+  const { rows, source } = remainingRows(points[0], kind, true); // the kind is in the page's rows: some gate counts it
   const now = rows === null ? null : rows.length;
   return { now, rows: rows ?? [], source, past: points.slice(1).map((point) => remainingCell(point, kind, now)) };
 }
