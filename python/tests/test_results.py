@@ -8,7 +8,7 @@ import os
 import unittest
 
 from scratch_git import ScratchRepositoryCase, ROOT
-from ratchets import api_guard
+from ratchets import api_guard, config
 from ratchets import results
 from ratchets.seams.tool_files import Files
 from ratchets.version import VERSION
@@ -106,13 +106,22 @@ class Schema(unittest.TestCase):
     def test_round_trip(self) -> None:
         document = results.results([complexity_gate()], jvm_checkout(), "a" * 40)
         self.assertEqual(document, results.load(results.dumps(document)))
-        self.assertEqual(("ratchets-results", 1, VERSION), (document["schema"], document["version"], document["library"]))
+        self.assertEqual(("ratchets-results", 2, VERSION), (document["schema"], document["version"], document["library"]))
+        self.assertEqual([[]], [gate["languages"] for gate in document["gates"]], "a registry that declares nothing says nothing")
 
     def test_another_version_is_refused(self) -> None:
         document = results.results([], Files.in_memory(), None)
-        document["version"] = 2
-        with self.assertRaisesRegex(ValueError, "version 2"):
+        document["version"] = 3
+        with self.assertRaisesRegex(ValueError, "version 3"):
             results.load(json.dumps(document))
+
+    def test_version_one_is_still_read_and_a_gate_carries_its_tables_languages(self) -> None:
+        older = results.results([], Files.in_memory(), None)
+        older["version"] = 1
+        self.assertEqual(1, results.load(json.dumps(older))["version"])
+        registry = config.parse(f"table-language\t{COMPLEXITY}\tScala,measurement\n")
+        document = results.results([complexity_gate()], jvm_checkout(), "a" * 40, registry)
+        self.assertEqual([["Scala", "measurement"]], [gate["languages"] for gate in document["gates"]])
 
     def test_the_gate_argument(self) -> None:
         self.assertEqual(results.Gate("q", "b.tsv", "r.tsv", None), results.parse_gate("name=q,baseline=b.tsv,rows=r.tsv"))

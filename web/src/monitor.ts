@@ -4,6 +4,8 @@ import type { Cache } from "./cache.ts";
 import type { CiResults, CiSource } from "./ci.ts";
 import type { Project, WebConfig } from "./config.ts";
 import type { Git } from "./git.ts";
+import { keyFiles } from "./keyFiles.ts";
+import type { KeyFiles } from "./keyFiles.ts";
 import { viewPin } from "./library.ts";
 import type { Library, PinView } from "./library.ts";
 import { measureCommit } from "./measure.ts";
@@ -23,6 +25,8 @@ export interface Point {
   pin: PinView | null;
   /** what CI measured per gate and kind, and the library version that measured it; null when CI said nothing usable */
   measured: { library: string; rows: MeasuredRow[] } | null;
+  /** what the keys of this point's rows name where it is no file with an extension (scripts, directories); absent in a state saved before */
+  keyFiles?: KeyFiles;
 }
 
 export interface ProjectState {
@@ -71,9 +75,15 @@ function problemPoint(label: string, problem: string): Point {
 /** The tables CI's gates read replace the committed ones of the same path; the rest stay as committed. */
 export function withCiTables(stats: CommitStats, ci: CiResults): CommitStats {
   if (ci.results === null) return stats;
-  const fromCi = tablesOf(ci.results, { kind: "ci", link: ci.runUrl });
+  const fromCi = tablesOf(ci.results, { kind: "ci", link: ci.runUrl }, stats.tableLanguages ?? {});
   const replaced = new Set(fromCi.map((table) => table.path));
   return { ...stats, tables: [...stats.tables.filter((table) => !replaced.has(table.path)), ...fromCi] };
+}
+
+/** A commit whose tables were not read here: CI's alone, with the registry's languages and file counts the last round knew. */
+function bareStats(sha: string, previous: Point | null): CommitStats {
+  const known = previous?.stats ?? null;
+  return { sha, onLibrary: true, pin: { kind: "none", ref: null }, tables: [], tableLanguages: known?.tableLanguages ?? {}, trackedFiles: known?.trackedFiles ?? {} };
 }
 
 async function branchOf(git: Git, project: Project): Promise<string> {
@@ -148,21 +158,29 @@ class ProjectRound {
       const committed = await this.committed(sha);
       const ci = await this.ciResults(sha);
       if (committed === null) return this.fromCiOnly(label, sha, committedAt, ci, previous);
-      const stats = withCiTables(committed, ci);
-      const pin = await viewPin(this.deps.library, committed.pin, this.releases);
-      const measured = ci.results === null ? null : { library: ci.results.library, rows: measuredRows(ci.results) };
-      return { label, sha, committedAt, stats, problem: null, ci: { state: ci.state, detail: ci.detail, runUrl: ci.runUrl }, pin, measured };
+      return this.built(label, sha, committedAt, committed, ci, await viewPin(this.deps.library, committed.pin, this.releases));
     } catch (error) {
       return problemPoint(label, `could not measure: ${messageOf(error)}`);
     }
   }
 
+  /** The point of a commit: its committed tables with CI's over them, what CI measured, and what its keys name. */
+  private async built(label: string, sha: string, committedAt: string, committed: CommitStats, ci: CiResults, pin: PinView | null): Promise<Point> {
+    const stats = withCiTables(committed, ci);
+    const measured = ci.results === null ? null : { library: ci.results.library, rows: measuredRows(ci.results, committed.tableLanguages ?? {}) };
+    return { label, sha, committedAt, stats, problem: null, ci: { state: ci.state, detail: ci.detail, runUrl: ci.runUrl }, pin, measured, keyFiles: await this.keyFilesOf(sha, stats, measured) };
+  }
+
   /** A busy round, a commit never measured locally: CI's results alone when it has them, else what the last round showed for it. */
-  private fromCiOnly(label: string, sha: string, committedAt: string, ci: CiResults, previous: Point | null): Point {
+  private async fromCiOnly(label: string, sha: string, committedAt: string, ci: CiResults, previous: Point | null): Promise<Point> {
     if (ci.results === null) return previous ?? problemPoint(label, "the machine is busy: not measured yet, and CI has no results for it");
-    const bare: CommitStats = { sha, onLibrary: true, pin: { kind: "none", ref: null }, tables: [], trackedFiles: previous?.stats?.trackedFiles ?? {} };
-    const pin = previous?.sha === sha ? previous.pin : null;
-    return { label, sha, committedAt, stats: withCiTables(bare, ci), problem: null, ci: { state: ci.state, detail: ci.detail, runUrl: ci.runUrl }, pin, measured: { library: ci.results.library, rows: measuredRows(ci.results) } };
+    return this.built(label, sha, committedAt, bareStats(sha, previous), ci, previous?.sha === sha ? previous.pin : null);
+  }
+
+  /** What the keys of the point's rows name that carries no extension, read from the commit: empty when the repository cannot be read now. */
+  private async keyFilesOf(sha: string, stats: CommitStats, measured: Point["measured"]): Promise<KeyFiles> {
+    const keys = [...stats.tables.flatMap((table) => Object.values(table.kinds).flatMap((kind) => kind.entries.map(([key]) => key))), ...(measured?.rows ?? []).flatMap((row) => row.remaining ?? [])];
+    return keyFiles(this.deps.git, this.project.path, sha, keys).catch(() => ({}));
   }
 
   /** A local main that is an ancestor of the remote's holds nothing the remote lacks: it is only stale. */

@@ -95,9 +95,11 @@ test("gh CI: results, not finished, no artifact, unavailable and an unsupported 
   const remote = "git@github.com:o/r.git";
   const ok = await ghCi(reply(artifacts, zipOf({ "ratchets-results.json": JSON.stringify(resultsDocument()) }))).results(project, remote, SHA);
   assert.deepEqual([ok.state, ok.runUrl, ok.results?.gates.length], ["ok", "https://github.com/o/r/actions/runs/99", 2]);
-  const newer = await ghCi(reply(artifacts, zipOf({ "ratchets-results.json": JSON.stringify(resultsDocument(2)) }))).results(project, remote, SHA);
+  const newer = await ghCi(reply(artifacts, zipOf({ "ratchets-results.json": JSON.stringify(resultsDocument(3)) }))).results(project, remote, SHA);
   assert.deepEqual([newer.state, newer.results], ["unreadable", null]);
-  assert.match(newer.detail, /version 2/);
+  assert.match(newer.detail, /version 3/);
+  const second = await ghCi(reply(artifacts, zipOf({ "ratchets-results.json": JSON.stringify(resultsDocument(2)) }))).results(project, remote, SHA);
+  assert.equal(second.state, "ok", "version 2 adds a gate's languages; the page reads it as it reads version 1");
   const tablesOnly = await ghCi(reply(artifacts, zipOf({ "q/baseline.tsv": FROZEN_TABLE }))).results(project, remote, SHA);
   assert.equal(tablesOnly.state, "unreadable");
   const none = JSON.stringify({ artifacts: [] });

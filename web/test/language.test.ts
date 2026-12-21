@@ -1,8 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { isFolded, languageGroups, languageSlices, totalOf } from "../src/byLanguage.ts";
+import { factsOf, isFolded, languageGroups, languageSlices, totalOf } from "../src/byLanguage.ts";
 import { summarizeTable } from "../src/baselines.ts";
-import { JVM_LANGUAGE, UNKNOWN_LANGUAGE, languageOfRow } from "../src/language.ts";
+import { nodeGit } from "../src/git.ts";
+import { keyFiles } from "../src/keyFiles.ts";
+import { JVM_LANGUAGE, MEASUREMENT, UNKNOWN_LANGUAGE, languageOfRow } from "../src/language.ts";
+import type { LanguageFacts } from "../src/language.ts";
+import { registryLanguages } from "../src/measure.ts";
+import { repositoryWith } from "./fixtures.ts";
 import type { Point } from "../src/monitor.ts";
 import { summaryHtml } from "../src/render.ts";
 import { summaryRows } from "../src/view.ts";
@@ -60,4 +65,51 @@ test("folding: a language with 0 remaining is folded, more than 0 is open, not m
   const blind = languageGroups([point("now", [["q/b.tsv", all], ["q/e.tsv", excepted]], unmeasured), point("a day ago", [["q/b.tsv", all]])], null);
   assert.ok(blind.every((group) => group.total.remaining.now === null || group.total.unmeasuredKinds > 0));
   assert.ok(blind.every((group) => !isFolded(group.total)), "not measured is not 0");
+});
+
+// One row of each class that was once "unknown" on a real page: extensionless scripts, directories, JVM names no package shape
+// matches, module edges carrying the page's own note, a Python types table keyed by module name, and a measurement that is no code.
+const TABLES: Array<{ path: string; languages: string[]; keys: string[] }> = [
+  { path: "q/design-baseline.tsv", languages: ["Python", "Scala"], keys: ["bin/deploy:build", "bin/deploy", "lib/agentctl", "scripts/ci"] },
+  { path: "q/coupling-baseline.tsv", languages: [JVM_LANGUAGE], keys: ["services", "models", "modules.webwiring.MovieControllerWiring", "io.example.api.wiring.*Wiring", "common->base (also held as the other kind)"] },
+  { path: "q/types-baseline.tsv", languages: ["Python"], keys: ["alertclear", "alertroute"] },
+  { path: "q/boot-cost-baseline.tsv", languages: [MEASUREMENT], keys: ["resolve", "boot-steady", "2"] },
+];
+const FILES: LanguageFacts["files"] = { "bin/deploy": { Python: 1 }, "lib/agentctl": { Python: 4, Shell: 1 }, "scripts/ci": { Shell: 3, Python: 1 } };
+
+function tableRows(): string[] {
+  return TABLES.flatMap((table) => table.keys.map((key) => `${table.path}: ${key}`));
+}
+
+test("every class of row once unknown has a language once its table declares one, and none without", () => {
+  const facts: LanguageFacts = { labels: Object.fromEntries(TABLES.map((table) => [table.path, table.languages])), files: FILES };
+  const without = tableRows().filter((row) => languageOfRow(row) === UNKNOWN_LANGUAGE);
+  assert.ok(without.length >= 10, `the fixture must be unknown without a declaration (was ${without.length})`);
+  assert.deepEqual(tableRows().filter((row) => languageOfRow(row, facts) === UNKNOWN_LANGUAGE), []);
+  assert.equal(languageOfRow("q/design-baseline.tsv: scripts/ci", facts), "Python", "a directory takes the language of the files under it among the table's own: shell scripts are not Python's");
+  assert.equal(languageOfRow("q/design-baseline.tsv: scripts/ci", { ...facts, files: { "scripts/ci": { Shell: 3 } } }), "Python", "none of its own: the table's first");
+  assert.equal(languageOfRow("q/design-baseline.tsv: lib/agentctl", facts), "Python");
+  assert.equal(languageOfRow("q/boot-cost-baseline.tsv: resolve", facts), MEASUREMENT);
+  assert.equal(languageOfRow("q/coupling-baseline.tsv: common->base (also held as the other kind)", facts), JVM_LANGUAGE);
+});
+
+test("the page renders no unknown language group when every table declares its language", () => {
+  const baseline = (keys: string[]) => `# X BASELINE\nlimit\tcognitive\t10\n${keys.map((key) => `cognitive\t${key}\t20\n`).join("")}`;
+  const stats = {
+    sha: SHA, onLibrary: true, pin: { kind: "none" as const, ref: null }, trackedFiles: {},
+    tables: TABLES.map((table) => ({ ...summarizeTable(table.path, baseline(table.keys.map((key) => key.replace(" (also held as the other kind)", "")))), languages: table.languages })),
+  };
+  const points = [{ ...point("now", []), stats, keyFiles: FILES }];
+  assert.ok(factsOf(points).labels["q/types-baseline.tsv"].includes("Python"));
+  const groups = languageGroups(points, null).map((group) => group.language);
+  assert.deepEqual(groups.filter((language) => language === UNKNOWN_LANGUAGE), []);
+  assert.deepEqual(groups, ["JVM", MEASUREMENT, "Python"]);
+});
+
+test("the registry's table-language rows are read, and a script's #! line and a directory's files give a key its language", async () => {
+  assert.deepEqual(registryLanguages("setting\tx\ty\ntable-language\tq/a.tsv\tPython, Scala\ntable-language\tq/b.tsv\tmeasurement\n"), { "q/a.tsv": ["Python", "Scala"], "q/b.tsv": ["measurement"] });
+  const repo = repositoryWith({ "bin/tool": "#!/usr/bin/env python3\nprint(1)\n", "bin/run": "#!/bin/bash\n:\n", "bin/plain": "text\n", "lib/x/a.py": "", "lib/x/b.py": "", "lib/x/c.sh": "", "README": "" });
+  const sha = (await nodeGit.run(repo, ["rev-parse", "HEAD"])).trim();
+  const found = await keyFiles(nodeGit, repo, sha, ["bin/tool:main", "bin/run", "bin/plain", "lib/x", "a.py:f", "missing/dir", "x->y", "io.example.api"]);
+  assert.deepEqual(found, { "bin/tool": { Python: 1 }, "bin/run": { Shell: 1 }, "lib/x": { Python: 2, Shell: 1 } });
 });

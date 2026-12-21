@@ -74,6 +74,8 @@ Everything repository-specific is a row of the consumer's `ratchets.tsv` at its 
     drift-exempt  <file name>  <why>
     design-source <language>:<prefix|contains|suffix>  <text>     which files of swift, kotlin or js (js: its roots) the design gate holds
     design-modules <language>  <command>                           js: the command whose stdout is the modules' facts as JSON
+    table-language <path>  <Language>[,<Language>...]              what a registered baseline or exception table holds (`measurement`: no code);
+                                                                   `python3 -m ratchets.tables languages` refuses a registered table with none
 
 A malformed row is exit 2 for every tool reading it.
 
@@ -301,12 +303,13 @@ to make it, and nothing is counted twice:
   writes the document (exit 0; 2 when no gate was recorded or named, or a file cannot be written). Every count is the engine's
   own: `baseline_ratchet.parse_rows` and `past_rows`, `exemptions.parse`, `reasons.table_limits`.
 
-The schema, `{"schema": "ratchets-results", "version": 1, ...}` (`results.load` refuses another schema or version; a change to
-the shape is a new `version`):
+The schema, `{"schema": "ratchets-results", "version": 2, ...}` (`results.load` refuses another schema or a version it does not know
+(1 and 2 are read; version 2 added a gate's `languages`); a change to the shape is a new `version`):
 
     library   the library's version (ratchets.version.VERSION, held equal to this changelog's newest)
     commit    the commit measured (the checkout's HEAD unless --commit)
-    gates[]   name; baseline, exceptions, measured: {path, state, reason}  (state read / measured / could-not-measure);
+    gates[]   name; languages (the registry's `table-language` row for its baseline; [] when it declares none);
+              baseline, exceptions, measured: {path, state, reason}  (state read / measured / could-not-measure);
               exceptions.rows: {kind: [{key, added, why, limit}]}, the whole table (a table several gates share is whole in each)
               scanned: {name: N}, the measure's `scanned` rows (its vacuity evidence)
               kinds: {kind: {limit, measured: {rows, total}, past_limit: [{key, value}], frozen: [{key, value}],
@@ -335,7 +338,7 @@ A consumer's CI adds one step after its gate step (`if: always()`, so a refused 
 A page with one tab per project. Its first section, "per kind", shows for every ratchet kind first REMAINING (rows past the limit that no exception table keeps; frozen rows count: what is still unaddressed; from the CI results' `past_limit`, "not measured" where CI could not tell or ran no gate for the kind, never 0), then two counts side by side, never added together: FROZEN (rows a
 baseline holds: grandfathered past a limit, the ratchet only lets them fall) and EXCEPTIONS (rows an exception table keeps on purpose,
 each with a reason), each now, a day ago and a week ago (the last commit of the main branch at or before that time; a past value shows
-only where it differs, a rise in red and a fall in green). Each kind row opens into its programming languages, and a per-language table (each language opening into its kinds; folded at exactly 0 remaining) follows. Each count links to its row list; a key held both ways is counted in both and
+only where it differs, a rise in red and a fall in green). Each kind row opens into its programming languages (never "unknown" for a registered table: see "A row's language" below), and a per-language table (each language opening into its kinds; folded at exactly 0 remaining) follows. Each count links to its row list; a key held both ways is counted in both and
 marked. The page knows no project: everything comes from a local config and from each repository.
 
 - Needs node 22.18 or newer (it runs the TypeScript natively; no install, no dependencies) and git; `gh` is optional (without it, or not
@@ -359,6 +362,12 @@ marked. The page knows no project: everything comes from a local config and from
   Otherwise the tab says why, as its own state: no CI run, CI not finished, finished with no artifact, an unreadable artifact (another
   schema version), `gh` unavailable, or an unsupported host (not GitHub); the committed tables show. The page never runs a measure: the
   JVM rows come only from CI.
+- A row's language is a fact, never a guess from its name (`web/src/language.ts`): the extension of the file its key names; else what the
+  key names in the repository at that commit (`web/src/keyFiles.ts`: an extension-less script's `#!` line, the files under a directory,
+  among the languages its table declares); else the language its table declares: the registry's `table-language <path> <Language>[,...]`
+  row (a gate's `languages` in a version 2 results document), where a table of one language gives it to every row and a table of
+  several gives its first to a key that names no file. A table that holds no code (a boot's timings) declares `measurement`, a category
+  of its own. Only a table that declares nothing falls back to the old shape and name inference, and then to `unknown`.
 - The ratchets version each project pins, in each tab's header (now, a day ago, a week ago; a change in red) and in an overview tab listing
   every project side by side: a git submodule whose `.gitmodules` url names the library (its gitlink commit, looked up among this checkout's
   release tags), or a vendored copy (the `tag` row of its `VENDORED.tsv`); neither reads "not on the library". Each is counted against the
@@ -379,6 +388,16 @@ marked. The page knows no project: everything comes from a local config and from
   The server stops its refresh timer and closes on SIGTERM.
 
 ## Changelog
+### v0.31.0
+
+- BREAKING: none (additive). A registered ratchet table says what it holds: the registry's new `table-language <path> <Language>[,...]` row
+  (`measurement` for rows that measure no code); `python3 -m ratchets.tables languages` exits 1 naming each registered table (a `table`
+  row, a `floor` row's baseline, a `quality-language` baseline) with none, and this library's own registry is held to it. The results
+  artifact is version 2: each gate carries `languages` (its baseline's declaration); version 1 documents are still read by the loader and
+  the page. The web page (cache version 0.3.0) gives every row its language from facts: the key's extension, then what the key names at
+  that commit (a script's `#!` line, the files under a directory), then its table's declaration, so no registered table's row is
+  `unknown` (extension-less scripts, directories, JVM names with no package shape, module edges, pyright module names, a boot's phases).
+  `config.Config` gains `table_languages`; `results.results` and `results.gate_result` take the registry's languages (defaulted).
 ### v0.30.0
 
 - BREAKING: the Families measure's command-line main is now `ratchets.quality.FamiliesRun` (was `ratchets.quality.Families`; same flags): a consumer's `jvm/consumers/mains.tsv`-style row naming the old class changes it. Otherwise additive. A registry `table` row takes `distinct=yes` (default no): the table refuses a `why` another key already gives

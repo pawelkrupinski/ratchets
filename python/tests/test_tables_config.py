@@ -10,9 +10,9 @@ import tempfile
 import unittest
 from typing import Dict, List, Optional, Tuple
 
-from ratchets import config, reasons, tables, tool_git
+from ratchets import config, reasons, table_languages, tables, tool_git
 from ratchets.seams.tool_files import Files, LocalDisk
-from scratch_git import ScratchRepositoryCase, scratch_git
+from scratch_git import ROOT, ScratchRepositoryCase, scratch_git
 
 WHY = "settlement poller: decides which sends to re-drive and reads the ledger in the same pass on purpose"
 REGISTRY = ("setting\tgate-workflow\tci.yml\n"
@@ -28,6 +28,42 @@ REGISTRY = ("setting\tgate-workflow\tci.yml\n"
 
 def row(kind: str, key: str, limit: str = "3", why: str = WHY, added: str = "2026-12-19") -> str:
     return "\t".join([kind, key, added, why] + ([limit] if limit else [])) + "\n"
+
+
+class TableLanguagesTest(unittest.TestCase):
+    REGISTRY = ("table\tq/exceptions.tsv\ttrailers=Design:mixed\n"
+                "floor\tq/design-baseline.tsv:python-files\t10\n"
+                "quality-language\tnix\t\n"
+                "quality-language\tswift\tbaseline=q/swift.tsv\n"
+                "table-language\tq/exceptions.tsv\tPython,Scala\n"
+                "table-language\tq/jvm-only.tsv\tJVM\n")
+
+    def test_a_registered_table_with_no_language_is_named(self) -> None:
+        registry = config.parse(self.REGISTRY)
+        self.assertEqual(["q/exceptions.tsv", "q/design-baseline.tsv", "quality/nix-quality-baseline.tsv", "q/swift.tsv"], table_languages.registered(registry))
+        self.assertEqual(["q/design-baseline.tsv", "quality/nix-quality-baseline.tsv", "q/swift.tsv"], table_languages.undeclared(registry))
+        self.assertEqual((["Python", "Scala"], ["JVM"], []), (table_languages.of_table(registry, "q/exceptions.tsv"), table_languages.of_table(registry, "q/jvm-only.tsv"), table_languages.of_table(registry, "q/none.tsv")))
+
+    def test_the_command_exits_1_naming_each_and_0_when_all_declare(self) -> None:
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(1, tables.languages(config.parse(self.REGISTRY)))
+            self.assertEqual(0, tables.languages(config.parse(self.REGISTRY + "table-language\tq/design-baseline.tsv\tPython\n"
+                                                              "table-language\tquality/nix-quality-baseline.tsv\tNix\ntable-language\tq/swift.tsv\tSwift\n")))
+        self.assertIn("q/swift.tsv: no `table-language` row", out.getvalue())
+        self.assertIn("4 of 4 registered tables declare their language", out.getvalue())
+
+    def test_a_malformed_language_is_refused(self) -> None:
+        for bad in ("table-language\tq/a.tsv\t \n", "table-language\tq/a.tsv\tPython,\n", "table-language\tq/a.tsv\t9x\n"):
+            with self.assertRaisesRegex(ValueError, "table-language"):
+                config.parse(bad)
+        with self.assertRaisesRegex(ValueError, "given twice"):
+            config.parse("table-language\tq/a.tsv\tA\ntable-language\tq/a.tsv\tB\n")
+
+    def test_this_repositorys_own_registry_declares_every_table_it_registers(self) -> None:
+        registry = config.load(Files.here(), ROOT, {})
+        self.assertGreater(len(table_languages.registered(registry)), 5, "the registry names its tables")
+        self.assertEqual([], table_languages.undeclared(registry))
 
 
 class ConfigTest(unittest.TestCase):

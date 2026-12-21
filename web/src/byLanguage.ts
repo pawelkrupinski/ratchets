@@ -2,6 +2,7 @@
 // row lists as the per-kind figures (`countOf`, `remainingOf` over a language's rows), so the languages' sums are the kind's totals
 // (rows no language claims are "unknown", never dropped).
 import { languageOfRow } from "./language.ts";
+import type { LanguageFacts } from "./language.ts";
 import type { Point } from "./monitor.ts";
 import type { Count, Keep, PastCell, Remaining, RemainingSource } from "./view.ts";
 import { allKinds, countOf, remainingOf, remainingRows, rowsOf } from "./view.ts";
@@ -28,23 +29,36 @@ export interface LanguageGroup {
 
 const MEASURES = ["frozen", "exceptions"] as const;
 
-function languagesOf(points: Point[], kind: string): string[] {
+/** What the points declare and name, newest first winning: each table's and gate's languages by label, what keys name by file. */
+export function factsOf(points: Point[]): LanguageFacts {
+  const facts: LanguageFacts = { labels: {}, files: {} };
+  for (const point of [...points].reverse()) addFactsOf(point, facts);
+  return facts;
+}
+
+function addFactsOf(point: Point, facts: LanguageFacts): void {
+  const labels = [...(point.stats?.tables ?? []).map((table): [string, string[]] => [table.path, table.languages ?? []]), ...(point.measured?.rows ?? []).map((row): [string, string[]] => [row.gate, row.languages ?? []])];
+  for (const [label, languages] of labels) facts.labels[label] = languages;
+  Object.assign(facts.files, point.keyFiles ?? {});
+}
+
+function languagesOf(points: Point[], kind: string, facts: LanguageFacts): string[] {
   const rows = points.flatMap((point) => [...(remainingRows(point, kind, false, () => true).rows ?? []), ...MEASURES.flatMap((measure) => rowsOf(point, kind, measure, () => true))]);
-  return [...new Set(rows.map(languageOfRow))].sort();
+  return [...new Set(rows.map((row) => languageOfRow(row, facts)))].sort();
 }
 
-function keepLanguage(language: string): Keep {
-  return (row) => languageOfRow(row) === language;
+function keepLanguage(language: string, facts: LanguageFacts): Keep {
+  return (row) => languageOfRow(row, facts) === language;
 }
 
-function sliceOf(points: Point[], kind: string, language: string): Slice {
-  const keep = keepLanguage(language);
+function sliceOf(points: Point[], kind: string, language: string, facts: LanguageFacts): Slice {
+  const keep = keepLanguage(language, facts);
   return { remaining: remainingOf(points, kind, keep), unmeasuredKinds: 0, frozen: countOf(points, null, kind, "frozen", keep), exceptions: countOf(points, null, kind, "exceptions", keep) };
 }
 
 /** A kind's languages, each with its share of the kind (languages sort by name). */
-export function languageSlices(points: Point[], kind: string): Array<{ language: string; slice: Slice }> {
-  return languagesOf(points, kind).map((language) => ({ language, slice: sliceOf(points, kind, language) }));
+export function languageSlices(points: Point[], kind: string, facts: LanguageFacts = factsOf(points)): Array<{ language: string; slice: Slice }> {
+  return languagesOf(points, kind, facts).map((language) => ({ language, slice: sliceOf(points, kind, language, facts) }));
 }
 
 function pastValue(cell: PastCell, now: number): number | null {
@@ -93,8 +107,9 @@ export function totalOf(slices: Slice[], pointCount: number): Slice {
 export function languageGroups(points: Point[], local: Point | null): LanguageGroup[] {
   if (points[0].stats === null) return [];
   const byLanguage = new Map<string, KindSlice[]>();
+  const facts = factsOf(points);
   for (const kind of allKinds(points, local)) {
-    for (const { language, slice } of languageSlices(points, kind)) byLanguage.set(language, [...(byLanguage.get(language) ?? []), { kind, slice }]);
+    for (const { language, slice } of languageSlices(points, kind, facts)) byLanguage.set(language, [...(byLanguage.get(language) ?? []), { kind, slice }]);
   }
   return [...byLanguage.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([language, kinds]) => ({ language, total: totalOf(kinds.map((entry) => entry.slice), points.length - 1), kinds }));
 }

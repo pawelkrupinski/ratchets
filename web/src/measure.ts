@@ -10,6 +10,8 @@ export interface CommitStats {
   onLibrary: boolean;
   pin: RawPin;
   tables: TableStats[];
+  /** the registry's `table-language` rows: table path to its languages (absent in a state saved before they existed) */
+  tableLanguages?: Record<string, string[]>;
   trackedFiles: Record<string, number>;
 }
 
@@ -28,6 +30,12 @@ export function registryPaths(registry: string): string[] {
   const rows = registry.split("\n").map((line) => line.split("\t"));
   const named = rows.filter((cells) => cells[0] === "table" || cells[0] === "setting").map((cells) => cells[cells[0] === "table" ? 1 : 2] ?? "");
   return named.filter((path) => path.endsWith(".tsv") && !path.startsWith("/"));
+}
+
+/** The registry's `table-language <path> <Language>[,<Language>]` rows: what each table holds, declared once where the table is registered. */
+export function registryLanguages(registry: string): Record<string, string[]> {
+  const rows = registry.split("\n").map((line) => line.split("\t")).filter((cells) => cells[0] === "table-language" && cells[1] !== undefined && cells[2] !== undefined);
+  return Object.fromEntries(rows.map((cells) => [cells[1].trim(), cells[2].split(",").map((name) => name.trim()).filter((name) => name !== "")]));
 }
 
 export function countTracked(paths: string[]): Record<string, number> {
@@ -81,14 +89,15 @@ export async function measureCommit(git: Git, repo: string, sha: string): Promis
   const paths = listing.split("\n").filter((path) => path !== "");
   const onLibrary = isOnLibrary(paths);
   const pin = await pinOf(git, repo, sha, paths);
-  if (!onLibrary) return { sha, onLibrary, pin, tables: [], trackedFiles: countTracked(paths) };
+  if (!onLibrary) return { sha, onLibrary, pin, tables: [], tableLanguages: {}, trackedFiles: countTracked(paths) };
   const registry = (await git.catFiles(repo, [`${sha}:${REGISTRY}`])).get(`${sha}:${REGISTRY}`) ?? "";
   const named = new Set(registryPaths(registry));
+  const tableLanguages = registryLanguages(registry);
   const candidates = paths.filter((path) => isCandidate(path) || named.has(path));
   const contents = await git.catFiles(repo, candidates.map((path) => `${sha}:${path}`));
   const tables = candidates.flatMap((path) => {
     const text = contents.get(`${sha}:${path}`);
-    return text !== undefined && isRatchetTable(text) ? [summarizeTable(path, text)] : [];
+    return text !== undefined && isRatchetTable(text) ? [{ ...summarizeTable(path, text), languages: tableLanguages[path] ?? [] }] : [];
   });
-  return { sha, onLibrary, pin, tables, trackedFiles: countTracked(paths) };
+  return { sha, onLibrary, pin, tables, tableLanguages, trackedFiles: countTracked(paths) };
 }

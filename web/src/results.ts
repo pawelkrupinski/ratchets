@@ -5,7 +5,8 @@ import type { KindStat, TableSource, TableStats } from "./baselines.ts";
 
 export const RESULTS_FILE = "ratchets-results.json";
 const SCHEMA = "ratchets-results";
-const SCHEMA_VERSION = 1;
+/** Version 2 adds `languages` to a gate; version 1 documents are read as before (the page then falls back to the registry's declaration). */
+const SCHEMA_VERSIONS = [1, 2];
 
 export interface SourceState {
   path: string | null;
@@ -41,6 +42,8 @@ export interface GateResult {
   exceptions: SourceState & { rows?: Record<string, ExceptionRow[]> };
   measured: SourceState;
   scanned: Record<string, number>;
+  /** the languages the gate's baseline holds (version 2: the registry's `table-language` row for it); absent in version 1 */
+  languages?: string[];
   kinds: Record<string, KindResult>;
 }
 
@@ -56,7 +59,7 @@ export interface ResultsDocument {
 export function parseResults(text: string): ResultsDocument {
   const document = JSON.parse(text) as Partial<ResultsDocument>;
   if (document.schema !== SCHEMA) throw new Error(`not a ${SCHEMA} document`);
-  if (document.version !== SCHEMA_VERSION) throw new Error(`${SCHEMA} version ${String(document.version)}, this page reads ${SCHEMA_VERSION}`);
+  if (!SCHEMA_VERSIONS.includes(document.version ?? 0)) throw new Error(`${SCHEMA} version ${String(document.version)}, this page reads ${SCHEMA_VERSIONS.join(" and ")}`);
   if (!Array.isArray(document.gates)) throw new Error("no `gates` list");
   return document as ResultsDocument;
 }
@@ -65,7 +68,14 @@ function kindStat(entries: Array<[string, string]>, values: number[]): KindStat 
   return { rows: entries.length, total: values.reduce((sum, value) => sum + value, 0), entries };
 }
 
-function baselineTable(gate: GateResult, source: TableSource): TableStats | null {
+/** What the registry at the commit declares per table path; a gate of a version 2 document brings its own. */
+export type DeclaredLanguages = Record<string, string[]>;
+
+function languagesOf(gate: GateResult, path: string, declared: DeclaredLanguages): string[] {
+  return gate.languages ?? declared[path] ?? [];
+}
+
+function baselineTable(gate: GateResult, source: TableSource, declared: DeclaredLanguages): TableStats | null {
   if (gate.baseline.path === null || gate.baseline.state !== "read") return null;
   const limits: Record<string, string> = {};
   const kinds: Record<string, KindStat> = {};
@@ -73,24 +83,24 @@ function baselineTable(gate: GateResult, source: TableSource): TableStats | null
     if (result.limit !== null) limits[kind] = String(result.limit);
     if (result.frozen.length > 0) kinds[kind] = kindStat(result.frozen.map((row) => [row.key, String(row.value)]), result.frozen.map((row) => row.value));
   }
-  return { path: gate.baseline.path, title: `${gate.name}: the rows its baseline freezes`, role: "baseline", source, limits, kinds };
+  return { path: gate.baseline.path, title: `${gate.name}: the rows its baseline freezes`, role: "baseline", source, languages: languagesOf(gate, gate.baseline.path, declared), limits, kinds };
 }
 
-function exceptionTable(gate: GateResult, source: TableSource): TableStats | null {
+function exceptionTable(gate: GateResult, source: TableSource, declared: DeclaredLanguages): TableStats | null {
   if (gate.exceptions.path === null || gate.exceptions.state !== "read") return null;
   const kinds: Record<string, KindStat> = {};
   const whole = gate.exceptions.rows ?? Object.fromEntries(Object.entries(gate.kinds).map(([kind, result]) => [kind, result.exceptions]));
   for (const [kind, rows] of Object.entries(whole)) {
     if (rows.length > 0) kinds[kind] = { rows: rows.length, total: null, entries: rows.map((row) => [row.key, row.added]) };
   }
-  return { path: gate.exceptions.path, title: `${gate.name}: the rows its exception table keeps`, role: "exceptions", source, limits: {}, kinds };
+  return { path: gate.exceptions.path, title: `${gate.name}: the rows its exception table keeps`, role: "exceptions", source, languages: declared[gate.exceptions.path] ?? gate.languages ?? [], limits: {}, kinds };
 }
 
 /** Every gate's baseline and exception table as the page's tables (a table two gates share, once). */
-export function tablesOf(document: ResultsDocument, source: TableSource): TableStats[] {
+export function tablesOf(document: ResultsDocument, source: TableSource, declared: DeclaredLanguages = {}): TableStats[] {
   const byPath = new Map<string, TableStats>();
   for (const gate of document.gates) {
-    for (const table of [baselineTable(gate, source), exceptionTable(gate, source)]) {
+    for (const table of [baselineTable(gate, source, declared), exceptionTable(gate, source, declared)]) {
       if (table !== null && !byPath.has(table.path)) byPath.set(table.path, table);
     }
   }
@@ -99,6 +109,8 @@ export function tablesOf(document: ResultsDocument, source: TableSource): TableS
 
 export interface MeasuredRow {
   gate: string;
+  /** the languages the gate's baseline holds; [] when nothing declares them */
+  languages?: string[];
   kind: string;
   limit: string;
   /** "could not measure: <reason>" when the gate's rows were missing */
@@ -124,10 +136,11 @@ function remainingOf(gate: GateResult, kind: string, result: KindResult): string
 }
 
 /** One row per gate and kind: what CI measured beside what is frozen and kept. */
-export function measuredRows(document: ResultsDocument): MeasuredRow[] {
+export function measuredRows(document: ResultsDocument, declared: DeclaredLanguages = {}): MeasuredRow[] {
   return document.gates.flatMap((gate) =>
     Object.entries(gate.kinds).map(([kind, result]) => ({
       gate: gate.name,
+      languages: gate.baseline.path === null ? (gate.languages ?? []) : languagesOf(gate, gate.baseline.path, declared),
       kind,
       limit: result.limit === null ? "none" : String(result.limit),
       measured: measuredText(gate, result),

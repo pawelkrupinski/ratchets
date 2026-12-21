@@ -18,6 +18,8 @@ export interface TableStats {
   title: string;
   role: "baseline" | "exceptions";
   source: TableSource;
+  /** the languages the registry declares for this table (`table-language` row, or the CI gate's own); [] when nothing declares them */
+  languages?: string[];
   limits: Record<string, string>;
   kinds: Record<string, KindStat>;
 }
