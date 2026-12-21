@@ -11,7 +11,7 @@ const CURRENT = "/fake/home/.local/share/ratchets/web/current";
 
 function printed(platform: string, ...extra: string[]): string {
   const env = { PATH: process.env.PATH ?? "", HOME: "/fake/home", XDG_CONFIG_HOME: "", XDG_DATA_HOME: "" };
-  return execFileSync("bash", [INSTALL, "--print", "--platform", platform, "--node", "/fake/bin/node", "--label", "rw", "--port", "8123", ...extra], { env, encoding: "utf8" });
+  return execFileSync("bash", [INSTALL, "--print", "--platform", platform, "--node", "/fake/bin/node", "--label", "rw", "--port", "8123", "--ref", "v9.9.9", ...extra], { env, encoding: "utf8" });
 }
 
 /** What --print would write, without the commands it would run (the first install clones from the source clone). */
