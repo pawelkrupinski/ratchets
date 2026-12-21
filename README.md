@@ -379,6 +379,13 @@ marked. The page knows no project: everything comes from a local config and from
   The server stops its refresh timer and closes on SIGTERM.
 
 ## Changelog
+### v0.30.0
+
+- BREAKING: the Families measure's command-line main is now `ratchets.quality.FamiliesRun` (was `ratchets.quality.Families`; same flags): a consumer's `jvm/consumers/mains.tsv`-style row naming the old class changes it. Otherwise additive. A registry `table` row takes `distinct=yes` (default no): the table refuses a `why` another key already gives
+  (`exemptions.repeated_reasons`; one key's rows of two kinds may share), so a reason copied from a template once per kind cannot stand.
+  The library's `quality/jvm-exceptions.tsv` sets it and now holds a reason written for each of its 136 rows (185 before; 49 were struck, the
+  code fixed instead: boolean-parameter, string-id, swallowed-error, effect, parameters, mixed, a repeat-reads site, two oversized files, the
+  clones of ListEmpties/OptionalBooleans, the rule-table preface, layer/rank violations and the effect `how` walk).
 ### v0.29.0
 
 - BREAKING: `bump_paths.split_changes` also returns the version file's zero-context diff, and `bump_paths.judge` takes it

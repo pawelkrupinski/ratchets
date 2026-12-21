@@ -4,7 +4,7 @@ jvm ratchets.bytecode.CouplingSimulate.main --root
 jvm ratchets.bytecode.DeadCodeReport.main --exports --root
 jvm ratchets.bytecode.EffectSites.main --effect-rules --exports
 jvm ratchets.bytecode.ExemptionSlackReport.main --baseline --root
-jvm ratchets.quality.Families.main --explain --report --root --rows --top
+jvm ratchets.quality.FamiliesRun.main --explain --report --root --rows --top
 jvm ratchets.quality.MethodSpans.main --out --root
 jvm ratchets.quality.QualityReport.main --collaborators --construction --effects --explain --files --report --root --rows --tasty-inputs --touches
 py api_guard.CouldNotMeasure(Exception)
@@ -328,7 +328,8 @@ py exemptions.presence_problems(rows: 'Set[Key]', measured: 'Mapping[Key, float]
 py exemptions.problems(files: 'Files', ranges: 'List[str]', trailer_kinds: 'Dict[str, Tuple[str, ...]]', table: 'str', repo: 'Optional[tool_git.GitRepo]' = None) -> 'List[str]'
 py exemptions.read(files: 'Files', table: 'str') -> 'Dict[Key, Tuple[str, str]]'
 py exemptions.refusals(table: 'Table', text: 'str', measured: 'Mapping[Key, float]', ranges: 'Sequence[str]' = (), judged: 'Callable[[str], bool]' = <function <lambda>>, repo: 'Optional[tool_git.GitRepo]' = None) -> 'List[str]'
-py exemptions.row_problems(rows: 'Dict[Key, Tuple[str, str]]', reason: 'Reason' = <function specific_reason>) -> 'List[str]'
+py exemptions.repeated_reasons(rows: 'Dict[Key, Tuple[str, str]]') -> 'List[str]'
+py exemptions.row_problems(rows: 'Dict[Key, Tuple[str, str]]', reason: 'Reason' = <function specific_reason>, distinct: 'bool' = False) -> 'List[str]'
 py exemptions.show(value: 'float') -> 'str'
 py exemptions.specific_reason(key: 'str', why: 'str') -> 'List[str]'
 py exemptions.text_of(files: 'Files', table: 'str') -> 'str'
