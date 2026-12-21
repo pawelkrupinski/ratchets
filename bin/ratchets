@@ -11,7 +11,8 @@ range=()
 base=()
 if [ $# -gt 0 ]; then range=(--range "$1"); base=(--base "${1%%..*}"); fi
 status=0
-run() { "$@" || { code=$?; [ "$code" -gt "$status" ] && status=$code; }; }
+# an `if`, not `[ ] && status=...`: a false test would end the function with 1, and set -e would stop the run at that gate
+run() { "$@" || { code=$?; if [ "$code" -gt "$status" ]; then status=$code; fi; }; }
 run python3 -B -m ratchets.tables check
 run python3 -B -m ratchets.overlap check
 run python3 -B -m ratchets.api_guard check ${base[@]+"${base[@]}"}
