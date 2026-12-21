@@ -38,10 +38,6 @@ boolean-parameter	jvm/src/main/scala/ratchets/bytecode/ExemptionSlack.scala:Exem
 boolean-parameter	jvm/src/main/scala/ratchets/bytecode/ExemptionSlack.scala:ExemptionSlack.gather	1
 boolean-parameter	jvm/src/main/scala/ratchets/bytecode/ExemptionSlack.scala:ExemptionSlack.required	1
 boolean-parameter	jvm/src/main/scala/ratchets/bytecode/MixedEffects.scala:MixedEffects.Site.this	1
-boolean-parameter	jvm/src/main/scala/ratchets/bytecode/WrittenCode.scala:WrittenCode.Source.this	1
-boolean-parameter	jvm/src/main/scala/ratchets/config/ExceptionTable.scala:ExceptionTable.parse	1
-boolean-parameter	jvm/src/main/scala/ratchets/config/ExceptionTable.scala:ExceptionTable.read	1
-boolean-parameter	jvm/src/main/scala/ratchets/quality/DataTables.scala:DataTables.Verdict.this	1
 boolean-parameter	jvm/src/main/scala/ratchets/quality/Families.scala:Families.TypeDef.this	1
 boolean-parameter	jvm/src/main/scala/ratchets/quality/MixedMethods.scala:MixedMethods.distinct	1
 cognitive	jvm/src/main/scala/ratchets/bytecode/ClassCycles.scala:ClassCycles.report	17
