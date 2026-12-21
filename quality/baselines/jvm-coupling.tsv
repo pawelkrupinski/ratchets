@@ -1,0 +1,25 @@
+# THE JVM COUPLING BASELINE (python3 -m ratchets.jvm_gate update writes it from the rows `sbt measureSelf` wrote to `target/self/coupling-rows.tsv`; the
+# `ratchets` CI job holds every push to it). Every key past its kind's limit, frozen at today's value; a row only falls.
+#   limit <kind> <value>   a key without a row stays at or below it (a limit is never raised)
+#   scanned <name> <n>     how many sources the measure read (its vacuity floor)
+
+limit	ce	8
+limit	collaborator-distance	20
+limit	cycle-edge	0
+limit	data-measure	2
+limit	databag	9
+limit	datafanout	15
+limit	distance	20
+limit	distance-measure	2
+limit	distance-min-types	8
+limit	fanout	9
+limit	fanout-measure	1
+limit	layer-violation	0
+limit	logic-fanout	9
+limit	module-edge	0
+limit	new-package-ce	8
+limit	rank-violation	0
+ce	ratchets.bytecode	1
+ce	ratchets.config	0
+ce	ratchets.quality	1
+logic-fanout	ratchets.quality.QualityReport	15

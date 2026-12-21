@@ -1,0 +1,3 @@
+layer	0	ratchets.config	the rows a consumer sets: depends on no measure
+layer	1	ratchets.bytecode	the class-file measures read the rows of ratchets.config
+layer	1	ratchets.quality	the source-level measures read the rows of ratchets.config

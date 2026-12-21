@@ -11,6 +11,7 @@ here; `bin/check-private-names` enforces that.
   freshness, floors, quality and coupling ratchets, design rules, reports, lane tools. Tests in `python/tests/`.
 - `node/js-quality/` the JS/TS measure (a node package: ESLint, sonarjs, jscpd, dependency-cruiser pinned by its lock), run by `js_quality`.
 - `jvm/` Scala 3 module with every Scala measure (source-level and bytecode-level) and config readers.
+- `quality/` the library's own baselines, exception tables and (`quality/baselines/`) the rules its JVM self-measure reads.
 - `sbt/` one small source file, `RatchetsExport.scala`, that exports each module's class directories and Zinc record for the
   measures (sbt 1 and 2; below).
 - `defaults/` shared default limits (`design-rules.defaults.tsv`).
@@ -205,6 +206,7 @@ tables, and `bin/ratchets [BASE..HEAD]` runs the table check, `api_guard`, `py_t
 `shell_gate`, `py_quality`, `design_check`, `naming_lint` and the trailer lint over the library's own Python. Not run here: the families gate
 (held until the family rules are unified), the JS gate over `node/js-quality` (its parser imports `espree` and
 `@typescript-eslint/typescript-estree` come transitively and no package row explains them: a library gap). The shell gate holds `bin/`. CI's `ratchets` job runs it on every push from the last commit the workflow passed (`gate_base`).
+The library's own Scala is held too: `bin/ratchets` first runs `bin/measure-self` (`sbt measureSelf` in `jvm/`: the quality, effect and coupling measures over `jvm/src/main/scala`, rules in `quality/baselines/`), then `jvm_gate` judges the rows (above, v0.26.0).
 
 ## Checks
 
@@ -355,6 +357,15 @@ marked. The page knows no project: everything comes from a local config and from
   The server stops its refresh timer and closes on SIGTERM.
 
 ## Changelog
+### v0.26.0
+
+- BREAKING: none (additive). The library's own Scala is under its own gates: `python3 -m ratchets.jvm_gate check|update` judges the rows
+  `sbt measureSelf` (`jvm/build.sbt`, `bin/measure-self`) writes to `target/self/` (QualityReport, EffectSites and CouplingReport over the
+  library's own `jvm/src/main/scala`, rules in `quality/baselines/`) against `quality/baselines/jvm-quality.tsv` and `jvm-coupling.tsv`
+  (frozen, only falling; no trailer admits a row; settings `jvm-quality-rows`, `jvm-quality-baseline`, `jvm-coupling-rows`,
+  `jvm-coupling-baseline`). `bin/ratchets` runs the measure first and the gate after it; the `ratchets` CI job installs java and sbt for it.
+  `sbt/RatchetsExport.scala` writes a source path relative to `ThisBuild / baseDirectory` also when sbt's own build root lies below it.
+  The web page's tab of the library itself reads `this is the library: <its tag>` (or its commit), not "not on the library".
 ### v0.25.2
 
 - BREAKING: none. `ExemptionSlackReport` no longer throws when a repository names no controller: the measure rules allow the three

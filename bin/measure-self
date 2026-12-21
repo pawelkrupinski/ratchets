@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# Runs the library's JVM measures over its own Scala (jvm/build.sbt `measureSelf`: quality, effect sites, coupling) and leaves their rows in
+# target/self/, which `python3 -m ratchets.jvm_gate` judges (bin/ratchets runs both). --server runs sbt in this process (bin/test says why).
+set -euo pipefail
+cd "$(dirname "$0")/../jvm"
+exec nice -n 19 sbt --server --batch measureSelf

@@ -74,6 +74,18 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
+      # bin/ratchets first runs the library's JVM measures over its own Scala (bin/measure-self: sbt measureSelf), then judges their rows
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: sbt/setup-sbt@v1
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.sbt/boot
+            ~/.cache/coursier
+          key: sbt-launcher-${{ runner.os }}-${{ hashFiles('jvm/project/build.properties', 'jvm/build.sbt', 'jvm/project/*.sbt') }}
       - name: gate base, then the ratchets over base..sha
         env:
           GITHUB_TOKEN: ${{ github.token }}

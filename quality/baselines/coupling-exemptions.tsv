@@ -1,0 +1,1 @@
+# Exemptions from the coupling limits: none (kind, pattern, added, why, limit) -- the library holds its own code to every limit.

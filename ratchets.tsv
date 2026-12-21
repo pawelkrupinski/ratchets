@@ -24,3 +24,7 @@ setting	shell-baseline	quality/shell-baseline.tsv
 setting	shell-roots	bin
 floor	quality/shell-baseline.tsv:shell-scripts	5
 quality-language	js	baseline=quality/js-quality-baseline.tsv;areas=web/ratchet-areas.tsv
+# The JVM gate (ratchets.jvm_gate): the library's own Scala under the measures it ships (bin/measure-self runs `sbt measureSelf`, jvm/build.sbt: the
+# quality, effect and coupling measures, rules in quality/baselines/). Frozen at today's rows; a row only falls, no trailer admits one.
+floor	quality/baselines/jvm-quality.tsv:sources	40
+floor	quality/baselines/jvm-quality.tsv:methods	800
