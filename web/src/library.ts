@@ -2,8 +2,8 @@
 import type { Git } from "./git.ts";
 
 export interface RawPin {
-  kind: "submodule" | "vendored" | "none";
-  /** the pinned commit (submodule) or the tag a vendored copy records */
+  kind: "submodule" | "vendored" | "self" | "none";
+  /** the pinned commit (submodule), the tag a vendored copy records, or the commit measured (the library itself) */
   ref: string | null;
 }
 
@@ -56,6 +56,7 @@ export async function viewPin(library: Library, pin: RawPin, releases: string[])
   const latest = releases.at(-1) ?? null;
   if (pin.kind === "none" || pin.ref === null) return { kind: "none", version: null, behind: null, latest };
   const tag = pin.kind === "vendored" ? pin.ref : await library.tagAt(pin.ref);
+  if (pin.kind === "self") return { kind: "self", version: tag ?? pin.ref.slice(0, 8), behind: 0, latest };
   if (tag === null) return { kind: pin.kind, version: pin.ref.slice(0, 8), behind: null, latest };
   const behind = releases.filter((release) => compareReleases(release, tag) > 0).length;
   return { kind: pin.kind, version: tag, behind, latest };

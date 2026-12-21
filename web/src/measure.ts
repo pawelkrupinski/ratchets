@@ -43,6 +43,7 @@ function isOnLibrary(paths: string[]): boolean {
   return paths.some((path) => path === REGISTRY || path === "vendor/ratchets" || path.startsWith("vendor/ratchets/"));
 }
 
+const LIBRARY_ENGINE = "python/ratchets/config.py";
 const GITLINK = /^160000 commit ([0-9a-f]{40})\t(.+)$/;
 const VENDORED = /(^|\/)ratchets\/VENDORED\.tsv$/;
 const LIBRARY_URL = /ratchets(\.git)?\s*$/m;
@@ -66,8 +67,13 @@ async function vendoredPin(git: Git, repo: string, sha: string, paths: string[])
   return row?.[1] === undefined ? null : { kind: "vendored", ref: row[1].trim() };
 }
 
+/** The library's own checkout: its engine's config module is tracked, so it IS the library, not a consumer pinning it. */
+function selfPin(sha: string, paths: string[]): RawPin | null {
+  return paths.includes(LIBRARY_ENGINE) ? { kind: "self", ref: sha } : null;
+}
+
 async function pinOf(git: Git, repo: string, sha: string, paths: string[]): Promise<RawPin> {
-  return (await vendoredPin(git, repo, sha, paths)) ?? (await submodulePin(git, repo, sha)) ?? { kind: "none", ref: null };
+  return selfPin(sha, paths) ?? (await vendoredPin(git, repo, sha, paths)) ?? (await submodulePin(git, repo, sha)) ?? { kind: "none", ref: null };
 }
 
 export async function measureCommit(git: Git, repo: string, sha: string): Promise<CommitStats> {

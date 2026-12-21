@@ -74,6 +74,7 @@ function pointNotes(points: Point[], local: Point | null): string {
 export function pinText(pin: PinView | null): string {
   if (pin === null) return "not measured";
   if (pin.version === null) return "not on the library";
+  if (pin.kind === "self") return `this is the library: ${pin.version}`;
   const how = pin.kind === "submodule" ? "submodule" : "vendored";
   if (pin.behind === null || pin.latest === null) return `${pin.version} (${how}; no release tag found for it)`;
   const behind = pin.behind === 0 ? "the latest release" : `${pin.behind} release${pin.behind === 1 ? "" : "s"} behind ${pin.latest}`;

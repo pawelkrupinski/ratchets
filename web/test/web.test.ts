@@ -175,6 +175,17 @@ test("a pin is read from a submodule, a vendored copy, or neither, and counted a
   assert.equal(pinText(views[2]), "not on the library");
 });
 
+test("the library's own checkout is the library: its tag, or its commit when no release names it", async () => {
+  const own = repositoryWith({ "python/ratchets/config.py": "x = 1\n", "ratchets.tsv": "setting\tx\ty\n" });
+  const stats = await measureCommit(nodeGit, own, "HEAD");
+  assert.equal(stats.pin.kind, "self");
+  const untagged = await viewPin(LIBRARY, stats.pin, RELEASES);
+  assert.deepEqual([untagged.kind, untagged.behind], ["self", 0]);
+  assert.equal(pinText(untagged), `this is the library: ${String(stats.pin.ref).slice(0, 8)}`);
+  const tagged = await viewPin({ ...LIBRARY, tagAt: async () => "v0.18.0" }, stats.pin, RELEASES);
+  assert.equal(pinText(tagged), "this is the library: v0.18.0");
+});
+
 test("the overview lists every project's pin and marks a change since a day ago", async () => {
   const now = { ...pointWith("now", []), pin: { kind: "vendored" as const, version: "v0.18.0", behind: 0, latest: "v0.18.0" } };
   const day = { ...now, label: "a day ago", pin: { ...now.pin, version: "v0.17.0", behind: 1 } };
