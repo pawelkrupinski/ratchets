@@ -136,6 +136,14 @@ class PyrightRun(unittest.TestCase):
         self.assertNotIn("PYTHONPATH", ran[0].env)
         self.assertEqual(self.checkout, ran[0].cwd)
 
+    def test_a_python_directory_goes_first_on_the_path_of_each_run_and_the_pyright_it_came_from_is_unchanged(self) -> None:
+        runner = FakeNode(self.files, [report(analyzed=1)])
+        plain = self.pyright(runner, {"PATH": "/usr/bin"})
+        plain.using("/venv/bin").diagnostics(self.checkout, ["a.py"], "pyrightconfig.json")
+        ran = [c for c in runner.commands if c.argv[0] == "node" and "--outputjson" in c.argv]
+        self.assertEqual("/venv/bin" + os.pathsep + "/usr/bin", ran[0].env["PATH"])
+        self.assertEqual("", plain.python_directory)
+
     def test_nothing_asked_is_no_verdict(self) -> None:
         with self.assertRaisesRegex(RuntimeError, "no file to check"):
             self.pyright(FakeNode(self.files, [])).diagnostics(self.checkout, [], "pyrightconfig.json")
@@ -151,11 +159,25 @@ class PyrightRun(unittest.TestCase):
             self.pyright(FakeNode(self.files, [], present=False)).diagnostics(self.checkout, ["a.py"], "pyrightconfig.json")
 
 
+class ShellAnswers(tool_process.RecordingRunner):
+    """The registry's commands as a runner: `false` fails, anything else prints its `echo` words, one a line."""
+
+    def captured(self, command: tool_process.Command) -> tool_process.Captured:
+        text = command.argv[2]
+        if text in ("true", "false"):
+            return tool_process.Captured(0 if text == "true" else 1, "", "")
+        return tool_process.Captured(0, "".join(part.replace("echo ", "") + "\n" for part in text.split("; ")), "")
+
+
 class FakePyright(pyright_run.Pyright):
-    """pyright_run.Pyright answering a fixed report: the files it was asked and the config are kept."""
+    """pyright_run.Pyright answering a fixed report: the files it was asked and the python directory it was given are kept."""
 
     def __init__(self, found: pyright_run.Diagnostics) -> None:
-        self.found, self.asked = found, []  # type: pyright_run.Diagnostics, List[str]
+        self.found, self.asked, self.directory = found, [], None  # type: pyright_run.Diagnostics, List[str], Optional[str]
+
+    def using(self, python_directory: str) -> "FakePyright":
+        self.directory = python_directory
+        return self
 
     def diagnostics(self, checkout: str, files: Sequence[str], config: str) -> pyright_run.Diagnostics:
         self.asked = list(files)
@@ -177,13 +199,15 @@ class TypesGate(ScratchRepositoryCase):
         self.commit({"ratchets.tsv": REGISTRY + self.registry_extra, "src/a.py": UNTYPED, "src/b.py": CLEAN, BASELINE: ROWS}, "base")
         self.base = self.commit({"README": "x"}, "base")
 
-    def run_gate(self, command: str, found: pyright_run.Diagnostics, rng: Optional[str] = None) -> Tuple[int, str]:
+    def run_gate(self, command: str, found: pyright_run.Diagnostics, rng: Optional[str] = None,
+                 paths: Optional[Sequence[str]] = None) -> Tuple[int, str]:
         os.chdir(self.repo)
         files, git = Files.here(), tool_git.Git.here(self.repo)
         checkout = Checkout(files, tool_git.SubprocessGitRepo(git), config.load(files, self.repo, {}))
         said = io.StringIO()
+        self.pyright = FakePyright(found)
         with contextlib.redirect_stderr(said), contextlib.redirect_stdout(said):
-            code = py_types.ratchet_of_gate(git, checkout, command, [rng] if rng else [], lambda: FakePyright(found))
+            code = py_types.ratchet_of_gate(git, checkout, command, [rng] if rng else [], lambda: self.pyright, paths, ShellAnswers)
         return code, said.getvalue()
 
     def check(self, found: pyright_run.Diagnostics, rng: Optional[str] = None) -> Tuple[int, str]:
@@ -315,3 +339,61 @@ class RealPyright(ScratchRepositoryCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PushPaths(TypesGate):
+    """`check --paths`: a push's own files are type-checked and every other file keeps its baseline row."""
+
+    def test_only_the_listed_files_are_asked_and_the_others_keep_their_rows(self) -> None:
+        code, out = self.run_gate("check", diagnostics_of(*at("src/b.py", 0), analyzed=1), paths=["src/b.py"])
+        self.assertEqual(0, code, out)
+        self.assertEqual(["src/b.py"], self.pyright.asked)
+
+    def test_a_listed_file_gaining_debt_is_refused_while_an_unlisted_one_is_not_looked_at(self) -> None:
+        code, out = self.run_gate("check", diagnostics_of(*at("src/b.py", 1), analyzed=1), paths=["src/b.py"])
+        self.assertEqual(1, code, out)
+        self.assertIn("pyright src/b.py: 1, past the limit 0", out)
+
+    def test_a_listed_file_losing_debt_is_an_unrecorded_fall_and_an_unlisted_row_is_not_one(self) -> None:
+        code, out = self.run_gate("check", diagnostics_of(*at("src/a.py", 1), analyzed=1), paths=["src/a.py"])
+        self.assertEqual(1, code, out)
+        self.assertIn("UNRECORDED", out)
+
+    def test_a_push_with_no_python_asks_pyright_nothing_and_holds(self) -> None:
+        code, out = self.run_gate("check", diagnostics_of(analyzed=0), paths=["README"])
+        self.assertEqual(0, code, out)
+        self.assertEqual([], self.pyright.asked)
+
+    def test_the_vacuity_floor_counts_every_tracked_file_not_the_listed_ones(self) -> None:
+        self.commit({"src/b.py": None}, "drop b")
+        code, out = self.run_gate("check", diagnostics_of(*at("src/a.py", 2), analyzed=1), paths=["src/a.py"])
+        self.assertEqual(2, code, out)
+        self.assertIn("expected at least 2", out)
+
+    def test_update_refuses_a_partial_measure(self) -> None:
+        argv = ["update", "--root", self.repo, "--paths", os.path.join(self.repo, "README")]
+        said = io.StringIO()
+        with contextlib.redirect_stderr(said):
+            self.assertEqual(2, py_types.main(argv))
+        self.assertIn("--paths judges only some files", said.getvalue())
+
+
+class PythonEnvironment(TypesGate):
+    registry_extra = "setting\tpyright-python-env\techo ignored; echo /venv/bin\n"
+
+    def test_the_last_line_of_the_command_is_pyrights_python_directory(self) -> None:
+        self.run_gate("check", diagnostics_of(*at("src/a.py", 2), analyzed=2))
+        self.assertEqual("/venv/bin", self.pyright.directory)
+
+    def test_pyright_runs_with_that_directory_first_on_path_and_still_without_pythonpath(self) -> None:
+        env = pyright_run.with_python_directory({"PATH": "/usr/bin", "PYTHONPATH": "/lib"}, "/venv/bin")
+        self.assertEqual({"PATH": "/venv/bin" + os.pathsep + "/usr/bin"}, env)
+        self.assertEqual({"PATH": "/usr/bin"}, pyright_run.with_python_directory({"PATH": "/usr/bin", "PYTHONPATH": "/lib"}, ""))
+
+
+class PythonEnvironmentFailing(TypesGate):
+    registry_extra = "setting\tpyright-python-env\tfalse\n"
+
+    def test_a_failing_command_leaves_path_as_it_is(self) -> None:
+        self.run_gate("check", diagnostics_of(*at("src/a.py", 2), analyzed=2))
+        self.assertEqual("", self.pyright.directory)

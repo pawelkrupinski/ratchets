@@ -131,6 +131,105 @@ class GateTest(unittest.TestCase):
         self.assertEqual(self.gate(py_quality, "check")[0], 2)
 
 
+class OptInSettingsTest(unittest.TestCase):
+    """`python-extra-rows` (a consumer's family rows) and `python-strict-files`: opt-in, and the gate is unchanged without them."""
+
+    def setUp(self) -> None:
+        self.old_cwd = os.getcwd()
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = scratch_repo(os.path.join(self.tmp.name, "repo"))
+        self.registry("")
+        self.write("design-rules.tsv", "")
+        self.write("quality/design-exemptions.tsv", "")
+        self.write("quality/quality-exceptions.tsv", "")
+        self.write("pkg/ok.py", "def fine(x):\n    return x\n")
+        self.write("pkg/strict.py", "def fine(x):\n    return x\n")
+        commit_all(self.root, "start")
+
+    def tearDown(self) -> None:
+        os.chdir(self.old_cwd)
+        self.tmp.cleanup()
+
+    def registry(self, extra: str) -> None:
+        self.write("ratchets.tsv", REGISTRY + extra)
+
+    def write(self, relative: str, text: str) -> None:
+        path = os.path.join(self.root, relative)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8") as handle:
+            handle.write(text)
+
+    def baseline(self) -> str:
+        with open(os.path.join(self.root, "quality/py-quality-baseline.tsv"), encoding="utf-8") as handle:
+            return handle.read()
+
+    def gate(self, command: str) -> Tuple[int, str]:
+        err, out = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stderr(err), contextlib.redirect_stdout(out):
+            code = py_quality.main([command, "--root", self.root])
+        return code, out.getvalue() + err.getvalue()
+
+    def families(self, score: str) -> str:
+        return "setting\tpython-extra-rows\tprintf 'limit\\tfamily\\t20\\nfamily\\tpkg/ok.py:Root\\t" + score + "\\n'\n"
+
+    def test_without_the_settings_no_family_is_frozen_and_the_header_says_nothing_of_one(self) -> None:
+        self.assertEqual(0, self.gate("update")[0])
+        self.assertNotIn("family", self.baseline())
+
+    def test_extra_rows_freeze_every_family_and_a_rise_of_one_is_refused_whatever_a_trailer_says(self) -> None:
+        self.registry(self.families("3"))
+        self.assertEqual(0, self.gate("update")[0])
+        self.assertIn("family\tpkg/ok.py:Root\t3\n", self.baseline())
+        self.assertIn("limit\tfamily\t20\n", self.baseline())
+        self.assertEqual(0, self.gate("check")[0])
+        self.registry(self.families("4"))
+        code, said = self.gate("check")
+        self.assertEqual(1, code, said)
+        self.assertIn("pkg/ok.py:Root", said)
+
+    def test_a_new_family_within_the_limit_is_admitted_but_recorded_by_update_before_a_check_passes(self) -> None:
+        self.registry("setting\tpython-extra-rows\ttrue\n")
+        self.assertEqual(0, self.gate("update")[0])
+        self.registry(self.families("3"))
+        code, said = self.gate("check")
+        self.assertEqual(1, code, said)
+        self.assertIn("new at 3", said)
+        self.assertEqual(0, self.gate("update")[0])
+        self.assertEqual(0, self.gate("check")[0])
+
+    def test_an_extra_rows_command_that_fails_is_could_not_measure(self) -> None:
+        self.registry("setting\tpython-extra-rows\tfalse\n")
+        code, said = self.gate("check")
+        self.assertEqual(2, code, said)
+        self.assertIn("python-extra-rows", said)
+
+    def test_a_strict_file_may_have_no_row_past_a_limit_even_when_the_baseline_holds_one(self) -> None:
+        self.write("pkg/strict.py", BRANCHY)
+        self.write("pkg/other.py", BRANCHY.replace("branchy", "other"))
+        commit_all(self.root, "branchy")
+        self.assertEqual(0, self.gate("update")[0])
+        self.assertIn("pkg/strict.py:branchy", self.baseline())
+        self.assertEqual(0, self.gate("check")[0])
+        self.registry("setting\tpython-strict-files\techo pkg/strict.py\n")
+        code, said = self.gate("check")
+        self.assertEqual(1, code, said)
+        self.assertIn("pkg/strict.py:branchy", said)
+        self.assertNotIn("pkg/other.py:other", said)
+
+    def test_a_strict_files_command_that_fails_is_could_not_measure(self) -> None:
+        self.registry("setting\tpython-strict-files\tfalse\n")
+        self.assertEqual(2, self.gate("check")[0])
+
+    def test_the_report_lists_the_worst_rows_past_each_limit_and_judges_nothing(self) -> None:
+        self.write("pkg/branchy.py", BRANCHY)
+        commit_all(self.root, "branchy")
+        code, said = self.gate("report")
+        self.assertEqual(0, code, said)
+        self.assertIn("## cognitive (limit 10)", said)
+        self.assertIn("- `pkg/branchy.py:branchy`", said)
+        self.assertIn("- none past it", said)
+
+
 class UnadmittedSettingTest(unittest.TestCase):
     """`quality-unadmitted` / `design-unadmitted`: the kinds no trailer admits a rise of. The default is what the gates always
     refused (every quality kind; the design gate's Naming and Design kinds); `none` hands them to their trailers."""

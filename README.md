@@ -55,6 +55,8 @@ Everything repository-specific is a row of the consumer's `ratchets.tsv` at its 
                   quality-unadmitted | design-unadmitted      <value>   (the last two: kinds no trailer admits a rise of; `none` for none)
                   design-languages | design-introductions | design-split-credit      (the design gate over several languages, below)
                   python-extensionless       yes: a tracked extension-less file whose `#!` line names python is Python too (default no)
+                  python-extra-rows | python-strict-files | pyright-python-env      <command>   opt-in commands, off by default: more quality rows
+                  (a consumer's families), files held with no row past a limit, the directory of the python3 pyright resolves imports through
     trailer       <Key>  <what it admits>          (beside Coupling, Complexity, Duplication, Length, Typing, Design, Naming)
     plumbing      <path prefix>  <why>
     table         <path>  trailers=Design:k1,k2;kinds=..;limited=yes|no;reason=specific|data-table;key.<kind>=<form>;only-keys.<kind>=..
@@ -251,6 +253,19 @@ every row. The table's `root` rows name the directories scanned for repositories
 run (exit 2), so no consumer is silently left behind.
 
 ## Changelog
+### v0.17.0
+
+- BREAKING: signatures only, every caller still works: `gate_run.arguments`, `py_quality.spec_for` and `.ratchet_of_gate`,
+  `py_types.ratchet_of_gate` gain optional trailing parameters.
+  Additions, each opt-in with the old behaviour as the default: `py_quality` reads the registry settings `python-extra-rows` (a
+  command whose stdout is more quality rows: a consumer's families, every family frozen and no trailer admits a rise of one, the
+  `family` limits written) and `python-strict-files` (a command listing files that may have no row past a limit, `check` only), and
+  gains `report` (the worst rows of each kind as markdown, nothing judged). `py_types` gains `check --paths FILE` (only the listed
+  files are type-checked; every other file keeps its baseline row, the floor still counts every tracked file; `update --paths` is
+  refused) and the setting `pyright-python-env` (a command whose last stdout line is a directory put first on pyright's PATH, for the
+  imports a pinned virtualenv resolves; `Pyright.using`). `tool_process.SubprocessRunner` reads `sys.stdout.buffer` when it tees,
+  not when it is built.
+
 ### v0.16.0
 
 `family_js_run --areas` reads only the sources some area holds: a checked-in vendored bundle no area names (a dashboard's
