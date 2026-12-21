@@ -37,25 +37,33 @@ def tag_of_commit(commits: Mapping[str, str], commit: str) -> Optional[str]:
     return next((tag for tag, named in commits.items() if named == commit), None)
 
 
-def judge_ci(runs: List[Dict[str, str]]) -> Tuple[str, str]:
-    """A workflow is judged by the newest run on each ref; the same commit passing on any ref is green (a tag run that
-    flaked on infrastructure, e.g. a Maven 429, says nothing about the code a green main run already tested)."""
+def newest_per_ref(runs: List[Dict[str, str]]) -> Dict[str, List[Dict[str, str]]]:
+    """The newest run of each (workflow, ref), grouped by workflow."""
     newest: Dict[Tuple[str, str], Dict[str, str]] = {}
     for run in sorted(runs, key=lambda each: each.get("createdAt", "")):
         newest[(run.get("workflowName", ""), run.get("headBranch", ""))] = run
     by_workflow: Dict[str, List[Dict[str, str]]] = {}
     for (workflow, _), run in newest.items():
         by_workflow.setdefault(workflow, []).append(run)
+    return by_workflow
+
+
+def workflow_state(runs: List[Dict[str, str]]) -> str:
+    """green when any ref's newest run succeeded, else pending when one is unfinished, else red."""
+    if any(run.get("status") == "completed" and run.get("conclusion") == "success" for run in runs):
+        return "green"
+    return "pending" if any(run.get("status") != "completed" for run in runs) else "red"
+
+
+def judge_ci(runs: List[Dict[str, str]]) -> Tuple[str, str]:
+    """A workflow is judged by the newest run on each ref; the same commit passing on any ref is green (a tag run that
+    flaked on infrastructure, e.g. a Maven 429, says nothing about the code a green main run already tested)."""
+    by_workflow = newest_per_ref(runs)
     if not by_workflow:
         return "missing", "no CI run for the tag's commit"
-    unfinished, failed = [], []
-    for workflow, each in sorted(by_workflow.items()):
-        if any(run.get("status") == "completed" and run.get("conclusion") == "success" for run in each):
-            continue
-        if any(run.get("status") != "completed" for run in each):
-            unfinished.append(workflow)
-        else:
-            failed.append(f"{workflow} ({each[-1].get('conclusion')})")
+    states = {workflow: workflow_state(each) for workflow, each in by_workflow.items()}
+    unfinished = sorted(workflow for workflow, state in states.items() if state == "pending")
     if unfinished:
         return "pending", f"not finished: {', '.join(unfinished)}"
-    return ("red", f"not green: {', '.join(failed)}") if failed else ("green", f"{len(by_workflow)} workflow(s) green")
+    failed = sorted(f"{workflow} ({by_workflow[workflow][-1].get('conclusion')})" for workflow, state in states.items() if state == "red")
+    return ("red", f"not green: {', '.join(failed)}") if failed else ("green", f"{len(states)} workflow(s) green")
