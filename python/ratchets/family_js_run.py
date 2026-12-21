@@ -4,8 +4,9 @@ families.TypeDefs, families.py measures, family_rows.py says it):
     python3 -m ratchets.family_js_run --root DIR --dialect estree|typescript (--areas FILE | --production-files FILE [--test-root PATH]...)
                                       [--functions-tsv FILE] [--floor N] [--rows OUT] [--top N]
 
-The sources: with `--areas` (a scoped areas file) every tracked JS/TS/Svelte file, production when the first area holding it is
-of kind `production`; with `--production-files` (one path per line) those files, and the tracked sources under each
+The sources: with `--areas` (a scoped areas file) every tracked JS/TS/Svelte file some area holds (a vendored bundle no area names,
+such as a checked-in `.yarn/releases/*.cjs`, is not the project's source and is not read), production when the first area holding
+it is of kind `production`; with `--production-files` (one path per line) those files, and the tracked sources under each
 `--test-root` as the tests. The functions past a method limit are family_functions.js's rows over the member files, or the
 rows of `--functions-tsv` (a JS/TS report's functions.tsv) where the caller has measured them already. `--rows` writes the
 family rows (`limit<TAB>family<TAB>20`, then `family<TAB><path>:<Type><TAB><score>` and its nonzero `family-*` components).
@@ -63,6 +64,12 @@ def first_kind(areas: Sequence[Sequence[str]], path: str) -> str:
     return next((area[1].strip() for area in areas if area_holds(area, path)), "")
 
 
+def held_by_an_area(areas_text: str, paths: Sequence[str]) -> List[str]:
+    """The paths some area holds, in order."""
+    areas = areas_of(areas_text)
+    return [p for p in paths if any(area_holds(area, p) for area in areas)]
+
+
 def production_of(areas_text: str, paths: Sequence[str]) -> Set[str]:
     """The paths whose first area (in the areas file's order) is of kind `production`."""
     areas = areas_of(areas_text)
@@ -77,8 +84,9 @@ def tracked_sources(git: Tracked, files: Files, *under: str) -> List[str]:
 def sources_of(args: argparse.Namespace, files: Files, git: Tracked) -> Tuple[List[str], Set[str]]:
     """(every source to read, the production ones)."""
     if args.areas:
-        paths = tracked_sources(git, files)
-        return paths, production_of(files.read_text(args.areas), paths)
+        areas_text = files.read_text(args.areas)
+        paths = held_by_an_area(areas_text, tracked_sources(git, files))
+        return paths, production_of(areas_text, paths)
     production = [p for p in files.read_text(args.production_files).splitlines() if p]
     tests = tracked_sources(git, files, *args.test_root) if args.test_root else []
     return sorted(set(production) | set(tests)), set(production)

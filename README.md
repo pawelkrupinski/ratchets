@@ -251,6 +251,11 @@ every row. The table's `root` rows name the directories scanned for repositories
 run (exit 2), so no consumer is silently left behind.
 
 ## Changelog
+### v0.16.0
+
+`family_js_run --areas` reads only the sources some area holds: a checked-in vendored bundle no area names (a dashboard's
+`.yarn/releases/*.cjs`) made junk families with duplicate ids. New `held_by_an_area`; no signature changed.
+
 ### v0.15.0
 
 - BREAKING: `family_python_run.text_of` and `.summary` (a day old, no consumer yet) moved to `family_rows`; otherwise additions.

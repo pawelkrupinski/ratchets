@@ -153,6 +153,10 @@ class SourcesTest(unittest.TestCase):
         paths = ["app/src/a.ts", "app/src/a.test.ts", "lib/b.js", "tools/c.js"]
         self.assertEqual({"app/src/a.ts", "lib/b.js"}, family_js_run.production_of(AREAS, paths))
 
+    def test_a_source_no_area_holds_is_not_read(self) -> None:
+        paths = ["app/src/a.ts", ".yarn/releases/yarn.cjs", "lib/b.js", "tools/c.js"]
+        self.assertEqual(["app/src/a.ts", "lib/b.js"], family_js_run.held_by_an_area(AREAS, paths))
+
     def test_a_report_area_listed_first_keeps_a_file_out_of_a_later_production_one(self) -> None:
         areas = "unit\treport\tapp/src/x\nshell\tproduction\tapp\n"
         self.assertEqual({"app/y.ts"}, family_js_run.production_of(areas, ["app/y.ts", "app/src/x/a.ts"]))
