@@ -314,7 +314,7 @@ marked. The page knows no project: everything comes from a local config and from
 
 - Needs node 22.18 or newer (it runs the TypeScript natively; no install, no dependencies) and git; `gh` is optional (without it, or not
   logged in, the CI column says so and the committed tables still show).
-- Run: `node web/bin/ratchets-web.mjs [--config FILE]`. Tests: `node --test web/test/` (part of `bin/test`).
+- Run: `node web/bin/ratchets-web.mjs [--config FILE]`. Tests: `node --test web/test/*.test.ts` (part of `bin/test`).
 - Config, `web.tsv` (`--config FILE`, `$RATCHETS_WEB_CONFIG`, else `$XDG_CONFIG_HOME/ratchets/web.tsv`, else `~/.config/ratchets/web.tsv`;
   `web/example/web.tsv` documents it with placeholder names; a `consumers.tsv` beside it is read for its `repo` rows when there is no
   `web.tsv`). Rows `<name><TAB><key><TAB><value>`: per project `path` (required), `branch`, `ci-repo`, `ci-artifact`; for the page, name `*`

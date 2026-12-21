@@ -37,7 +37,7 @@ jobs:
           node-version: "22"
       # bin/test runs the python suites, then the web page's node tests, then sbt; the web step by itself first so a red names it
       - name: web page node tests
-        run: node --test web/test/
+        run: node --test web/test/*.test.ts
       - run: bin/test
   private-names:
     runs-on: ubuntu-latest
