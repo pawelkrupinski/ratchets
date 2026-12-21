@@ -3,6 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 PYTHONPATH=python:python/tests python3 -B -m unittest discover -s python/tests -t python/tests
+node --test web/test/
 if [ -f jvm/build.sbt ]; then
   # --server runs sbt in this process: the default thin client starts a background server and waits 300 s for it, which on CI
   # twice never answered ("failed to connect to server"; the launcher was still fetching sbt)

@@ -14,6 +14,7 @@ here; `bin/check-private-names` enforces that.
 - `sbt/` one small source file, `RatchetsExport.scala`, that exports each module's class directories and Zinc record for the
   measures (sbt 1 and 2; below).
 - `defaults/` shared default limits (`design-rules.defaults.tsv`).
+- `web/` the web page (below); `bin/ratchets-web-install` installs it as a service.
 - `bin/` `test` (runs all suites), `ratchets` (the repository's own gates, with `api_guard`), `parity` (the consumer parity harness), `secret-scan`, `check-private-names` (its name list is not in the repository; see Checks).
 
 The Python engine is in place (v0.1.0); `jvm/` holds the Scala measures (v0.4.0), `sbt/` the export (v0.2.1). The Python quality and design gates
@@ -260,7 +261,51 @@ every row. The table's `root` rows name the directories scanned for repositories
 `VENDORED.tsv`, a `.gitmodules` naming the library): a repository that pins it with no row, or a scan that finds none, refuses the
 run (exit 2), so no consumer is silently left behind.
 
+## The web page (`web/`, `bin/ratchets-web-install`)
+
+A page with one tab per project, showing for every ratchet kind two counts side by side, never added together: FROZEN (rows a
+baseline holds: grandfathered past a limit, the ratchet only lets them fall) and EXCEPTIONS (rows an exception table keeps on purpose,
+each with a reason), each now, a day ago and a week ago (the last commit of the main branch at or before that time; a past value shows
+only where it differs, a rise in red and a fall in green). Each count links to its row list; a key held both ways is counted in both and
+marked. The page knows no project: everything comes from a local config and from each repository.
+
+- Needs node 22.18 or newer (it runs the TypeScript natively; no install, no dependencies) and git; `gh` is optional (without it, or not
+  logged in, the CI column says so and the committed tables still show).
+- Run: `node web/bin/ratchets-web.mjs [--config FILE]`. Tests: `node --test web/test/` (part of `bin/test`).
+- Config, `web.tsv` (`--config FILE`, `$RATCHETS_WEB_CONFIG`, else `$XDG_CONFIG_HOME/ratchets/web.tsv`, else `~/.config/ratchets/web.tsv`;
+  `web/example/web.tsv` documents it with placeholder names; a `consumers.tsv` beside it is read for its `repo` rows when there is no
+  `web.tsv`). Rows `<name><TAB><key><TAB><value>`: per project `path` (required), `branch`, `ci-repo`, `ci-artifact`; for the page, name `*`
+  with `port` (8795), `bind` (127.0.0.1), `load-limit` (14), `refresh-minutes` (15), `cache-dir` (else `$XDG_CACHE_HOME/ratchets-web`).
+- Discovered per project, at each commit: the project is "on the library" when it holds a `ratchets.tsv` or the library under `vendor/`
+  (else its tab says "not on the library"); its tables are the `.tsv` files with a BASELINE / EXCEPTIONS / EXEMPTIONS header under a
+  `quality`, `baselines` or `resources` directory or named in the registry (`table` rows, `.tsv`-valued settings); a table is an
+  exception table when its rows carry a date in the third cell, a baseline otherwise; tracked files are counted by extension.
+- CI first, committed files second. For a commit the page asks GitHub (the `origin` remote, or `ci-repo`) for the artifact
+  `ratchets-results-<40-hex sha>` (`ci-artifact` renames it; `{sha}` is replaced): a zip holding the ratchet tables, at their repository
+  paths, as the run measured them (a project's CI uploads what its gates already write; nothing new is measured in CI). A table found there
+  replaces the committed one and says so with a link to the run. Otherwise the tab says why, as its own state: no CI run, CI not
+  finished, finished with no artifact, `gh` unavailable, or an unsupported host (not GitHub); the committed tables show. The page never
+  runs a JVM measure: those rows come from CI or from the committed baselines.
+- The ratchets version each project pins, in each tab's header (now, a day ago, a week ago; a change in red) and in an overview tab listing
+  every project side by side: a git submodule whose `.gitmodules` url names the library (its gitlink commit, looked up among this checkout's
+  release tags), or a vendored copy (the `tag` row of its `VENDORED.tsv`); neither reads "not on the library". Each is counted against the
+  library's releases: `v0.16.0 (submodule) — 2 releases behind v0.18.0` (this checkout is fetched with its tags each refresh).
+- The local main branch, when it holds commits the remote's lacks and its count differs, shows next to the CI number as
+  `local main <short sha>: N` (measured from its committed tables; a stale local main is not shown).
+- Refresh every `refresh-minutes` (git runs under `nice -n 19`), skipped while the 5-minute load average is at `load-limit` or more (the
+  page says "stale since"). Results are cached by (project, commit, page version). "Could not measure" is its own state, per project.
+- Run it on another machine: clone the library, write `web.tsv` (copy `web/example/web.tsv`), try `node web/bin/ratchets-web.mjs`, then
+  `bin/ratchets-web-install [--label NAME] [--port N] [--config FILE]`: a launchd agent plus a watchdog agent on macOS, a systemd `--user`
+  unit (`Restart=always`) plus a watchdog timer on Linux, paths filled from the machine; `--print` shows every file and command without
+  writing, `--uninstall` stops and removes. The watchdog probes `/healthz` over HTTP every 30 s and restarts after two failed probes.
+  The server stops its refresh timer and closes on SIGTERM.
+
 ## Changelog
+### v0.21.0
+
+- BREAKING: none (additive). The web page (`web/`, with each project's pinned library version and an overview tab, `bin/ratchets-web-install`), the library's own JS gate over it (`quality-language js`
+  in `ratchets.tsv`, `web/ratchet-areas.tsv`, `quality/js-quality-baseline.tsv`, held by `bin/ratchets`), and its tests in `bin/test`.
+
 ### v0.20.0
 
 - BREAKING: signatures only, every caller still works: `gate_run.arguments` gains the optional trailing `rows_out`.

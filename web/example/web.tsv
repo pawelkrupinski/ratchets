@@ -1,0 +1,16 @@
+# The ratchets web page's config: ~/.config/ratchets/web.tsv (or $XDG_CONFIG_HOME/ratchets/web.tsv, `--config FILE`, $RATCHETS_WEB_CONFIG).
+# One row per fact: <name><TAB><key><TAB><value>. Placeholder names below; every project is a tab.
+#
+# Page settings (name `*`, all optional):
+#   port 8795 | bind 127.0.0.1 | load-limit 14 (skip a refresh while the 5-minute load is this high) | refresh-minutes 15 | cache-dir DIR
+# Per project (only `path` is required; the gates, tables and CI host are discovered):
+#   path         the local checkout (`~` is the home)
+#   branch       the main branch (default: the remote's default branch)
+#   ci-repo      owner/name whose CI to read (default: from the `origin` remote, GitHub only)
+#   ci-artifact  the artifact holding a commit's results (default ratchets-results-{sha}; `{sha}` is the 40-hex commit)
+*	port	8795
+*	load-limit	14
+service-one	path	~/src/service-one
+service-two	path	~/src/service-two
+service-two	branch	trunk
+service-two	ci-artifact	results-{sha}

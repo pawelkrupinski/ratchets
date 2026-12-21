@@ -23,3 +23,4 @@ floor	quality/types-baseline.tsv:python-files	40
 setting	shell-baseline	quality/shell-baseline.tsv
 setting	shell-roots	bin
 floor	quality/shell-baseline.tsv:shell-scripts	5
+quality-language	js	baseline=quality/js-quality-baseline.tsv;areas=web/ratchet-areas.tsv

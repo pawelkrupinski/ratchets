@@ -1,0 +1,135 @@
+#!/usr/bin/env bash
+# Installs the web page as a service of the user's own: a launchd agent plus a watchdog agent on macOS, a systemd --user unit plus a
+# watchdog timer on Linux. Paths come from this machine at install time (HOME, the node on PATH, this checkout).
+#   bin/ratchets-web-install [--print] [--uninstall] [--label NAME] [--port N] [--node PATH] [--config FILE] [--platform macos|linux]
+#   --print       show every file it would write (and each command) instead of doing it
+#   --uninstall   stop and remove what an install wrote
+#   --label       the service's name (default ratchets-web); the watchdog is <label>-watchdog
+#   --port        the page's port, for the watchdog's probe (default 8795; set the same `port` row in web.tsv)
+set -euo pipefail
+root="$(cd "$(dirname "$0")/.." && pwd)"
+label=ratchets-web port=8795 node="" config="" platform="" print=no uninstall=no
+
+parse_arguments() {
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --print) print=yes ;;
+      --uninstall) uninstall=yes ;;
+      --label | --port | --node | --config | --platform) set_option "${1#--}" "${2:?$1 needs a value}"; shift ;;
+      *) echo "unknown argument: $1" >&2; exit 2 ;;
+    esac
+    shift
+  done
+}
+
+set_option() { printf -v "$1" '%s' "$2"; }
+
+detect_node() {
+  [ -n "$node" ] || node="$(command -v node || true)"
+  [ -n "$node" ] || { echo "node is not on PATH (it must be 22.18 or newer); pass --node PATH" >&2; exit 2; }
+}
+
+detect_platform() {
+  [ -z "$platform" ] || return 0
+  case "$(uname -s)" in Darwin) platform=macos ;; Linux) platform=linux ;; *) echo "unsupported platform $(uname -s)" >&2; exit 2 ;; esac
+}
+
+parse_arguments "$@"
+detect_node
+detect_platform
+args=""
+[ -z "$config" ] || args="--config $config"
+url="http://127.0.0.1:$port"
+
+emit() { # path, content on stdin
+  if [ "$print" = yes ]; then printf '=== %s\n' "$1"; cat; else mkdir -p "$(dirname "$1")"; cat >"$1"; fi
+}
+act() { # a command to run (or show)
+  if [ "$print" = yes ]; then printf '$ %s\n' "$*"; else "$@" || true; fi
+}
+remove() {
+  if [ "$print" = yes ]; then printf 'rm %s\n' "$1"; else rm -f "$1"; fi
+}
+
+macos_plist() { # label, program arguments (xml), extra keys (xml), log stem
+  cat <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>$1</string>
+  <key>ProgramArguments</key><array>$2</array>
+  <key>EnvironmentVariables</key><dict><key>PATH</key><string>$(dirname "$node"):$PATH</string>$5</dict>
+  $3
+  <key>StandardOutPath</key><string>$HOME/Library/Logs/ratchets-web/$4.out.log</string>
+  <key>StandardErrorPath</key><string>$HOME/Library/Logs/ratchets-web/$4.err.log</string>
+</dict>
+</plist>
+PLIST
+}
+
+install_macos() {
+  local agents="$HOME/Library/LaunchAgents" domain="gui/$(id -u)"
+  local main="$agents/$label.plist" dog="$agents/$label-watchdog.plist"
+  if [ "$uninstall" = yes ]; then
+    act launchctl bootout "$domain/$label-watchdog"; act launchctl bootout "$domain/$label"
+    remove "$dog"; remove "$main"; return
+  fi
+  local start_args="<string>/bin/sh</string><string>$root/web/service/start.sh</string>"
+  for word in $args; do start_args="$start_args<string>$word</string>"; done
+  local node_env="<key>RATCHETS_WEB_NODE</key><string>$node</string>"
+  macos_plist "$label" "$start_args" "<key>RunAtLoad</key><true/><key>KeepAlive</key><true/><key>ExitTimeOut</key><integer>20</integer>" "$label" "$node_env" | emit "$main"
+  local dog_args="<string>/bin/sh</string><string>$root/web/service/watchdog.sh</string>"
+  local dog_env="<key>RATCHETS_WEB_URL</key><string>$url</string><key>RATCHETS_WEB_RESTART</key><string>launchctl kickstart -k $domain/$label</string>"
+  macos_plist "$label-watchdog" "$dog_args" "<key>RunAtLoad</key><true/><key>StartInterval</key><integer>30</integer>" "$label-watchdog" "$dog_env" | emit "$dog"
+  [ "$print" = yes ] || mkdir -p "$HOME/Library/Logs/ratchets-web"
+  act launchctl bootout "$domain/$label"; act launchctl bootout "$domain/$label-watchdog"
+  act launchctl bootstrap "$domain" "$main"; act launchctl bootstrap "$domain" "$dog"
+}
+
+install_linux() {
+  local units="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
+  if [ "$uninstall" = yes ]; then
+    act systemctl --user disable --now "$label-watchdog.timer" "$label.service"
+    remove "$units/$label.service"; remove "$units/$label-watchdog.service"; remove "$units/$label-watchdog.timer"
+    act systemctl --user daemon-reload; return
+  fi
+  emit "$units/$label.service" <<UNIT
+[Unit]
+Description=ratchets web page
+
+[Service]
+Environment=RATCHETS_WEB_NODE=$node
+ExecStart=/bin/sh $root/web/service/start.sh $args
+Restart=always
+TimeoutStopSec=20
+
+[Install]
+WantedBy=default.target
+UNIT
+  emit "$units/$label-watchdog.service" <<UNIT
+[Unit]
+Description=ratchets web page watchdog
+
+[Service]
+Type=oneshot
+Environment=RATCHETS_WEB_URL=$url
+Environment="RATCHETS_WEB_RESTART=systemctl --user restart $label.service"
+ExecStart=/bin/sh $root/web/service/watchdog.sh
+UNIT
+  emit "$units/$label-watchdog.timer" <<UNIT
+[Unit]
+Description=ratchets web page watchdog, every 30 s
+
+[Timer]
+OnBootSec=30
+OnUnitActiveSec=30
+
+[Install]
+WantedBy=timers.target
+UNIT
+  act systemctl --user daemon-reload
+  act systemctl --user enable --now "$label.service" "$label-watchdog.timer"
+}
+
+case "$platform" in macos) install_macos ;; linux) install_linux ;; *) echo "unknown platform $platform" >&2; exit 2 ;; esac

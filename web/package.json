@@ -1,0 +1,7 @@
+{
+  "name": "ratchets-web",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "description": "The ratchets web page: one tab per consuming repository with the stats its committed baselines and exception tables hold, now, a day ago and a week ago. Plain node (native TypeScript), no dependencies."
+}

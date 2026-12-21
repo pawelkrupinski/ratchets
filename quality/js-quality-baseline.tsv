@@ -1,0 +1,25 @@
+# THE JS/TS QUALITY BASELINE (python3 -m ratchets.js_quality update writes it; the gate holds every push touching production
+# JS/TS to it). Every production function, file, clone set and module cycle (the areas file's production areas) past a limit, frozen:
+#   limit         each kind's limit: a key without a row stays at or below it
+#   cognitive / cyclomatic / inner-defs   <file>:<function>[#n]                 Complexity:
+#   method-lines <file>:<function>[#n], file-lines <file>                       Length:
+#   copies <file>|<file>... (clone groups spanning exactly them), clone-tokens  Duplication:
+#   cycle <member>|<member>...                                                  Coupling:
+#   family <file>:<Root> and its family-clones / -concepts / -bypass / -over-limit / -drift smells (a consumer's extra rows):
+#     no trailer admits a rise
+# A row may only fall (update records it, no trailer); NO trailer adds or raises a row, nor a limit: a key kept on purpose is a dated row of the quality
+# exceptions table. Tests and scripts are reported, not held.
+limit	family	20
+limit	family-clones	0
+limit	family-concepts	0
+limit	family-bypass	0
+limit	family-over-limit	0
+limit	family-drift	0
+limit	cognitive	10
+limit	cyclomatic	10
+limit	inner-defs	2
+limit	method-lines	50
+limit	file-lines	500
+limit	copies	0
+limit	clone-tokens	50
+limit	cycle	0

@@ -1,0 +1,167 @@
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { test } from "node:test";
+import { summarizeTable } from "../src/baselines.ts";
+import { ghCi } from "../src/ci.ts";
+import type { CiSource } from "../src/ci.ts";
+import type { Library } from "../src/library.ts";
+import { importConsumers, parseWebConfig } from "../src/config.ts";
+import { nodeGit } from "../src/git.ts";
+import { Monitor } from "../src/monitor.ts";
+import type { Point } from "../src/monitor.ts";
+import { configFile } from "../src/paths.ts";
+import { measureCommit } from "../src/measure.ts";
+import { viewPin } from "../src/library.ts";
+import { pinText, renderPage, summaryHtml } from "../src/render.ts";
+import { summaryRows } from "../src/view.ts";
+import { readZip } from "../src/zip.ts";
+import { EXCEPTION_TABLE, FROZEN_TABLE, repositoryWith, zipOf } from "./fixtures.ts";
+
+const SHA = "a".repeat(40);
+const NO_LIBRARY: Library = { releases: async () => [], tagAt: async () => null };
+
+function pointWith(label: string, tables: Array<[string, string]>, sha = SHA): Point {
+  const stats = { sha, onLibrary: true, pin: { kind: "none" as const, ref: null }, trackedFiles: {}, tables: tables.map(([path, text]) => summarizeTable(path, text)) };
+  return { label, sha, committedAt: null, stats, problem: null, ci: null };
+}
+
+test("a fixture with 3 frozen and 2 exception rows shows 3 and 2, never a sum", () => {
+  const now = pointWith("now", [["q/baseline.tsv", FROZEN_TABLE], ["q/exceptions.tsv", EXCEPTION_TABLE]]);
+  const [row] = summaryRows([now, { ...now, label: "a day ago" }, { ...now, label: "a week ago" }]);
+  assert.equal(row.kind, "cognitive");
+  assert.equal(row.frozen.now, 3);
+  assert.equal(row.exceptions.now, 2);
+  const html = summaryHtml({ name: "p", path: "/p", points: [now, now, now], local: null, refreshedAt: null });
+  assert.match(html, /<td class="now frozen"><a [^>]*>3<\/a><\/td>/);
+  assert.match(html, /<td class="now exceptions"><a [^>]*>2<\/a><\/td>/);
+});
+
+test("a key held both frozen and as an exception is counted in both and noted", () => {
+  const both = "# THE X BASELINE\ncognitive\tc.py:k\t9\n";
+  const now = pointWith("now", [["q/baseline.tsv", both], ["q/exceptions.tsv", EXCEPTION_TABLE]]);
+  const [row] = summaryRows([now, now, now]);
+  assert.deepEqual([row.frozen.now, row.exceptions.now, row.both.length], [1, 2, 1]);
+});
+
+test("the local main shows next to the CI number only when it differs", () => {
+  const now = pointWith("now", [["q/baseline.tsv", FROZEN_TABLE]]);
+  const seven = FROZEN_TABLE + "cognitive\te.py:a\t1\ncognitive\te.py:b\t1\ncognitive\te.py:c\t1\ncognitive\te.py:d\t1\n";
+  const differing = pointWith("local main", [["q/baseline.tsv", seven]], "b".repeat(40));
+  const same = pointWith("local main", [["q/baseline.tsv", FROZEN_TABLE]], "b".repeat(40));
+  const project = { name: "p", path: "/p", points: [now, now, now], refreshedAt: null };
+  assert.match(summaryHtml({ ...project, local: differing }), /local main bbbbbbbb: 7/);
+  assert.doesNotMatch(summaryHtml({ ...project, local: same }), /local main/);
+});
+
+test("config rows: projects, settings, defaults and errors", () => {
+  const text = "*\tport\t9000\nalpha\tpath\t~/a\nalpha\tbranch\ttrunk\nbeta\tpath\t/b\nbeta\tci-artifact\tr-{sha}\n";
+  const config = parseWebConfig(text, "/home/u");
+  assert.equal(config.settings.port, 9000);
+  assert.equal(config.settings.bind, "127.0.0.1");
+  assert.deepEqual(config.projects.map((project) => [project.name, project.path, project.branch, project.ciArtifact]),
+    [["alpha", "/home/u/a", "trunk", "ratchets-results-{sha}"], ["beta", "/b", null, "r-{sha}"]]);
+  assert.throws(() => parseWebConfig("alpha\tcolour\tred\n", "/h"), /unknown key/);
+  assert.throws(() => parseWebConfig("alpha\tbranch\tmain\n", "/h"), /no path row/);
+  assert.equal(importConsumers("*\troot\t~/x\nc\trepo\t~/c\nc\tpin\tsubmodule v\n", "/h").projects[0].path, "/h/c");
+});
+
+test("the config file comes from the flag, the environment, XDG_CONFIG_HOME, then the home", () => {
+  assert.equal(configFile({}, ["--config", "/x.tsv"], "/h"), "/x.tsv");
+  assert.equal(configFile({ RATCHETS_WEB_CONFIG: "/e.tsv" }, [], "/h"), "/e.tsv");
+  assert.equal(configFile({ XDG_CONFIG_HOME: "/xdg" }, [], "/h"), "/xdg/ratchets/web.tsv");
+  assert.equal(configFile({}, [], "/h"), "/h/.config/ratchets/web.tsv");
+});
+
+test("a zip's deflated entries read back", () => {
+  const files = readZip(zipOf({ "q/a.tsv": "one\n", "q/b.tsv": "two\n" }));
+  assert.equal(files.get("q/b.tsv")?.toString(), "two\n");
+});
+
+const project = parseWebConfig("p\tpath\t/p\n", "/h").projects[0];
+
+test("gh CI: results, not finished, no artifact, unavailable and an unsupported host", async () => {
+  const artifacts = JSON.stringify({ artifacts: [{ id: 7, expired: false, workflow_run: { id: 99 } }] });
+  const reply = (body: string, zip?: Buffer) => async (path: string) => (path.includes("/zip") && zip ? zip : Buffer.from(body));
+  const remote = "git@github.com:o/r.git";
+  const ok = await ghCi(reply(artifacts, zipOf({ "q/baseline.tsv": FROZEN_TABLE }))).results(project, remote, SHA);
+  assert.deepEqual([ok.state, ok.runUrl, Object.keys(ok.tables)], ["ok", "https://github.com/o/r/actions/runs/99", ["q/baseline.tsv"]]);
+  const none = JSON.stringify({ artifacts: [] });
+  const running = async (path: string) => Buffer.from(path.includes("/runs?") ? JSON.stringify({ workflow_runs: [{ status: "in_progress" }] }) : none);
+  assert.equal((await ghCi(running).results(project, remote, SHA)).state, "not-finished");
+  const finished = async (path: string) => Buffer.from(path.includes("/runs?") ? JSON.stringify({ workflow_runs: [{ status: "completed" }] }) : none);
+  assert.equal((await ghCi(finished).results(project, remote, SHA)).state, "no-artifact");
+  const broken = async (): Promise<Buffer> => { throw new Error("gh: not logged in"); };
+  assert.equal((await ghCi(broken).results(project, remote, SHA)).state, "unavailable");
+  assert.equal((await ghCi(broken).results(project, "https://gitlab.example/o/r.git", SHA)).state, "unsupported");
+});
+
+test("two made-up projects and one off the library render as their tabs, CI-sourced and local-only", async () => {
+  const library = { "ratchets.tsv": "setting\tdesign-rules\tq/rules.tsv\n", "q/baseline.tsv": FROZEN_TABLE, "q/exceptions.tsv": EXCEPTION_TABLE };
+  const alpha = repositoryWith(library);
+  const beta = repositoryWith(library);
+  const gamma = repositoryWith({ "README.md": "nothing here\n" });
+  const ciTable = FROZEN_TABLE + "cognitive\tz.py:z\t40\n";
+  const fakeCi: CiSource = {
+    async results(candidate) {
+      return candidate.name === "alpha"
+        ? { state: "ok", detail: "1 tables from CI", runUrl: "https://ci.example/run/1", tables: { "q/baseline.tsv": ciTable } }
+        : { state: "no-artifact", detail: "no CI run for this commit", runUrl: null, tables: {} };
+    },
+  };
+  const text = `alpha\tpath\t${alpha}\nbeta\tpath\t${beta}\ngamma\tpath\t${gamma}\n`;
+  const store = new Map<string, unknown>();
+  const monitor = new Monitor({
+    git: nodeGit,
+    cache: { get: async (key) => store.get(key) ?? null, put: async (key, value) => void store.set(key, value) },
+    ci: fakeCi,
+    library: NO_LIBRARY,
+    readConfig: async () => parseWebConfig(text, "/h"),
+    fiveMinuteLoad: () => 0,
+    now: () => Date.now() + 8 * 24 * 3_600_000,
+    version: "test",
+  });
+  await monitor.refresh();
+  const html = renderPage({ ...monitor.snapshot(), libraryVersion: "test" });
+  assert.equal((html.match(/<section class="tab"/g) ?? []).length, 4, "overview plus three projects");
+  const [alphaHtml, betaHtml, gammaHtml] = ["alpha", "beta", "gamma"].map((name) => html.split(`id="tab-${name}"`)[1].split("<section")[0]);
+  assert.match(alphaHtml, /<td class="now frozen"><a [^>]*>4<\/a>/);
+  assert.match(alphaHtml, /https:\/\/ci\.example\/run\/1/);
+  assert.match(betaHtml, /<td class="now frozen"><a [^>]*>3<\/a>/);
+  assert.match(betaHtml, /CI: no CI run for this commit/);
+  assert.match(betaHtml, /committed file/);
+  assert.match(gammaHtml, /not on the library/);
+});
+
+const RELEASES = ["v0.16.0", "v0.17.0", "v0.18.0"];
+const LIBRARY: Library = { releases: async () => RELEASES, tagAt: async (commit) => (commit === "c".repeat(40) ? "v0.16.0" : null) };
+
+test("a pin is read from a submodule, a vendored copy, or neither, and counted against the releases", async () => {
+  const submodule = repositoryWith({
+    ".gitmodules": '[submodule "vendor/ratchets"]\n\tpath = vendor/ratchets\n\turl = https://example.test/o/ratchets.git\n',
+  });
+  execFileSync("git", ["update-index", "--add", "--cacheinfo", `160000,${"c".repeat(40)},vendor/ratchets`], { cwd: submodule });
+  execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@e.test", "commit", "-q", "-m", "pin"], { cwd: submodule });
+  const vendored = repositoryWith({ "vendor/ratchets/VENDORED.tsv": "tag\tv0.18.0\nsource\tx\n" });
+  const bare = repositoryWith({ "README.md": "x\n" });
+  const views = [];
+  for (const repo of [submodule, vendored, bare]) {
+    const stats = await measureCommit(nodeGit, repo, "HEAD");
+    views.push(await viewPin(LIBRARY, stats.pin, RELEASES));
+  }
+  assert.deepEqual(views.map((view) => [view.kind, view.version, view.behind]), [["submodule", "v0.16.0", 2], ["vendored", "v0.18.0", 0], ["none", null, null]]);
+  assert.equal(pinText(views[0]), "v0.16.0 (submodule) — 2 releases behind v0.18.0");
+  assert.equal(pinText(views[1]), "v0.18.0 (vendored) — the latest release");
+  assert.equal(pinText(views[2]), "not on the library");
+});
+
+test("the overview lists every project's pin and marks a change since a day ago", async () => {
+  const now = { ...pointWith("now", []), pin: { kind: "vendored" as const, version: "v0.18.0", behind: 0, latest: "v0.18.0" } };
+  const day = { ...now, label: "a day ago", pin: { ...now.pin, version: "v0.17.0", behind: 1 } };
+  const week = { ...now, label: "a week ago" };
+  const project = { name: "p", path: "/p", points: [now, day, week], local: null, refreshedAt: null };
+  const html = renderPage({ projects: [project], staleSince: null, error: null, libraryVersion: "t" });
+  const overview = html.split('id="tab-overview"')[1].split("</section>")[0];
+  assert.match(overview, /v0\.18\.0 \(vendored\) — the latest release/);
+  assert.match(overview, /class="rise">v0\.17\.0 \(vendored\) — 1 release behind v0\.18\.0/);
+  assert.match(overview, /class="same">=/);
+});

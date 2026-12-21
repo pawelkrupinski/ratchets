@@ -1,0 +1,178 @@
+// The comparison of one project's points: per table and kind, the value now and, where it differs, a day and a week ago.
+import type { KindStat, TableStats } from "./baselines.ts";
+import type { Point } from "./monitor.ts";
+
+export interface PastCell {
+  label: string;
+  /** "same" when equal to now, "absent" when that point holds no such table, "unavailable" when it was not measured. */
+  state: "same" | "differs" | "absent" | "unavailable";
+  text: string;
+  delta: number;
+  title: string;
+}
+
+export interface KindRow {
+  kind: string;
+  now: string;
+  entries: Array<[string, string]>;
+  past: PastCell[];
+}
+
+export interface TableView {
+  path: string;
+  title: string;
+  role: string;
+  source: string;
+  sourceLink: string | null;
+  limits: string;
+  limitChanges: string[];
+  kinds: KindRow[];
+}
+
+function describe(stat: KindStat | undefined): string {
+  if (stat === undefined) return "0";
+  return stat.total !== null && stat.total !== stat.rows ? `${stat.rows} (sum ${stat.total})` : String(stat.rows);
+}
+
+function deltaOf(now: KindStat | undefined, past: KindStat | undefined): number {
+  const rowDelta = (now?.rows ?? 0) - (past?.rows ?? 0);
+  return rowDelta !== 0 ? rowDelta : (now?.total ?? 0) - (past?.total ?? 0);
+}
+
+function cellBase(point: Point): Pick<PastCell, "label" | "delta" | "title"> {
+  return { label: point.label, delta: 0, title: point.sha ?? point.problem ?? "" };
+}
+
+function unavailable(point: Point): PastCell | null {
+  return point.stats === null ? { ...cellBase(point), state: "unavailable", text: "not measured" } : null;
+}
+
+function pastCell(point: Point, kind: string, table: string, now: KindStat | undefined): PastCell {
+  const base = cellBase(point);
+  const missing = unavailable(point);
+  if (missing !== null || point.stats === null) return missing ?? { ...base, state: "unavailable", text: "not measured" };
+  const held = point.stats.tables.find((candidate) => candidate.path === table);
+  if (held === undefined) return { ...base, state: "absent", text: "no table" };
+  const past = held.kinds[kind];
+  if (describe(past) === describe(now) && deltaOf(now, past) === 0) return { ...base, state: "same", text: "=" };
+  return { ...base, state: "differs", text: describe(past), delta: deltaOf(now, past) };
+}
+
+function limitText(limits: Record<string, string>): string {
+  return Object.entries(limits).map(([kind, value]) => `${kind} ${value}`).join(", ");
+}
+
+function limitChanges(now: TableStats, past: Point[]): string[] {
+  return past.flatMap((point) => {
+    const held = point.stats?.tables.find((candidate) => candidate.path === now.path);
+    if (held === undefined) return [];
+    const changed = Object.keys({ ...now.limits, ...held.limits }).filter((kind) => now.limits[kind] !== held.limits[kind]);
+    return changed.map((kind) => `${kind} limit was ${held.limits[kind] ?? "absent"} ${point.label}`);
+  });
+}
+
+function kindsOf(table: TableStats, past: Point[]): string[] {
+  const names = new Set(Object.keys(table.kinds));
+  for (const point of past) {
+    const held = point.stats?.tables.find((candidate) => candidate.path === table.path);
+    for (const kind of Object.keys(held?.kinds ?? {})) names.add(kind);
+  }
+  return [...names].sort();
+}
+
+export function tableViews(points: Point[]): TableView[] {
+  const [now, ...past] = points;
+  if (now.stats === null) return [];
+  return now.stats.tables.map((table) => ({
+    path: table.path,
+    title: table.title,
+    role: table.role,
+    source: table.source.kind === "ci" ? "CI" : "committed file",
+    sourceLink: table.source.link,
+    limits: limitText(table.limits),
+    limitChanges: limitChanges(table, past),
+    kinds: kindsOf(table, past).map((kind) => ({
+      kind,
+      now: describe(table.kinds[kind]),
+      entries: table.kinds[kind]?.entries ?? [],
+      past: past.map((point) => pastCell(point, kind, table.path, table.kinds[kind])),
+    })),
+  }));
+}
+
+// ---- the summary: per kind, FROZEN (rows a baseline holds) and EXCEPTIONS (rows an exception table keeps) as two counts ----
+
+export interface LocalCount {
+  sha: string;
+  value: number;
+}
+
+export interface Count {
+  now: number;
+  /** the local main's count, only when it differs from the remote's (which stays the primary number) */
+  local: LocalCount | null;
+  /** the rows of the count now, `table: key` */
+  rows: string[];
+  past: PastCell[];
+}
+
+export interface SummaryRow {
+  kind: string;
+  frozen: Count;
+  exceptions: Count;
+  /** keys the kind holds both frozen and as an exception */
+  both: string[];
+}
+
+type Measure = "frozen" | "exceptions";
+
+function rowsOf(point: Point, kind: string, measure: Measure): string[] {
+  const role = measure === "frozen" ? "baseline" : "exceptions";
+  const tables = (point.stats?.tables ?? []).filter((table) => table.role === role);
+  return tables.flatMap((table) => (table.kinds[kind]?.entries ?? []).map(([key]) => `${table.path}: ${key}`));
+}
+
+function keysOf(rows: string[]): Set<string> {
+  return new Set(rows.map((row) => row.slice(row.indexOf(": ") + 2)));
+}
+
+function holdsKind(point: Point, kind: string): boolean {
+  return (point.stats?.tables ?? []).some((table) => kind in table.kinds);
+}
+
+function countCell(point: Point, kind: string, measure: Measure, now: number): PastCell {
+  const base = cellBase(point);
+  const missing = unavailable(point);
+  if (missing !== null) return missing;
+  if (!holdsKind(point, kind)) return { ...base, state: "absent", text: "no such kind" };
+  const past = rowsOf(point, kind, measure).length;
+  return past === now ? { ...base, state: "same", text: "=" } : { ...base, state: "differs", text: String(past), delta: now - past };
+}
+
+function localCount(local: Point | null, kind: string, measure: Measure, now: number): LocalCount | null {
+  if (local === null || local.sha === null || local.stats === null || !holdsKind(local, kind)) return null;
+  const value = rowsOf(local, kind, measure).length;
+  return value === now ? null : { sha: local.sha, value };
+}
+
+function countOf(points: Point[], local: Point | null, kind: string, measure: Measure): Count {
+  const rows = rowsOf(points[0], kind, measure);
+  const past = points.slice(1).map((point) => countCell(point, kind, measure, rows.length));
+  return { now: rows.length, local: localCount(local, kind, measure, rows.length), rows, past };
+}
+
+function allKinds(points: Point[], local: Point | null): string[] {
+  const names = new Set<string>();
+  for (const point of local === null ? points : [...points, local]) for (const table of point.stats?.tables ?? []) for (const kind of Object.keys(table.kinds)) names.add(kind);
+  return [...names].sort();
+}
+
+export function summaryRows(points: Point[], local: Point | null = null): SummaryRow[] {
+  if (points[0].stats === null) return [];
+  return allKinds(points, local).map((kind) => {
+    const frozen = countOf(points, local, kind, "frozen");
+    const exceptions = countOf(points, local, kind, "exceptions");
+    const exceptionKeys = keysOf(exceptions.rows);
+    return { kind, frozen, exceptions, both: [...keysOf(frozen.rows)].filter((key) => exceptionKeys.has(key)) };
+  });
+}

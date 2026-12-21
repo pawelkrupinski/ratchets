@@ -1,0 +1,81 @@
+// The CI source: the results a project's CI uploaded for a commit, as the artifact `ratchets-results-<sha>` (the name is a row of the
+// project's config) holding the ratchet tables at their repository paths. GitHub through `gh`; any other host is "unsupported".
+import { execFile } from "node:child_process";
+import type { Project } from "./config.ts";
+import { readZip } from "./zip.ts";
+
+export type CiState = "ok" | "not-finished" | "no-artifact" | "unavailable" | "unsupported";
+
+export interface CiResults {
+  state: CiState;
+  detail: string;
+  runUrl: string | null;
+  /** table path -> text, for `ok` */
+  tables: Record<string, string>;
+}
+
+export interface CiSource {
+  results(project: Project, remoteUrl: string | null, sha: string): Promise<CiResults>;
+}
+
+/** Runs `gh api <path>` and returns the body bytes; rejects when gh is missing, not logged in or the call fails. */
+export type GhApi = (path: string) => Promise<Buffer>;
+
+const GITHUB_REMOTE = /github\.com[:/]([^/\s]+\/[^/\s]+?)(?:\.git)?\/?$/;
+
+function outcome(state: CiState, detail: string, runUrl: string | null = null, tables: Record<string, string> = {}): CiResults {
+  return { state, detail, runUrl, tables };
+}
+
+export function ownerAndName(project: Project, remoteUrl: string | null): string | null {
+  return project.ciRepo ?? (remoteUrl === null ? null : (GITHUB_REMOTE.exec(remoteUrl.trim())?.[1] ?? null));
+}
+
+interface ArtifactList {
+  artifacts: Array<{ id: number; expired: boolean; workflow_run?: { id: number } }>;
+}
+
+interface RunList {
+  workflow_runs: Array<{ status: string }>;
+}
+
+async function absence(api: GhApi, slug: string, sha: string): Promise<CiResults> {
+  const runs = JSON.parse((await api(`repos/${slug}/actions/runs?head_sha=${sha}&per_page=50`)).toString()) as RunList;
+  if (runs.workflow_runs.length === 0) return outcome("no-artifact", "no CI run for this commit");
+  const unfinished = runs.workflow_runs.some((run) => run.status !== "completed");
+  return unfinished ? outcome("not-finished", "CI not finished for this commit") : outcome("no-artifact", "CI finished and uploaded no results artifact");
+}
+
+async function fromArtifact(api: GhApi, slug: string, artifact: ArtifactList["artifacts"][number]): Promise<CiResults> {
+  const files = readZip(await api(`repos/${slug}/actions/artifacts/${artifact.id}/zip`));
+  const tables: Record<string, string> = {};
+  for (const [name, bytes] of files) if (name.endsWith(".tsv")) tables[name] = bytes.toString();
+  const runUrl = artifact.workflow_run === undefined ? null : `https://github.com/${slug}/actions/runs/${artifact.workflow_run.id}`;
+  return outcome("ok", `${Object.keys(tables).length} tables from CI`, runUrl, tables);
+}
+
+export function ghCi(api: GhApi): CiSource {
+  return {
+    async results(project, remoteUrl, sha) {
+      const slug = ownerAndName(project, remoteUrl);
+      if (slug === null) return outcome("unsupported", `CI source unsupported for remote ${remoteUrl ?? "(none)"}`);
+      try {
+        const name = encodeURIComponent(project.ciArtifact.replace("{sha}", sha));
+        const listed = JSON.parse((await api(`repos/${slug}/actions/artifacts?name=${name}&per_page=5`)).toString()) as ArtifactList;
+        const usable = listed.artifacts.find((artifact) => !artifact.expired);
+        return usable === undefined ? await absence(api, slug, sha) : await fromArtifact(api, slug, usable);
+      } catch (error) {
+        return outcome("unavailable", `gh: ${error instanceof Error ? error.message : String(error)}`);
+      }
+    },
+  };
+}
+
+const MAX_ARTIFACT_BYTES = 256 * 1024 * 1024;
+
+export const runGh: GhApi = (path) =>
+  new Promise((resolve, reject) => {
+    execFile("gh", ["api", path], { encoding: "buffer", maxBuffer: MAX_ARTIFACT_BYTES }, (error, stdout, stderr) =>
+      error ? reject(new Error(stderr.toString().trim() || error.message)) : resolve(stdout),
+    );
+  });
