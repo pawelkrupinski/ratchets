@@ -71,7 +71,18 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
           SINCE: ${{ inputs.since }}
+          # every gate records the rows it judged here, for the results artifact below (README "The results artifact")
+          RATCHETS_RESULTS_DIR: ${{ runner.temp }}/ratchets-results
         run: |
           set -euo pipefail
           base=$(PYTHONPATH=python python3 -m ratchets.gate_base --after "$GITHUB_SHA" --branch "${GITHUB_REF_NAME}" ${SINCE:+--since "$SINCE"})
           bin/ratchets "${base}..${GITHUB_SHA}"
+      - name: ratchets results (what the gates measured, for the web page)
+        if: always()
+        run: PYTHONPATH=python python3 -B -m ratchets.results --out "${{ runner.temp }}/ratchets-results.json" --from-dir "${{ runner.temp }}/ratchets-results"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ratchets-results-${{ github.sha }}
+          path: ${{ runner.temp }}/ratchets-results.json
+          retention-days: 30

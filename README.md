@@ -286,6 +286,9 @@ the shape is a new `version`):
               kinds: {kind: {limit, measured: {rows, total}, past_limit: [{key, value}], frozen: [{key, value}],
                              exceptions: [{key, added, why, limit}]}}
 
+`measured` counts the rows the measure emitted: a JVM build's row files hold every class or method, most Python and JS gates emit only
+the rows past a limit (their `measured` then equals `past_limit`).
+
 COULD NOT MEASURE IS A VALUE, never 0: a gate whose rows are missing or malformed is `measured.state: could-not-measure` with the
 reason, and its kinds' `measured` and `past_limit` are null, not 0 or `[]` (a kind with no limit row has `past_limit` null too).
 `frozen` is every baseline row of the kind, `exceptions` every exception-table row; `past_limit` every measured row above the
