@@ -357,6 +357,11 @@ marked. The page knows no project: everything comes from a local config and from
   The server stops its refresh timer and closes on SIGTERM.
 
 ## Changelog
+### v0.26.3
+
+- BREAKING: none. `python/ratchets/version.py` says 0.26.3: v0.26.2 was tagged with the version still 0.26.1, so its CI was red
+  (`test_the_version_is_the_changelogs_newest`) and `bin/ratchets-bump` refused it. Use v0.26.3, not v0.26.2.
+
 ### v0.26.2
 
 - BREAKING: none (additive). `jvm-quality-exceptions` names an exception table for the JVM quality rows (dated rows `kind key added why limit`: a kept key is held at its
