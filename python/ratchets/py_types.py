@@ -7,7 +7,8 @@ Every file's errors are counted under two kinds, both with limit 0:
   pyright-other  <key>   every other error rule (a possibly-None access, a wrong argument type, an unused import, ...). At zero:
                          no row exists, no exception, trailer or `update` admits one. A new finding is fixed in the code.
 
-A row's key is its file (`pyright-key file`) or the file's name without `.py` (`module`). The registry's `pyright-trailer` names the
+A row's key is its file (`pyright-key file`) or the file's name without `.py` (`module`). A tracked file holding one of the registry's `pyright-skip-markers`
+(self-tests: `_test.py`) is neither checked nor held. The registry's `pyright-trailer` names the
 trailer that admits a rise of annotation debt (none by default: a row added or raised is refused whatever a commit says). The
 cascade rules (reportUnknownVariableType, -ArgumentType, -MemberType, -LambdaType, reportMissingImports) are the consumer's
 warnings in its `pyright-config` and not counted. A tracked file is Python by its `.py` extension, or, with `python-extensionless
@@ -85,16 +86,20 @@ def roots_of(registry: config.Config) -> List[str]:
     return roots
 
 
-def python_among(tracked: Iterable[str], extensionless: bool, exists: Callable[[str], bool], is_script: Callable[[str], bool]) -> List[str]:
-    """The tracked paths that are Python and still files in the tree: a `.py`, or (`extensionless`) a tool whose `#!` names python."""
-    return sorted(p for p in set(tracked) if exists(p) and (p.endswith(".py") or (extensionless and is_script(p))))
+def python_among(tracked: Iterable[str], extensionless: bool, exists: Callable[[str], bool], is_script: Callable[[str], bool],
+                 skipped: Sequence[str] = ()) -> List[str]:
+    """The tracked paths that are Python and still files in the tree: a `.py`, or (`extensionless`) a tool whose `#!` names python;
+    a path holding one of `skipped` (a self-test's marker) is left out."""
+    return sorted(p for p in set(tracked) if exists(p) and (p.endswith(".py") or (extensionless and is_script(p)))
+                  and not any(marker in p for marker in skipped))
 
 
 def tracked_python(git: tool_git.Git, checkout: Checkout) -> List[str]:
     """The tracked Python files under `pyright-roots` that are still files in the tree, sorted."""
     registry = checkout.registry
     return python_among(git.lines("ls-files", "--", *roots_of(registry)), registry.setting("python-extensionless") == "yes",
-                        checkout.files.is_file, lambda path: py_sources.is_tool(git, path))
+                        checkout.files.is_file, lambda path: py_sources.is_tool(git, path),
+                        registry.setting("pyright-skip-markers").split())
 
 
 class NothingAsked(pyright_run.Pyright):

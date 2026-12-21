@@ -55,11 +55,13 @@ def parsed(sources: Dict[str, str]) -> Dict[str, ast.AST]:
     return trees
 
 
-def measure(sources: Dict[str, str], dialect: family_python.Dialect) -> List[families.Health]:
+def measure(sources: Dict[str, str], dialect: family_python.Dialect, library: str = "") -> List[families.Health]:
+    """The families of the sources; `library` is the directory shared modules live in (the registry's `python-library`), where an
+    import of a Protocol may also resolve, so the classes that see it are found."""
     trees = parsed(sources)
     members = [family_python.Source(p, sources[p], trees[p], family_python.is_production(p, dialect),
                                     set()) for p in sorted(sources)]
-    return family_python.measure(members, imports.graph(trees, ""), METHOD_LIMITS, dialect)
+    return family_python.measure(members, imports.graph(trees, library), METHOD_LIMITS, dialect)
 
 
 def merged(quality_rows: str, healths: Sequence[families.Health]) -> Tuple[str, int]:
@@ -70,7 +72,7 @@ def merged(quality_rows: str, healths: Sequence[families.Health]) -> Tuple[str, 
 
 def run(args: argparse.Namespace, files: Files, git: tool_git.Git) -> int:
     sources = read(files, python_paths(git, files), args.floor)
-    healths = measure(sources, DIALECTS[args.dialect])
+    healths = measure(sources, DIALECTS[args.dialect], args.library)
     if args.merge:
         text, added = merged(files.read_text(args.merge), healths)
         files.write_text(args.out, text)
@@ -85,6 +87,7 @@ def run(args: argparse.Namespace, files: Files, git: tool_git.Git) -> int:
 def parse(argv: Optional[Sequence[str]]) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="The families of implementations of a checkout's Python, measured.")
     parser.add_argument("--root", default=".")
+    parser.add_argument("--library", default="", help="the directory shared modules live in (an import may resolve there)")
     parser.add_argument("--dialect", choices=sorted(DIALECTS), default="spelled")
     parser.add_argument("--floor", type=int, default=100, help="fewer Python files than this: could not measure")
     parser.add_argument("--rows")

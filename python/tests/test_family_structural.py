@@ -9,7 +9,7 @@ import ast
 import unittest
 from typing import Dict, List, Mapping, Set
 
-from ratchets import families, family_python, family_rows
+from ratchets import families, family_python, family_python_run, family_rows
 
 LIMITS = {"cognitive": 10.0, "cyclomatic": 10.0, "method-lines": 50.0}
 PORT = '''from typing import Protocol
@@ -99,6 +99,13 @@ class PythonFamiliesTest(unittest.TestCase):
         seen = only(measured({"lib/port.py": PORT, "lib/impls.py": unnamed}, SEES))
         unseen = only(measured({"lib/port.py": PORT, "lib/impls.py": unnamed}, {}))
         self.assertEqual((5, 0), (seen.members, unseen.members))
+
+    def test_a_protocol_in_the_shared_library_directory_is_seen_by_the_classes_importing_it_by_its_dotted_name(self) -> None:
+        unnamed = "from mongo.port import Fetch\n" + "".join(member(f"Impl{n}", body, base="object") for n, body in enumerate(DISTINCT))
+        sources = {"shared/mongo/port.py": PORT, "tools/impls.py": unnamed}
+        for library, expected in (("shared", 5), ("", 0)):
+            found = family_python_run.measure(sources, family_python.STRUCTURAL, library)
+            self.assertEqual(expected, only(found).members, library)
 
     def test_an_abc_s_abstract_methods_make_it_a_root_and_a_sub_abstraction_folds_into_it(self) -> None:
         abc = ("from abc import ABC, abstractmethod\n\n\nclass Store(ABC):\n    @abstractmethod\n"

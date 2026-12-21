@@ -46,6 +46,13 @@ class Kinds(unittest.TestCase):
         self.assertEqual([("limit", "pyright", 0.0), ("limit", "pyright-other", 0.0), ("pyright", "a.py", 2.0), ("pyright-other", "a.py", 1.0)],
                          py_types.rows_of(["a.py", "b.py"], found, "file", "pyright"))
 
+    def test_a_file_holding_a_skip_marker_is_neither_checked_nor_held(self) -> None:
+        tracked = ["scripts/a.py", "scripts/a_test.py", "scripts/b"]
+        everywhere, no_script = (lambda path: True), (lambda path: False)
+        self.assertEqual(["scripts/a.py", "scripts/a_test.py"], py_types.python_among(tracked, False, everywhere, no_script))
+        self.assertEqual(["scripts/a.py"], py_types.python_among(tracked, False, everywhere, no_script, ["_test.py"]))
+        self.assertEqual(["scripts/a.py", "scripts/b"], py_types.python_among(tracked, True, everywhere, everywhere, ["_test.py"]))
+
     def test_a_module_key_is_the_name_without_py(self) -> None:
         found = diagnostics_of(("lib/x/alerts.py", "error", DEBT_RULE))
         self.assertEqual(("pyright", "alerts", 1.0), py_types.rows_of(["lib/x/alerts.py"], found, "module", "pyright")[2])

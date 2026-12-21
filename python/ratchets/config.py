@@ -76,6 +76,7 @@ SETTINGS: Dict[str, str] = {
     "pyright-baseline": "quality/types-baseline.tsv",  # the strict typing gate's frozen rows (py_types)
     "pyright-config": "pyrightconfig.json",      # the strict pyright config the typing gate runs under (its python version, extra paths, warn-list)
     "pyright-roots": ".",                        # space-separated path prefixes of the tracked Python the typing gate measures (`.`: every one)
+    "pyright-skip-markers": "",                  # space-separated path fragments: a tracked Python file holding one (a self-test: `_test.py`) is not type-checked or held
     "pyright-key": "file",                       # a row's key: `file` (the path) or `module` (the file's name without `.py`)
     "pyright-debt-kind": "pyright",              # the kind name of annotation debt rows (the other kind is always `pyright-other`)
     "pyright-python-env": "",                    # a command whose last stdout line is a directory whose python3 pyright resolves imports through (put first on PATH): none by default

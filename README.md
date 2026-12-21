@@ -265,7 +265,9 @@ run (exit 2), so no consumer is silently left behind.
   refused) and the setting `pyright-python-env` (a command whose last stdout line is a directory put first on pyright's PATH, for the
   imports a pinned virtualenv resolves; `Pyright.using`). `py_sources.all_paths` and `read_all` list and read every tracked Python file,
   self-tests too. `tool_process.SubprocessRunner` reads `sys.stdout.buffer` when it tees,
-  not when it is built.
+  not when it is built. Also `pyright-skip-markers` (path fragments, self-tests `_test.py`: a tracked file holding one is neither checked nor held
+  by `py_types`) and `family_python_run.measure(..., library)` / `--library DIR` (the directory whose imports resolve for the
+  structural families, as `imports.graph`'s `library`).
 
 ### v0.16.0
 
