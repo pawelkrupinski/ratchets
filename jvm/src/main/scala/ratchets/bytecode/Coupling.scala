@@ -696,17 +696,22 @@ object Coupling {
     * `allow` row names, and (as `<package>->?`) every package no `layer` row names.
     */
   def layerViolations(g: Graph, layers: Layers): Seq[((String, String), Seq[(String, String)])] = {
-    val unlayered: Seq[((String, String), Seq[(String, String)])] =
-      packages(g).map(_.name).filter(p => layers.layerOf(p).isEmpty).map(p => ((p, "?"), Seq.empty[(String, String)]))
     def up(a: String, b: String): Boolean = {
       val from: Option[Int] = layers.layerOf(a)
       val to: Option[Int] = layers.layerOf(b)
       from.zip(to).exists { case (f, t) => t > f } && !layers.allowed((a, b))
     }
-    val upward: Seq[((String, String), Seq[(String, String)])] = packageEdges(g).toSeq.filter { case ((a, b), _) =>
-      up(a, b)
-    }
-    (unlayered ++ upward).sortBy { case ((a, b), _) => (a, b) }
+    forbiddenEdges(g, packages(g).map(_.name).filter(p => layers.layerOf(p).isEmpty), up)
+  }
+
+  /** The edges `up` forbids with the class references making each, and each of `unplaced` as `<package>-><?>`, sorted. */
+  private def forbiddenEdges(
+      g: Graph,
+      unplaced: Seq[String],
+      up: (String, String) => Boolean): Seq[((String, String), Seq[(String, String)])] = {
+    val missing = unplaced.map(p => ((p, "?"), Seq.empty[(String, String)]))
+    val upward = packageEdges(g).toSeq.filter { case ((a, b), _) => up(a, b) }
+    (missing ++ upward).sortBy { case ((a, b), _) => (a, b) }
   }
 
   /** The package edges the order inside a layer forbids, with the class references making each: inside an ordered
@@ -714,18 +719,12 @@ object Coupling {
     * it no `rank` row names.
     */
   def rankViolations(g: Graph, layers: Layers): Seq[((String, String), Seq[(String, String)])] = {
-    val unranked: Seq[((String, String), Seq[(String, String)])] = packages(g)
-      .map(_.name)
-      .filter(p => layers.layerOf(p).exists(layers.ordered) && layers.rankOf(p).isEmpty)
-      .map(p => ((p, "?"), Seq.empty[(String, String)]))
     def up(a: String, b: String): Boolean = {
       val (la, lb, ra, rb) = (layers.layerOf(a), layers.layerOf(b), layers.rankOf(a), layers.rankOf(b))
       la.isDefined && la == lb && ra.zip(rb).exists { case (x, y) => y > x } && !layers.allowed((a, b))
     }
-    val upward: Seq[((String, String), Seq[(String, String)])] = packageEdges(g).toSeq.filter { case ((a, b), _) =>
-      up(a, b)
-    }
-    (unranked ++ upward).sortBy { case ((a, b), _) => (a, b) }
+    val unranked = packages(g).map(_.name).filter(p => layers.layerOf(p).exists(layers.ordered) && layers.rankOf(p).isEmpty)
+    forbiddenEdges(g, unranked, up)
   }
 
   // ── classes ──

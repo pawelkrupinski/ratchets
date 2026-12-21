@@ -102,9 +102,7 @@ object MeasureRules {
   private val Kinds = SingleKinds ++ ManyKinds
 
   def parse(lines: Seq[String]): MeasureRules = {
-    val rows = lines.zipWithIndex.filterNot { case (l, _) => l.trim.isEmpty || l.startsWith("#") }.map { case (l, i) =>
-      (l.split("\t", -1).toSeq, i + 1)
-    }
+    val rows = TsvRows.numbered(lines)
     rows.foreach { case (row, n) =>
       if (!row.headOption.exists(Kinds)) throw new IllegalArgumentException(s"measure-rules.tsv line $n: unknown row kind `${row(0)}`")
       if (row.size != 3 || row(1).trim.isEmpty || row(2).trim.length < 20)

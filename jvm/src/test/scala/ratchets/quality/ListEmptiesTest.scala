@@ -30,7 +30,7 @@ class ListEmptiesTest extends AnyWordSpec with Matchers {
 
     "say where each one is" in {
       ListEmpties.of(Seq("A.scala" -> "object A {\n  val a = 1\n  val b = List.empty[Int]\n}")) shouldBe Seq(
-        ListEmpties.Hit("A.scala", 3, "List.empty"))
+        SourceHits.Hit("A.scala", 3, "List.empty"))
     }
 
     "write a row per source and the floor's count" in {

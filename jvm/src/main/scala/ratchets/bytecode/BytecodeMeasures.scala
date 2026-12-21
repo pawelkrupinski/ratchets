@@ -148,7 +148,7 @@ object EffectSites {
     val sources = CouplingAnalysis.sourceClasses(units)
     val rules = MixedEffects.Rules.parse(readLines(a.path("--effect-rules"))).copy(knowledge = measureRules(a).knowledge)
     val sites = MixedEffects.sites(sources, rules)
-    val touches = MixedEffects.touches(sources, rules)
+    val touches = DirectTouches.touches(sources, rules)
     // a vacuity floor: a measure that saw no site in the whole production code read nothing
     if (sites.isEmpty)
       throw new IllegalStateException(s"effectSites: no effect site in ${sources.size} sources: the class files were not read")

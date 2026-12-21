@@ -30,7 +30,7 @@ class OptionalBooleansTest extends AnyWordSpec with Matchers {
 
     "say where each one is" in {
       OptionalBooleans.of(Seq("A.scala" -> "object A {\n  val a = 1\n  val b: Option[Boolean] = None\n}")) shouldBe Seq(
-        OptionalBooleans.Hit("A.scala", 3, "Option[Boolean]"))
+        SourceHits.Hit("A.scala", 3, "Option[Boolean]"))
     }
 
     "write the limit and a row per source" in {

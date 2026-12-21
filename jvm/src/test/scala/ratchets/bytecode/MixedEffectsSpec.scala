@@ -217,12 +217,12 @@ class MixedEffectsSpec extends AnyWordSpec with Matchers {
 
   "a touch" should {
     "be the clock or the environment touched directly outside an adapter, never an injected clock" in {
-      MixedEffects.touches(sources, rules).map(t => t.line -> t.kind) shouldBe
+      DirectTouches.touches(sources, rules).map(t => t.line -> t.kind) shouldBe
         Seq(marked("direct clock") -> "clock", marked("environment") -> "environment")
     }
 
     "be none in an adapter (FileRows reads the clock) or a composition root" in {
-      MixedEffects.touches(
+      DirectTouches.touches(
         sources,
         MixedEffects.Rules(adapters = Seq("**/repo/**"), roots = Seq("**/Shapes.scala"))) shouldBe
         empty

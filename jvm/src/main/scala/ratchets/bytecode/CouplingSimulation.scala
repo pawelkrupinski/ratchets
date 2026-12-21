@@ -1,5 +1,7 @@
 package ratchets.bytecode
 
+import ratchets.config.TsvRows
+
 /** A MOVE'S COUPLING, BEFORE THE MOVE (bin/coupling-report --simulate <moves.tsv>, `sbt couplingSimulate`): the
   * coupling report's own graph with classes moved to other packages -- or folded into another class, as its nested type
   * -- and layer-table rows added, measured by the report's own functions: each package's types, A, Ca, Ce, I and D
@@ -39,9 +41,7 @@ object CouplingSimulation {
       * class is, a class moved twice, and a file that moves nothing and adds no row.
       */
     def parse(lines: Seq[String], g: Graph): Moves = {
-      val rows = lines.zipWithIndex.filterNot { case (l, _) => l.trim.isEmpty || l.startsWith("#") }.map {
-        case (l, i) => (l.split("\t", -1).toSeq, i + 1)
-      }
+      val rows = TsvRows.numbered(lines)
       val layerRows = rows.collect { case (cols, _) if isLayerRow(cols) => cols.mkString("\t") }
       val moves = rows.filterNot { case (cols, _) => isLayerRow(cols) }.flatMap { case (cols, n) =>
         if (cols.size != 2 || cols(0).trim.isEmpty || cols(1).trim.isEmpty)
