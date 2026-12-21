@@ -106,12 +106,21 @@ export interface MeasuredRow {
   pastLimit: string;
   frozen: number;
   exceptions: number;
+  /** the rows past the limit that no baseline freezes and no exception table keeps (`key`); null when past_limit is null (could not measure, or no limit) */
+  remaining: string[] | null;
 }
 
 function measuredText(gate: GateResult, result: KindResult): string {
   if (result.measured === null) return `could not measure: ${gate.measured.reason ?? "no reason recorded"}`;
   const { rows, total } = result.measured;
   return total === rows ? String(rows) : `${rows} (sum ${total})`;
+}
+
+/** Past-limit rows neither frozen nor excepted, from the same lists the document carries (never re-measured). */
+function remainingOf(gate: GateResult, kind: string, result: KindResult): string[] | null {
+  if (result.past_limit === null) return null;
+  const held = new Set([...result.frozen.map((row) => row.key), ...(gate.exceptions.rows?.[kind] ?? result.exceptions).map((row) => row.key)]);
+  return result.past_limit.map((row) => row.key).filter((key) => !held.has(key));
 }
 
 /** One row per gate and kind: what CI measured beside what is frozen and kept. */
@@ -125,6 +134,7 @@ export function measuredRows(document: ResultsDocument): MeasuredRow[] {
       pastLimit: result.past_limit === null ? "not measured" : String(result.past_limit.length),
       frozen: result.frozen.length,
       exceptions: result.exceptions.length,
+      remaining: remainingOf(gate, kind, result),
     })),
   );
 }

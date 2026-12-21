@@ -12,6 +12,7 @@ import type { Point } from "../src/monitor.ts";
 import { configFile, libraryRepository } from "../src/paths.ts";
 import { measureCommit } from "../src/measure.ts";
 import { viewPin } from "../src/library.ts";
+import { measuredRows } from "../src/results.ts";
 import { pinText, renderPage, summaryHtml } from "../src/render.ts";
 import { summaryRows } from "../src/view.ts";
 import { readZip } from "../src/zip.ts";
@@ -140,7 +141,7 @@ test("two made-up projects and one off the library render as their tabs, CI-sour
   assert.match(alphaHtml, /<td class="now unmeasured">could not measure: no file target\/coupling\/rows\.tsv<\/td><td class="now">not measured<\/td>/);
   assert.match(alphaHtml, /q\/baseline\.tsv <small>frozen, source: <a [^>]*>CI<\/a>/);
   assert.doesNotMatch(betaHtml, /measured in CI/);
-  assert.match(alphaHtml, /<tr><th>family<\/th><td class="now frozen">0<\/td>.*?<td class="now exceptions"><a [^>]*>1<\/a>/, "the whole exception table: family, a kind no gate counts, is kept");
+  assert.match(alphaHtml, /<tr><th>family<\/th>.*?<td class="now frozen">0<\/td>.*?<td class="now exceptions"><a [^>]*>1<\/a>/, "the whole exception table: family, a kind no gate counts, is kept");
   assert.match(betaHtml, /<td class="now frozen"><a [^>]*>3<\/a>/);
   assert.match(betaHtml, /CI: no CI run for this commit/);
   assert.match(betaHtml, /committed file/);
@@ -179,4 +180,46 @@ test("the overview lists every project's pin and marks a change since a day ago"
   assert.match(overview, /v0\.18\.0 \(vendored\) — the latest release/);
   assert.match(overview, /class="rise">v0\.17\.0 \(vendored\) — 1 release behind v0\.18\.0/);
   assert.match(overview, /class="same">=/);
+});
+
+function ciPoint(label: string, document: ReturnType<typeof resultsDocument> | null): Point {
+  const base = pointWith(label, [["q/baseline.tsv", FROZEN_TABLE], ["q/exceptions.tsv", EXCEPTION_TABLE]]);
+  return { ...base, measured: document === null ? null : { library: document.library, rows: measuredRows(document) } };
+}
+
+function withUncovered(count: number) {
+  const document = resultsDocument();
+  const cognitive = document.gates[0].kinds.cognitive;
+  const extra = Array.from({ length: count }, (_, index) => ({ key: `u${index}.py:u`, value: 50 }));
+  cognitive.past_limit = [...(cognitive.past_limit ?? []), { key: "c.py:k", value: 26 }, ...extra];
+  return document;
+}
+
+test("remaining = past the limit, in no baseline and no exception row; frozen and excepted rows do not count", () => {
+  const [row] = summaryRows([ciPoint("now", withUncovered(2)), ciPoint("a day ago", withUncovered(1)), ciPoint("a week ago", withUncovered(2))]);
+  assert.equal(row.kind, "cognitive");
+  assert.equal(row.remaining.now, 2, "a.py:f, a.py:g, b.py:h, z.py:z are frozen and c.py:k is excepted; only the two u rows remain");
+  assert.deepEqual(row.remaining.rows, ["complexity: u0.py:u", "complexity: u1.py:u"]);
+  assert.deepEqual(row.remaining.past.map((cell) => cell.state), ["differs", "same"]);
+  assert.equal(row.remaining.past[0].delta, 1);
+});
+
+test("remaining is unknown, never 0, where CI measured nothing or could not tell", () => {
+  const kinds = summaryRows([ciPoint("now", withUncovered(1)), ciPoint("a day ago", null), ciPoint("a week ago", withUncovered(1))]);
+  assert.equal(kinds.find((row) => row.kind === "cognitive")?.remaining.past[0].state, "unavailable");
+  const fanout = kinds.find((row) => row.kind === "fanout");
+  assert.ok(fanout, "a kind only a could-not-measure gate names still has its row");
+  assert.equal(fanout.remaining.now, null);
+  const html = summaryHtml({ name: "p", path: "/p", points: [ciPoint("now", withUncovered(1)), ciPoint("a day ago", null), ciPoint("a week ago", null)], local: null, refreshedAt: null });
+  assert.match(html, /<tr><th>fanout<\/th><td class="now remaining unavailable">not measured<\/td>/);
+  assert.match(html, /<tr><th>cognitive<\/th><td class="now remaining bad"><a [^>]*>1<\/a><\/td><td class="past unavailable"[^>]*>not measured<\/td>/);
+});
+
+test("per kind is the first section of a project tab and its first column group is remaining", () => {
+  const point = ciPoint("now", withUncovered(1));
+  const html = renderPage({ projects: [{ name: "p", path: "/p", points: [point, { ...point, label: "a day ago" }, { ...point, label: "a week ago" }], local: null, refreshedAt: null }], staleSince: null, error: null, libraryVersion: "test" });
+  const tab = html.split('id="tab-p"')[1];
+  assert.ok(tab.indexOf("per kind") < tab.indexOf("measured in CI"), "per kind comes before measured in CI");
+  assert.match(tab, /<tr><th>kind<\/th><th>remaining now<\/th><th>a day ago<\/th><th>a week ago<\/th><th>frozen now<\/th>/);
+  assert.match(tab, /remaining = rows past the limit that are in no baseline and no exception table/);
 });

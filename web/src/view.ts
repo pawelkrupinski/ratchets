@@ -116,8 +116,17 @@ export interface Count {
   past: PastCell[];
 }
 
+/** Rows past the limit in no baseline and no exception table, from CI's results; `now` is null where CI could not tell. */
+export interface Remaining {
+  now: number | null;
+  /** `gate: key` */
+  rows: string[];
+  past: PastCell[];
+}
+
 export interface SummaryRow {
   kind: string;
+  remaining: Remaining;
   frozen: Count;
   exceptions: Count;
   /** keys the kind holds both frozen and as an exception */
@@ -161,10 +170,35 @@ function countOf(points: Point[], local: Point | null, kind: string, measure: Me
   return { now: rows.length, local: localCount(local, kind, measure, rows.length), rows, past };
 }
 
+/** The kind's remaining rows at a point: null when that point has no CI measure of it, or any gate could not tell. */
+function remainingRows(point: Point, kind: string): string[] | null {
+  const gates = (point.measured?.rows ?? []).filter((row) => row.kind === kind);
+  if (gates.length === 0 || gates.some((row) => row.remaining === null)) return null;
+  return gates.flatMap((row) => (row.remaining ?? []).map((key) => `${row.gate}: ${key}`));
+}
+
+function remainingCell(point: Point, kind: string, now: number | null): PastCell {
+  const base = cellBase(point);
+  const missing = unavailable(point);
+  if (missing !== null) return missing;
+  const past = remainingRows(point, kind);
+  if (past === null) return { ...base, state: "unavailable", text: "not measured" };
+  if (now === null) return { ...base, state: "differs", text: String(past.length), delta: 0 };
+  return past.length === now ? { ...base, state: "same", text: "=" } : { ...base, state: "differs", text: String(past.length), delta: now - past.length };
+}
+
+function remainingOf(points: Point[], kind: string): Remaining {
+  const rows = remainingRows(points[0], kind);
+  const now = rows === null ? null : rows.length;
+  return { now, rows: rows ?? [], past: points.slice(1).map((point) => remainingCell(point, kind, now)) };
+}
+
+function kindsIn(point: Point): string[] {
+  return [...(point.stats?.tables ?? []).flatMap((table) => Object.keys(table.kinds)), ...(point.measured?.rows ?? []).map((row) => row.kind)];
+}
+
 function allKinds(points: Point[], local: Point | null): string[] {
-  const names = new Set<string>();
-  for (const point of local === null ? points : [...points, local]) for (const table of point.stats?.tables ?? []) for (const kind of Object.keys(table.kinds)) names.add(kind);
-  return [...names].sort();
+  return [...new Set((local === null ? points : [...points, local]).flatMap(kindsIn))].sort();
 }
 
 export function summaryRows(points: Point[], local: Point | null = null): SummaryRow[] {
@@ -173,6 +207,6 @@ export function summaryRows(points: Point[], local: Point | null = null): Summar
     const frozen = countOf(points, local, kind, "frozen");
     const exceptions = countOf(points, local, kind, "exceptions");
     const exceptionKeys = keysOf(exceptions.rows);
-    return { kind, frozen, exceptions, both: [...keysOf(frozen.rows)].filter((key) => exceptionKeys.has(key)) };
+    return { kind, remaining: remainingOf(points, kind), frozen, exceptions, both: [...keysOf(frozen.rows)].filter((key) => exceptionKeys.has(key)) };
   });
 }

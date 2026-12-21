@@ -97,7 +97,7 @@ function overviewHtml(projects: ProjectState[]): string {
   return `<section class="tab" id="tab-overview"><h2>overview <small>the ratchets library version each project pins</small></h2><table><tr><th>project</th><th>now</th>${labels}</tr>${rows.join("")}</table></section>`;
 }
 
-function rowListId(project: string, kind: string, measure: Measure): string {
+function rowListId(project: string, kind: string, measure: Measure | "remaining"): string {
   return `rows-${project}-${kind}-${measure}`.replace(/[^A-Za-z0-9_-]/g, "_");
 }
 
@@ -107,6 +107,19 @@ function countHtml(project: string, row: SummaryRow, measure: Measure): string {
   const local = count.local === null ? "" : ` <span class="local" title="the local main checkout is at another commit">local main ${count.local.sha.slice(0, 8)}: ${count.local.value}</span>`;
   const note = row.both.length === 0 ? "" : ` <span class="both" title="held both frozen and as an exception">${row.both.length} in both</span>`;
   return `<td class="now ${measure}">${head}${note}${local}</td>${count.past.map(pastCellHtml).join("")}`;
+}
+
+function remainingHtml(project: string, row: SummaryRow): string {
+  const { remaining } = row;
+  const head = remaining.now === null ? "not measured" : remaining.now === 0 ? "0" : `<a href="#${rowListId(project, row.kind, "remaining")}">${remaining.now}</a>`;
+  const klass = remaining.now === null ? "unavailable" : remaining.now > 0 ? "bad" : "";
+  return `<td class="now remaining ${klass}">${head}</td>${remaining.past.map(pastCellHtml).join("")}`;
+}
+
+function remainingListHtml(project: string, row: SummaryRow): string {
+  if (row.remaining.rows.length === 0) return "";
+  const items = row.remaining.rows.map((entry) => `<li>${escapeHtml(entry)}</li>`);
+  return `<div class="rowlist" id="${rowListId(project, row.kind, "remaining")}"><h4>${escapeHtml(row.kind)}: remaining (${row.remaining.rows.length})</h4><ul>${items.join("")}</ul></div>`;
 }
 
 function rowListHtml(project: string, row: SummaryRow, measure: Measure): string {
@@ -122,10 +135,10 @@ export function summaryHtml(project: ProjectState): string {
   if (rows.length === 0) return "";
   const labels = project.points.slice(1).map((point) => `<th>${escapeHtml(point.label)}</th>`).join("");
   const group = (title: string) => `<th>${title}</th>${labels}`;
-  const lines = rows.map((row) => `<tr><th>${escapeHtml(row.kind)}</th>${countHtml(project.name, row, "frozen")}${countHtml(project.name, row, "exceptions")}</tr>`);
-  const lists = rows.flatMap((row) => [rowListHtml(project.name, row, "frozen"), rowListHtml(project.name, row, "exceptions")]);
-  const legend = "frozen = rows a baseline holds (the ratchet only lets them fall); exceptions = rows an exception table keeps with a reason; never added together";
-  return `<article class="summary"><h3>per kind <small>${legend}</small></h3><table><tr><th>kind</th>${group("frozen now")}${group("exceptions now")}</tr>${lines.join("")}</table>${lists.join("")}</article>`;
+  const lines = rows.map((row) => `<tr><th>${escapeHtml(row.kind)}</th>${remainingHtml(project.name, row)}${countHtml(project.name, row, "frozen")}${countHtml(project.name, row, "exceptions")}</tr>`);
+  const lists = rows.flatMap((row) => [remainingListHtml(project.name, row), rowListHtml(project.name, row, "frozen"), rowListHtml(project.name, row, "exceptions")]);
+  const legend = "remaining = rows past the limit that are in no baseline and no exception table, from the CI results (not measured where CI could not tell); frozen = rows a baseline holds (the ratchet only lets them fall); exceptions = rows an exception table keeps with a reason; never added together";
+  return `<article class="summary"><h3>per kind <small>${legend}</small></h3><table><tr><th>kind</th>${group("remaining now")}${group("frozen now")}${group("exceptions now")}</tr>${lines.join("")}</table>${lists.join("")}</article>`;
 }
 
 export function measuredHtml(point: Point): string {
@@ -146,7 +159,7 @@ function projectHtml(project: ProjectState): string {
     ? `<p class="unmeasured">COULD NOT MEASURE: ${escapeHtml(now.problem ?? "no reason recorded")}</p>`
     : !now.stats.onLibrary
       ? `<p class="unmeasured">not on the library: no ratchets.tsv and no vendored library at this commit</p>`
-      : measuredHtml(now) + summaryHtml(project) + tableViews(project.points).map((view) => tableHtml(view, project.points.slice(1).map((point) => point.label))).join("");
+      : summaryHtml(project) + measuredHtml(now) + tableViews(project.points).map((view) => tableHtml(view, project.points.slice(1).map((point) => point.label))).join("");
   const heading = `<h2>${escapeHtml(project.name)} <small>${escapeHtml(project.path)}</small></h2>`;
   return `<section class="tab" id="tab-${escapeHtml(project.name)}">${heading}${pinLine(project)}${pointNotes(project.points, project.local)}${trackedHtml(now)}${body}</section>`;
 }

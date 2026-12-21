@@ -36,3 +36,6 @@ td.frozen, td.exceptions { border-left: 2px solid var(--line); padding-left: 8px
 .pin { margin: 4px 0; }
 .same { color: var(--dim); }
 a { color: var(--accent); }
+td.remaining { border-left: 2px solid var(--line); padding-left: 8px; }
+td.remaining.bad { color: var(--bad); }
+td.remaining.unavailable { color: var(--warn); font-weight: normal; }
