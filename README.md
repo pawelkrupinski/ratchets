@@ -255,6 +255,14 @@ every row. The table's `root` rows name the directories scanned for repositories
 run (exit 2), so no consumer is silently left behind.
 
 ## Changelog
+### v0.18.0
+
+- BREAKING: signatures only, every caller still works: the library's own code is now clean under its strict pyright gate (`py_types`),
+  and six annotations widened or tightened to the truth: `gate_run.arguments`, `gate_run.main` and `gate_run.main_languages` take
+  `doc: Optional[str]` (a module's `__doc__`), `design_check.scanned_of` takes `Mapping`s, `bump_plan.json_list` returns
+  `Optional[List[Any]]`, `family_python.after` takes `Union[ast.expr, ast.stmt]`. Also `Dict` / `Optional` were missing from
+  `family_python`'s imports (annotations only, never evaluated) and `naming_lint` now runs in the library's own `bin/ratchets`.
+
 ### v0.17.0
 
 - BREAKING: signatures only, every caller still works: `gate_run.arguments`, `py_quality.spec_for` and `.ratchet_of_gate`,
