@@ -54,6 +54,7 @@ measureSelf := Def.taskDyn {
   val testClasses = (Test / classDirectory).value
   val converter = fileConverter.value
   val classpath = (Test / dependencyClasspath).value.map(entry => converter.toPath(entry.data).toString).mkString(java.io.File.pathSeparator)
+  (Test / compile).value  // the list-append rule reads the compiled tests too, whether or not a test ran before
   ratchetsExport.value
   IO.createDirectory(out)
   IO.writeLines(exports / "coupling-modules.tsv", Seq(s"$id\t"), IO.utf8)
@@ -70,5 +71,5 @@ measureSelf := Def.taskDyn {
   val quality = run("ratchets.quality.QualityReport", words(Seq("--root" -> root, "--rows" -> (out / "quality-rows.tsv"),
     "--tasty-inputs" -> (out / "tasty-inputs.tsv"), "--effects" -> (out / "sites.tsv"), "--touches" -> (out / "touches.tsv"),
     "--report" -> (out / "quality-report.md"))))
-  Def.task { effects.value; coupling.value; quality.value }
+  Def.sequential(effects, coupling, quality)  // in order: the quality rows read the effect sites the first writes
 }.value
