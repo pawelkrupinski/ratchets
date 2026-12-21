@@ -195,7 +195,8 @@ interface RemainingRows {
 function remainingRows(point: Point, kind: string): RemainingRows {
   const gates = (point.measured?.rows ?? []).filter((row) => row.kind === kind);
   if (gates.length === 0) return { rows: derivedRows(point, kind), source: "committed" };
-  if (gates.some((row) => row.remaining === null)) return { rows: null, source: "ci" };
+  if (gates.some((row) => row.remaining === null && row.measured.startsWith("could not measure"))) return { rows: null, source: "ci" };
+  if (gates.some((row) => row.remaining === null)) return { rows: derivedRows(point, kind), source: "committed" }; // a library before 0.24.5 wrote no past_limit for a kind with no limit row
   return { rows: gates.flatMap((row) => (row.remaining ?? []).map((key) => `${row.gate}: ${key}`)), source: "ci" };
 }
 

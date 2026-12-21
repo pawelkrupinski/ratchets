@@ -353,6 +353,11 @@ marked. The page knows no project: everything comes from a local config and from
   The server stops its refresh timer and closes on SIGTERM.
 
 ## Changelog
+### v0.24.6
+
+- BREAKING: none. The web page derives remaining from the committed tables also where a results artifact written by a library before 0.24.5 holds
+  no `past_limit` for a kind with no limit row (a gate that could not measure stays "not measured").
+
 ### v0.24.5
 
 - BREAKING: none. The results artifact: a kind with no `limit` row is a frozen kind (`baseline_ratchet.ANY_NEW`), so its `past_limit` is every

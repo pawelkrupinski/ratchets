@@ -214,6 +214,11 @@ test("remaining is unknown, never 0, where CI measured nothing or could not tell
   const derived = kinds.find((row) => row.kind === "cognitive")?.remaining.past[0];
   assert.equal(derived?.text, "3", "no CI results: the committed baseline's 3 rows, none excepted, derived and labelled so");
   assert.match(derived?.title ?? "", /derived from the commit's committed baselines/);
+  const noLimit = withUncovered(1);
+  noLimit.gates[0].kinds.cognitive.past_limit = null;
+  const [legacy] = summaryRows([ciPoint("now", noLimit)]);
+  assert.equal(legacy.remaining.now, 3, "measured but no past_limit (a library before 0.24.5): derived from the committed tables");
+  assert.equal(legacy.remaining.source, "committed");
   const fanout = kinds.find((row) => row.kind === "fanout");
   assert.ok(fanout, "a kind only a could-not-measure gate names still has its row");
   assert.equal(fanout.remaining.now, null);
