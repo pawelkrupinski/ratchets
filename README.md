@@ -355,6 +355,10 @@ marked. The page knows no project: everything comes from a local config and from
   The server stops its refresh timer and closes on SIGTERM.
 
 ## Changelog
+### v0.24.9
+
+- BREAKING: none. The web page says "no commit that old" for a point the repository is too young for, not "not measured".
+
 ### v0.24.8
 
 - BREAKING: none for rows, verdicts and baselines. The results artifact holds `ce` to the coupling measure's `new-package-ce` limit, so its

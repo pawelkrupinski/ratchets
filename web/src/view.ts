@@ -44,7 +44,10 @@ function cellBase(point: Point): Pick<PastCell, "label" | "delta" | "title"> {
   return { label: point.label, delta: 0, title: point.sha ?? point.problem ?? "" };
 }
 
+const NO_COMMIT_THAT_OLD = /^no origin\/.* commit that old$/;
+
 function unavailable(point: Point): PastCell | null {
+  if (point.stats === null && NO_COMMIT_THAT_OLD.test(point.problem ?? "")) return { ...cellBase(point), state: "absent", text: "no commit that old" };
   return point.stats === null ? { ...cellBase(point), state: "unavailable", text: "not measured" } : null;
 }
 

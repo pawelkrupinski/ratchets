@@ -79,6 +79,7 @@ export function pinText(pin: PinView | null): string {
 }
 
 function pinCell(now: PinView | null, point: Point): string {
+  if (point.pin === null && /commit that old$/.test(point.problem ?? "")) return `<span class="same">no commit that old</span>`;
   const changed = pinText(point.pin) !== pinText(now);
   return changed ? `<span class="rise">${escapeHtml(pinText(point.pin))}</span>` : `<span class="same">=</span>`;
 }

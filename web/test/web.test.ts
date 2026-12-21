@@ -320,3 +320,10 @@ test("derived from committed tables: a coupling exemptions table is an exception
   assert.deepEqual([kind("root")?.exceptions.now, kind("root")?.frozen.now, kind("root")?.remaining.now], [1, 0, 0]);
   assert.deepEqual([kind("ce-foundation")?.exceptions.now, kind("ce-foundation")?.remaining.now], [1, 0]);
 });
+
+test("a point the repository is too young for says so, it is not 'not measured'", () => {
+  const young: Point = { label: "a week ago", sha: null, committedAt: null, stats: null, problem: "no origin/main commit that old", ci: null, pin: null, measured: null };
+  const [row] = summaryRows([ciPoint("now", withUncovered(1)), ciPoint("a day ago", withUncovered(1)), young]);
+  assert.deepEqual([row.remaining.past[1].state, row.remaining.past[1].text], ["absent", "no commit that old"]);
+  assert.equal(row.frozen.past[1].text, "no commit that old");
+});
