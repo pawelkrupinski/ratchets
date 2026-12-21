@@ -24,6 +24,13 @@ jobs:
           distribution: temurin
           java-version: "21"
       - uses: sbt/setup-sbt@v1
+      # the sbt launcher fetches sbt itself from Maven Central into these; uncached, every run (tags too) risks a 429 there
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.sbt/boot
+            ~/.cache/coursier
+          key: sbt-launcher-${{ runner.os }}-${{ hashFiles('jvm/project/build.properties', 'jvm/build.sbt', 'jvm/project/*.sbt') }}
       # the scoped js report test runs the library's node package for real (eslint 10 needs node 20.19, 22.13 or 24)
       - uses: actions/setup-node@v4
         with:

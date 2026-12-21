@@ -62,6 +62,14 @@ class TagTest(unittest.TestCase):
         rerun = [{**GREEN[0], "conclusion": "failure", "createdAt": "2026-12-20T09:00:00Z"}, GREEN[0]]
         self.assertEqual(judge_ci(rerun)[0], "green", "the newest run of a workflow decides it")
 
+    def test_a_commit_green_on_one_ref_is_not_made_red_by_a_newer_run_of_another_ref(self):
+        main = {**GREEN[0], "headBranch": "main"}
+        tag_flake = {**GREEN[0], "headBranch": "v1.0", "conclusion": "failure", "createdAt": "2026-12-20T10:01:00Z"}
+        self.assertEqual(judge_ci([main, tag_flake])[0], "green", "same commit, same code: a tag run's infrastructure flake is not a verdict on it")
+        self.assertEqual(judge_ci([{**main, "conclusion": "failure"}, tag_flake])[0], "red", "red on every ref stays red")
+        tag_rerun = {**tag_flake, "createdAt": "2026-12-20T10:02:00Z", "status": "in_progress", "conclusion": ""}
+        self.assertEqual(judge_ci([{**main, "conclusion": "failure"}, tag_flake, tag_rerun])[0], "pending", "a rerun in flight is pending")
+
 
 class TableTest(unittest.TestCase):
     def test_the_table_reads_both_pin_kinds(self):
