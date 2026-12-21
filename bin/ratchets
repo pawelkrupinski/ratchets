@@ -13,6 +13,7 @@ if [ $# -gt 0 ]; then range=(--range "$1"); base=(--base "${1%%..*}"); fi
 status=0
 run() { "$@" || { code=$?; [ "$code" -gt "$status" ] && status=$code; }; }
 run python3 -B -m ratchets.tables check
+run python3 -B -m ratchets.overlap check
 run python3 -B -m ratchets.api_guard check ${base[@]+"${base[@]}"}
 run python3 -B -m ratchets.py_types check ${range[@]+"${range[@]}"}
 run python3 -B -m ratchets.py_quality check ${range[@]+"${range[@]}"}

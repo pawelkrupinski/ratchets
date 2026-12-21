@@ -27,6 +27,12 @@ read (the repository's own design baseline is empty); see the changelog.
 - Engine: `baseline_ratchet` (one `Spec` per ratchet: check, update, the fall lock, renames, unadmitted kinds),
   `exemptions` + `reasons` (one exception-table model: `kind key added why [limit]`, the specific-why lint),
   `trailers` (the trailer placement and attribution rules), `tables` (CLI over every registered exception table).
+- `overlap`: a row is frozen OR exempted, never both. Every gate that reads a baseline beside an exception table (`baseline_ratchet.check`,
+  so py_quality, js_quality, file_quality, shell_gate and the JVM quality gate; `design_check`; the JVM coupling gate's `jvm-coupling-exceptions`)
+  refuses a `kind key` both hold: exit 1, `<baseline> and <table> both hold <kind> <key>: a row is frozen (debt that only falls) or exempted
+  (accepted with a reason), not both -- delete one`, per key. `update` never writes an exempted key to a baseline. `python3 -m ratchets.overlap
+  list|check [--root DIR] [--pair BASELINE=TABLE]...` lists or refuses every overlap of a checkout: the registry's pairs and the pairs a consumer
+  adds (a coupling baseline and its exemptions table, which no library gate reads).
 - Could-not-measure checks, each exit 2: `floors` (vacuity floors; the engine neither judges nor records a vacuous
   measurement), `freshness` (measured rows older than an input), `drift` (a derived baseline equals its `--update`;
   every baseline file is derived or named hand-written), `gate_base` (the last green run of the gating workflow).
@@ -398,6 +404,20 @@ marked. The page knows no project: everything comes from a local config and from
   The server stops its refresh timer and closes on SIGTERM.
 
 ## Changelog
+### v0.34.0
+
+- BREAKING: a row is frozen OR exempted, never both (Paweł, 2026-12-21: "disallow frozen that's also excluded ... can be one or the other"). A
+  `kind key` held by a baseline and by the exception table beside it is now refused by every gate that reads the pair: the engine's gates
+  (`py_quality`, `js_quality`, `file_quality`, `shell_gate`, `jvm_gate` quality), `design_check` (`design-baseline` and `design-exemptions`) and
+  `jvm_gate` coupling (new setting `jvm-coupling-exceptions`, default none: the coupling exemptions table; the coupling baseline `update`
+  now leaves out a key it holds). Exit 1, one line per key: `<baseline> and <table> both hold <kind> <key>: a row is frozen (debt that only
+  falls) or exempted (accepted with a reason), not both -- delete one`. `update` writes an exempted key to no baseline, so `update` is the
+  cure for a quality, design or shell baseline; a coupling baseline a consumer's own script writes (one `ce` row for each package, the
+  exempted ones too) needs that script to leave the exempted keys out. Find the overlaps in a checkout before upgrading:
+  `PYTHONPATH=<ratchets>/python python3 -m ratchets.overlap list [--pair BASELINE=TABLE]...` (the registry's pairs, and each `--pair` for a
+  baseline and table no library gate reads, e.g. `quality/baselines/coupling-baseline.tsv=quality/baselines/coupling-exemptions.tsv`);
+  `check` is the same list with exit 1. No new row, verdict or baseline otherwise.
+
 ### v0.33.1
 
 - Fix: v0.33.0 called rows stale whose deletion the coupling ratchet then refuses. Its `root` verdict compared the measure with and
