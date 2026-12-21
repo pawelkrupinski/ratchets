@@ -379,11 +379,6 @@ marked. The page knows no project: everything comes from a local config and from
   The server stops its refresh timer and closes on SIGTERM.
 
 ## Changelog
-### v0.28.1
-
-- The library's own JVM quality baseline holds no key past a limit: the partial-call rows were cut in code (headOption, min, `is[...]`,
-  patterns; `Families.readAll` reuses `QualityReport.inParallel`), the other 167 are dated rows of `quality/jvm-exceptions.tsv`, which now
-  admits every JVM quality kind. No measure's output changes.
 ### v0.28.0
 
 - Fix: a bump step's bound is what is left of the consumer's `timeout` row (it was capped at 1 h, so a consumer's CI parity of 80-90 min was killed with rc 124 on the v0.26.1 and v0.26.4 bumps although its CI run finished green); a step ended by its bound is reported as `STEP timed out after N s (bound: the consumer's timeout, ...)`.
