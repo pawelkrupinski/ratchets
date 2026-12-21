@@ -1,6 +1,6 @@
 """THE FAMILIES OF A CHECKOUT'S PYTHON, measured (family_python.py's extractor, families.py's measure, family_rows.py's words):
 
-    python3 -m ratchets.family_python_run [--root DIR] [--dialect spelled|structural] [--floor N] [--rows OUT] [--top N]
+    python3 -m ratchets.family_python_run [--root DIR] [--floor N] [--rows OUT] [--top N]
     python3 -m ratchets.family_python_run --merge <quality rows> --out <judged rows> [...]
 
 Every tracked Python file (a `.py`, or a file with no extension whose `#!` names python) is read. `--rows` writes the family rows
@@ -18,7 +18,6 @@ from typing import Dict, List, Optional, Sequence, Tuple
 from ratchets import families, family_python, family_rows, imports, py_measure, tool_git
 from ratchets.seams.tool_files import Files, LocalDisk
 
-DIALECTS = {"spelled": family_python.SPELLED, "structural": family_python.STRUCTURAL}
 METHOD_LIMITS = {"cognitive": 10, "cyclomatic": 10, "method-lines": 50}
 Rows = List[Tuple[str, str, float]]
 
@@ -55,13 +54,13 @@ def parsed(sources: Dict[str, str]) -> Dict[str, ast.AST]:
     return trees
 
 
-def measure(sources: Dict[str, str], dialect: family_python.Dialect, library: str = "") -> List[families.Health]:
+def measure(sources: Dict[str, str], library: str = "") -> List[families.Health]:
     """The families of the sources; `library` is the directory shared modules live in (the registry's `python-library`), where an
     import of a Protocol may also resolve, so the classes that see it are found."""
     trees = parsed(sources)
-    members = [family_python.Source(p, sources[p], trees[p], family_python.is_production(p, dialect),
+    members = [family_python.Source(p, sources[p], trees[p], family_python.is_production(p),
                                     set()) for p in sorted(sources)]
-    return family_python.measure(members, imports.graph(trees, library), METHOD_LIMITS, dialect)
+    return family_python.measure(members, imports.graph(trees, library), METHOD_LIMITS)
 
 
 def merged(quality_rows: str, healths: Sequence[families.Health]) -> Tuple[str, int]:
@@ -72,7 +71,7 @@ def merged(quality_rows: str, healths: Sequence[families.Health]) -> Tuple[str, 
 
 def run(args: argparse.Namespace, files: Files, git: tool_git.Git) -> int:
     sources = read(files, python_paths(git, files), args.floor)
-    healths = measure(sources, DIALECTS[args.dialect], args.library)
+    healths = measure(sources, args.library)
     if args.merge:
         text, added = merged(files.read_text(args.merge), healths)
         files.write_text(args.out, text)
@@ -88,7 +87,6 @@ def parse(argv: Optional[Sequence[str]]) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="The families of implementations of a checkout's Python, measured.")
     parser.add_argument("--root", default=".")
     parser.add_argument("--library", default="", help="the directory shared modules live in (an import may resolve there)")
-    parser.add_argument("--dialect", choices=sorted(DIALECTS), default="spelled")
     parser.add_argument("--floor", type=int, default=100, help="fewer Python files than this: could not measure")
     parser.add_argument("--rows")
     parser.add_argument("--top", type=int, default=10)

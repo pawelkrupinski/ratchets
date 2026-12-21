@@ -1,5 +1,4 @@
-"""The family measure over Python, STRUCTURAL dialect (family_python.STRUCTURAL: a Protocol implemented unnamed where its source is
-seen, every def a helper, lines): per case a CLEAN family (distinct members) scores low and is a frozen row, a MESSY one (a logic
+"""The family measure over Python, Protocols implemented unnamed where their source is seen: per case a CLEAN family (distinct members) scores low and is a frozen row, a MESSY one (a logic
 helper copied across members, a fake copying it) scores high with its smell rows; the negative pairs -- a canned-answer stub is
 no smell while a fake copying the real logic is drift, a shared constructor header is no clone while a shared branch is; and how
 a Python Protocol is reached (named, or implemented structurally in a source that sees it)."""
@@ -32,7 +31,7 @@ def member(name: str, body: str, extra: str = "", base: str = "Fetch") -> str:
 
 def measured(sources: Mapping[str, str], edges: Mapping[str, Set[str]]) -> List[families.Health]:
     members = [family_python.Source(p, text, ast.parse(text), not p.endswith("_test.py"), set()) for p, text in sources.items()]
-    return family_python.measure(members, edges, LIMITS, family_python.STRUCTURAL)
+    return family_python.measure(members, edges, LIMITS)
 
 
 def only(healths: List[families.Health]) -> families.Health:
@@ -62,10 +61,11 @@ class PythonFamiliesTest(unittest.TestCase):
         h = only(measured({"lib/port.py": PORT, "lib/impls.py": impls, "lib/impls_test.py": fake}, SEES))
         components = dict(h.components())
         self.assertEqual((7, 6, 1), (h.members, h.judged, h.scenario))  # the canned stub is scenario data, not judged
-        self.assertEqual((1, 1, 2), (components["family-clones"], components["family-concepts"], components["family-drift"]))
-        self.assertEqual(100, h.score())  # 3 x 2 drift + 2 x (1 + 1) = 10 smell over max(6, 10) judged
+        # three clone groups: the shared classifier runs on into the `fetch` bodies where logic columns happen to agree
+        self.assertEqual((3, 1, 2), (components["family-clones"], components["family-concepts"], components["family-drift"]))
+        self.assertEqual(140, h.score())  # 3 x 2 drift + 2 x (3 + 1) = 14 smell over max(6, 10) judged
         rows = family_rows.rows([h], families.Limits())
-        self.assertIn(("family", "lib/port.py:Fetch", 100.0), rows)
+        self.assertIn(("family", "lib/port.py:Fetch", 140.0), rows)
         self.assertIn(("family-drift", "lib/port.py:Fetch", 2.0), rows)
         self.assertIn("fix first: FakeFetch", family_rows.past_lines([h], families.Limits())[0])
         explained = family_rows.explained([h], families.Limits())
@@ -104,7 +104,7 @@ class PythonFamiliesTest(unittest.TestCase):
         unnamed = "from mongo.port import Fetch\n" + "".join(member(f"Impl{n}", body, base="object") for n, body in enumerate(DISTINCT))
         sources = {"shared/mongo/port.py": PORT, "tools/impls.py": unnamed}
         for library, expected in (("shared", 5), ("", 0)):
-            found = family_python_run.measure(sources, family_python.STRUCTURAL, library)
+            found = family_python_run.measure(sources, library)
             self.assertEqual(expected, only(found).members, library)
 
     def test_an_abc_s_abstract_methods_make_it_a_root_and_a_sub_abstraction_folds_into_it(self) -> None:
@@ -123,12 +123,6 @@ class PythonFamiliesTest(unittest.TestCase):
                 ("family", "lib/other.py:Other", 30.0)]
         self.assertEqual([("limit", "family", 20.0), ("family", "lib/other.py:Other", 30.0)], family_rows.left_to_table(rows, table))
         self.assertEqual(("py", "js"), (family_rows.language_of("lib/port.py:Fetch"), family_rows.language_of("src/a.ts:Api")))
-
-    def test_a_negative_number_is_logic_here_so_a_stub_returning_one_is_judged(self) -> None:
-        impls = IMPORTS + "".join(member(f"Impl{n}", body) for n, body in enumerate(DISTINCT))
-        minus = IMPORTS + member("Minus", "return -1")
-        h = only(measured({"lib/port.py": PORT, "lib/impls.py": impls, "lib/impls_test.py": minus}, SEES))
-        self.assertEqual((6, 6), (h.members, h.judged))
 
 
 if __name__ == "__main__":

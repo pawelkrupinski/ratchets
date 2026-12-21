@@ -255,6 +255,20 @@ every row. The table's `root` rows name the directories scanned for repositories
 run (exit 2), so no consumer is silently left behind.
 
 ## Changelog
+### v0.19.0
+
+- BREAKING: the Python family measure has ONE rule set. The SPELLED (core's) and STRUCTURAL (movies') dialects are gone, with
+  `family_python.Dialect`, `SPELLED`, `STRUCTURAL`, `ScopedResolver`, `imported_by_name`, `module_of`, `line_tokens` and `--dialect`
+  (a consumer drops the argument: core's `bin/python_families.py` and movies' families call). Every public function that took a
+  `dialect` loses the parameter (`family_python.measure`, `types_of`, `resolved`, `is_logic`, `logic_nodes`, `read_children`,
+  `is_abstract_method`, `abstract_member_count`, `field_annotations`, `wrapped_names`, `bases_written`, `is_production`;
+  `family_python_run.measure(sources, library)`). The rules (design doc `family-rules-unification-2026-12-21`): Protocols
+  implemented unnamed where their source is seen; `...` / `raise NotImplementedError` / valueless annotations abstract; `@final`,
+  Enum, NamedTuple, TypedDict no root; dunders and docstrings no part of a helper; logic located by column; annotations and plain
+  unary operators no logic; a def nested in a method over a limit is the class's finding; a class in a function is `outer.Class`;
+  every annotated field a wrapped type; bases resolved by the one class of that name, else the same file's, else the import graph's;
+  `*_harness.py` is test code; one family per clone. Measured on movies, core and agentctl it moves no baseline row.
+
 ### v0.18.0
 
 - BREAKING: signatures only, every caller still works: the library's own code is now clean under its strict pyright gate (`py_types`),
@@ -330,7 +344,7 @@ run (exit 2), so no consumer is silently left behind.
 - BREAKING: none (additive). The Python half of the family measure: `families` (the pure measure over `TypeDef`s: clones, concepts,
   bypass, over-limit, drift, the score; `Rules.one_family_per_clone`), `family_rows` (rows, ranked report, `family` explain lines, the
   families kept on purpose), `family_python` (the `ast` extractor, one reader with two dialects, `SPELLED` and `STRUCTURAL`, each the
-  rules a consumer's earlier copy read) and `family_python_run` (`python3 -m ratchets.family_python_run --root DIR --dialect ... [--rows
+  rules a consumer's earlier copy read; one rule set since v0.19.0) and `family_python_run` (`python3 -m ratchets.family_python_run --root DIR --dialect ... [--rows
   OUT] [--merge ROWS --out OUT]`). `clone_groups.Token` may carry columns (`(text, line, column, end column)`) and a `Copy` then knows
   where it starts and ends (`start_column`, `end_column`; 0 without them).
 

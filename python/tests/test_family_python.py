@@ -1,5 +1,4 @@
-"""The family measure over Python, SPELLED dialect (family_python.SPELLED: abstract by spelling, closed shapes no root, places): the
-cases of the Scala measure's FamiliesTest that Python can write, plus Python's own spellings of an abstraction, and the rows a
+"""The family measure over Python, its one rule set (rules pinned one by one in test_family_rules): the cases of the Scala measure's FamiliesTest that Python can write, plus Python's own spellings of an abstraction, and the rows a
 quality report merges."""
 from __future__ import annotations
 
@@ -30,7 +29,7 @@ def row_lines(h: families.Health) -> List[str]:
 
 
 def measured(sources: Dict[str, str]) -> List[families.Health]:
-    return [h for h in family_python_run.measure(sources, family_python.SPELLED) if families.measured(h, families.Limits())]
+    return [h for h in family_python_run.measure(sources) if families.measured(h, families.Limits())]
 
 
 def only(sources: Dict[str, str]) -> families.Health:
@@ -131,11 +130,11 @@ class FamiliesTest(unittest.TestCase):
         h = only({"bin/fetch.py": ABSTRACT + sub + "".join(member(n, base="Paced") for n in "ABCDE")})
         self.assertEqual((h.family.root.id, [b.name for b in h.family.bases]), (ROOT, ["Paced"]))
 
-    def test_a_base_resolves_through_the_import_and_an_unknown_one_is_no_edge(self):
+    def test_a_base_resolves_to_the_one_class_of_that_name_even_through_an_import_of_another_module(self):
         h = only({"bin/fetch.py": ABSTRACT, "bin/http_fetchers.py": "from fetch import Fetcher\n"
                   + "".join(member(n) for n in "ABCDE"),
                   "bin/other.py": "from elsewhere import Fetcher\n" + member("Z")})
-        self.assertEqual(sorted(m.name for m in h.family.members), list("ABCDE"))
+        self.assertEqual(sorted(m.name for m in h.family.members), list("ABCDEZ"))  # the one `Fetcher` of the tree, as unscoped resolution reads it
 
     def test_helpers_of_one_name_whose_bodies_are_unlike_are_no_concept(self):
         unlike = "    def is_overload(self, values: list) -> int:\n        total = 0\n        for v in values:\n            total += v * 2\n        return total - len(values)\n"
@@ -194,7 +193,7 @@ class FamiliesTest(unittest.TestCase):
         h = only({"bin/fetch.py": ABSTRACT + members + "".join(member(n) for n in "CDE")})
         self.assertEqual(h.clones, ())
 
-    def test_a_negative_number_is_no_logic_here_so_a_stub_returning_one_stays_scenario_data(self):
+    def test_a_negative_number_is_no_logic_so_a_stub_returning_one_stays_scenario_data(self):
         stub_of_minus_one = "\n\nclass Minus(Fetcher):\n    def get(self, url: str) -> str:\n        return -1\n"
         h = only({"bin/fetch.py": production("A"), "bin/test_fetch.py": "from fetch import Fetcher\n" + "".join(stub_of_minus_one.replace("Minus", f"M{n}") for n in range(6))})
         self.assertEqual((len(h.family.members), h.judged), (7, 1))
