@@ -1,0 +1,10 @@
+# A JVM build's quality rows as sbt exports them (the shape of a QualityReport --rows file): no header of measured_rows,
+# several baselines' kinds in one file, `scanned` and `limit` rows among them.
+scanned	sources	40
+limit	cognitive	10
+limit	method-lines	30
+cognitive	src/main/scala/example/Billing.scala:settle	14
+cognitive	src/main/scala/example/Billing.scala:quote	4
+cognitive	src/main/scala/example/Ledger.scala:post	12
+method-lines	src/main/scala/example/Ledger.scala:post	41
+method-lines	src/main/scala/example/Billing.scala:quote	9

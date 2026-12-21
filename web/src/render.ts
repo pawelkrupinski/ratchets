@@ -128,13 +128,25 @@ export function summaryHtml(project: ProjectState): string {
   return `<article class="summary"><h3>per kind <small>${legend}</small></h3><table><tr><th>kind</th>${group("frozen now")}${group("exceptions now")}</tr>${lines.join("")}</table>${lists.join("")}</article>`;
 }
 
+export function measuredHtml(point: Point): string {
+  if (point.measured === null) return "";
+  const heads = ["gate", "kind", "limit", "measured rows", "past the limit", "frozen", "exceptions"].map((label) => `<th>${label}</th>`).join("");
+  const lines = point.measured.rows.map((row) => {
+    const unmeasured = row.measured.startsWith("could not measure") ? " unmeasured" : "";
+    const cells = [row.limit, row.measured, row.pastLimit, String(row.frozen), String(row.exceptions)].map((text, index) => `<td class="${index === 1 ? `now${unmeasured}` : "now"}">${escapeHtml(text)}</td>`);
+    return `<tr><th>${escapeHtml(row.gate)}</th><th>${escapeHtml(row.kind)}</th>${cells.join("")}</tr>`;
+  });
+  const legend = `source: CI, measured by library ${escapeHtml(point.measured.library)}; past the limit counts every measured row above it, frozen and excepted ones included`;
+  return `<article class="measured"><h3>measured in CI <small>${legend}</small></h3><table><tr>${heads}</tr>${lines.join("")}</table></article>`;
+}
+
 function projectHtml(project: ProjectState): string {
   const now = project.points[0];
   const body = now.stats === null
     ? `<p class="unmeasured">COULD NOT MEASURE: ${escapeHtml(now.problem ?? "no reason recorded")}</p>`
     : !now.stats.onLibrary
       ? `<p class="unmeasured">not on the library: no ratchets.tsv and no vendored library at this commit</p>`
-      : summaryHtml(project) + tableViews(project.points).map((view) => tableHtml(view, project.points.slice(1).map((point) => point.label))).join("");
+      : measuredHtml(now) + summaryHtml(project) + tableViews(project.points).map((view) => tableHtml(view, project.points.slice(1).map((point) => point.label))).join("");
   const heading = `<h2>${escapeHtml(project.name)} <small>${escapeHtml(project.path)}</small></h2>`;
   return `<section class="tab" id="tab-${escapeHtml(project.name)}">${heading}${pinLine(project)}${pointNotes(project.points, project.local)}${trackedHtml(now)}${body}</section>`;
 }

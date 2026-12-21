@@ -1,17 +1,19 @@
 // The CI source: the results a project's CI uploaded for a commit, as the artifact `ratchets-results-<sha>` (the name is a row of the
-// project's config) holding the ratchet tables at their repository paths. GitHub through `gh`; any other host is "unsupported".
+// project's config) holding `ratchets-results.json` (results.ts). GitHub through `gh`; any other host is "unsupported".
 import { execFile } from "node:child_process";
 import type { Project } from "./config.ts";
+import { parseResults, RESULTS_FILE } from "./results.ts";
+import type { ResultsDocument } from "./results.ts";
 import { readZip } from "./zip.ts";
 
-export type CiState = "ok" | "not-finished" | "no-artifact" | "unavailable" | "unsupported";
+export type CiState = "ok" | "not-finished" | "no-artifact" | "unreadable" | "unavailable" | "unsupported";
 
 export interface CiResults {
   state: CiState;
   detail: string;
   runUrl: string | null;
-  /** table path -> text, for `ok` */
-  tables: Record<string, string>;
+  /** the results document, for `ok` */
+  results: ResultsDocument | null;
 }
 
 export interface CiSource {
@@ -23,8 +25,8 @@ export type GhApi = (path: string) => Promise<Buffer>;
 
 const GITHUB_REMOTE = /github\.com[:/]([^/\s]+\/[^/\s]+?)(?:\.git)?\/?$/;
 
-function outcome(state: CiState, detail: string, runUrl: string | null = null, tables: Record<string, string> = {}): CiResults {
-  return { state, detail, runUrl, tables };
+function outcome(state: CiState, detail: string, runUrl: string | null = null, results: ResultsDocument | null = null): CiResults {
+  return { state, detail, runUrl, results };
 }
 
 export function ownerAndName(project: Project, remoteUrl: string | null): string | null {
@@ -47,11 +49,15 @@ async function absence(api: GhApi, slug: string, sha: string): Promise<CiResults
 }
 
 async function fromArtifact(api: GhApi, slug: string, artifact: ArtifactList["artifacts"][number]): Promise<CiResults> {
-  const files = readZip(await api(`repos/${slug}/actions/artifacts/${artifact.id}/zip`));
-  const tables: Record<string, string> = {};
-  for (const [name, bytes] of files) if (name.endsWith(".tsv")) tables[name] = bytes.toString();
   const runUrl = artifact.workflow_run === undefined ? null : `https://github.com/${slug}/actions/runs/${artifact.workflow_run.id}`;
-  return outcome("ok", `${Object.keys(tables).length} tables from CI`, runUrl, tables);
+  const file = readZip(await api(`repos/${slug}/actions/artifacts/${artifact.id}/zip`)).get(RESULTS_FILE);
+  if (file === undefined) return outcome("unreadable", `the artifact holds no ${RESULTS_FILE}`, runUrl);
+  try {
+    const results = parseResults(file.toString());
+    return outcome("ok", `${results.gates.length} gates measured in CI (library ${results.library})`, runUrl, results);
+  } catch (error) {
+    return outcome("unreadable", `${RESULTS_FILE}: ${error instanceof Error ? error.message : String(error)}`, runUrl);
+  }
 }
 
 export function ghCi(api: GhApi): CiSource {

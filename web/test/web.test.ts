@@ -15,14 +15,14 @@ import { viewPin } from "../src/library.ts";
 import { pinText, renderPage, summaryHtml } from "../src/render.ts";
 import { summaryRows } from "../src/view.ts";
 import { readZip } from "../src/zip.ts";
-import { EXCEPTION_TABLE, FROZEN_TABLE, repositoryWith, zipOf } from "./fixtures.ts";
+import { EXCEPTION_TABLE, FROZEN_TABLE, repositoryWith, resultsDocument, zipOf } from "./fixtures.ts";
 
 const SHA = "a".repeat(40);
 const NO_LIBRARY: Library = { releases: async () => [], tagAt: async () => null };
 
 function pointWith(label: string, tables: Array<[string, string]>, sha = SHA): Point {
   const stats = { sha, onLibrary: true, pin: { kind: "none" as const, ref: null }, trackedFiles: {}, tables: tables.map(([path, text]) => summarizeTable(path, text)) };
-  return { label, sha, committedAt: null, stats, problem: null, ci: null };
+  return { label, sha, committedAt: null, stats, problem: null, ci: null, pin: null, measured: null };
 }
 
 test("a fixture with 3 frozen and 2 exception rows shows 3 and 2, never a sum", () => {
@@ -83,8 +83,13 @@ test("gh CI: results, not finished, no artifact, unavailable and an unsupported 
   const artifacts = JSON.stringify({ artifacts: [{ id: 7, expired: false, workflow_run: { id: 99 } }] });
   const reply = (body: string, zip?: Buffer) => async (path: string) => (path.includes("/zip") && zip ? zip : Buffer.from(body));
   const remote = "git@github.com:o/r.git";
-  const ok = await ghCi(reply(artifacts, zipOf({ "q/baseline.tsv": FROZEN_TABLE }))).results(project, remote, SHA);
-  assert.deepEqual([ok.state, ok.runUrl, Object.keys(ok.tables)], ["ok", "https://github.com/o/r/actions/runs/99", ["q/baseline.tsv"]]);
+  const ok = await ghCi(reply(artifacts, zipOf({ "ratchets-results.json": JSON.stringify(resultsDocument()) }))).results(project, remote, SHA);
+  assert.deepEqual([ok.state, ok.runUrl, ok.results?.gates.length], ["ok", "https://github.com/o/r/actions/runs/99", 2]);
+  const newer = await ghCi(reply(artifacts, zipOf({ "ratchets-results.json": JSON.stringify(resultsDocument(2)) }))).results(project, remote, SHA);
+  assert.deepEqual([newer.state, newer.results], ["unreadable", null]);
+  assert.match(newer.detail, /version 2/);
+  const tablesOnly = await ghCi(reply(artifacts, zipOf({ "q/baseline.tsv": FROZEN_TABLE }))).results(project, remote, SHA);
+  assert.equal(tablesOnly.state, "unreadable");
   const none = JSON.stringify({ artifacts: [] });
   const running = async (path: string) => Buffer.from(path.includes("/runs?") ? JSON.stringify({ workflow_runs: [{ status: "in_progress" }] }) : none);
   assert.equal((await ghCi(running).results(project, remote, SHA)).state, "not-finished");
@@ -100,12 +105,11 @@ test("two made-up projects and one off the library render as their tabs, CI-sour
   const alpha = repositoryWith(library);
   const beta = repositoryWith(library);
   const gamma = repositoryWith({ "README.md": "nothing here\n" });
-  const ciTable = FROZEN_TABLE + "cognitive\tz.py:z\t40\n";
   const fakeCi: CiSource = {
     async results(candidate) {
       return candidate.name === "alpha"
-        ? { state: "ok", detail: "1 tables from CI", runUrl: "https://ci.example/run/1", tables: { "q/baseline.tsv": ciTable } }
-        : { state: "no-artifact", detail: "no CI run for this commit", runUrl: null, tables: {} };
+        ? { state: "ok", detail: "2 gates measured in CI", runUrl: "https://ci.example/run/1", results: resultsDocument() }
+        : { state: "no-artifact", detail: "no CI run for this commit", runUrl: null, results: null };
     },
   };
   const text = `alpha\tpath\t${alpha}\nbeta\tpath\t${beta}\ngamma\tpath\t${gamma}\n`;
@@ -126,6 +130,11 @@ test("two made-up projects and one off the library render as their tabs, CI-sour
   const [alphaHtml, betaHtml, gammaHtml] = ["alpha", "beta", "gamma"].map((name) => html.split(`id="tab-${name}"`)[1].split("<section")[0]);
   assert.match(alphaHtml, /<td class="now frozen"><a [^>]*>4<\/a>/);
   assert.match(alphaHtml, /https:\/\/ci\.example\/run\/1/);
+  assert.match(alphaHtml, /measured in CI <small>source: CI, measured by library 0\.22\.0/);
+  assert.match(alphaHtml, /<th>complexity<\/th><th>cognitive<\/th><td class="now">15<\/td><td class="now">6 \(sum 150\)<\/td><td class="now">4<\/td>/);
+  assert.match(alphaHtml, /<td class="now unmeasured">could not measure: no file target\/coupling\/rows\.tsv<\/td><td class="now">not measured<\/td>/);
+  assert.match(alphaHtml, /q\/baseline\.tsv <small>frozen, source: <a [^>]*>CI<\/a>/);
+  assert.doesNotMatch(betaHtml, /measured in CI/);
   assert.match(betaHtml, /<td class="now frozen"><a [^>]*>3<\/a>/);
   assert.match(betaHtml, /CI: no CI run for this commit/);
   assert.match(betaHtml, /committed file/);

@@ -582,6 +582,12 @@ py measure_cache.MeasureCache.read(self, path: 'str') -> 'Optional[Tuple[Any, ..
 py measure_cache.MeasureCache.recall(self, namespace: 'str', key: 'Sequence[str]', measure: 'Callable[[], T]') -> 'T'
 py measure_cache.library_digest(files: 'Files', package: 'str') -> 'str'
 py measure_cache.text_digest(text: 'str') -> 'str'
+py measured_rows.Recorded()
+py measured_rows.header(gate: 'str', baseline: 'str', exceptions: 'str') -> 'str'
+py measured_rows.parse_header(line: 'str') -> 'Optional[Dict[str, str]]'
+py measured_rows.record(files: 'Files', directory: 'str', gate: 'str', baseline: 'str', exceptions: 'str', rows_text: 'str') -> 'str'
+py measured_rows.recorded(files: 'Files', directory: 'str') -> 'List[Recorded]'
+py measured_rows.recorded_file(files: 'Files', path: 'str') -> 'Optional[Recorded]'
 py mobile_facts.FunctionDecl()
 py mobile_facts.Source()
 py mobile_facts.TypeDecl()
@@ -890,6 +896,29 @@ py renames.moved_family(key: 'str', old: 'Rows', new: 'Rows', follows: "'Follows
 py renames.moved_from(key: 'str', value: 'N', before: 'Dict[str, N]', present: 'Dict[str, N]', renames: 'Follows') -> 'Optional[str]'
 py renames.moved_key(key: 'str', renames: 'Follows') -> 'Optional[str]'
 py renames.new_family_within_limit(kind: 'str', key: 'str', old: 'Rows', new: 'Rows', follows: "'Follows'") -> 'bool'
+py results.Gate()
+py results.arguments(argv: 'Sequence[str]') -> 'argparse.Namespace'
+py results.dumps(document: 'Json') -> 'str'
+py results.exception_rows(text: 'str') -> 'Dict[str, List[Json]]'
+py results.exceptions_of(files: 'Files', path: 'Optional[str]') -> 'Tuple[Json, Dict[str, List[Json]]]'
+py results.gate_result(gate: 'Gate', files: 'Files') -> 'Json'
+py results.gates_of(files: 'Files', directory: 'Optional[str]', named: 'Sequence[str]') -> 'List[Gate]'
+py results.kind_result(kind: 'str', measured: 'Optional[Rows]', baseline: 'Optional[Rows]', kept: 'Dict[str, List[Json]]') -> 'Json'
+py results.kinds_of(measured: 'Optional[Rows]', baseline: 'Optional[Rows]', kept: 'Dict[str, List[Json]]') -> 'List[str]'
+py results.limit_for(kind: 'str', measured: 'Optional[Rows]', baseline: 'Optional[Rows]') -> 'Optional[float]'
+py results.load(text: 'str') -> 'Json'
+py results.main(argv: 'Sequence[str]') -> 'int'
+py results.measured_total(kind: 'str', measured: 'Optional[Rows]') -> 'Optional[Json]'
+py results.number(value: 'float') -> 'float'
+py results.of_kind(rows: 'Mapping[Tuple[str, str], float]', kind: 'str') -> 'Dict[str, float]'
+py results.parse_gate(text: 'str') -> 'Gate'
+py results.past_limit(kind: 'str', measured: 'Optional[Rows]', limit: 'Optional[float]') -> 'Optional[List[Json]]'
+py results.read_rows(files: 'Files', path: 'Optional[str]', missing: 'str') -> 'Tuple[Optional[Rows], Optional[str]]'
+py results.recorded_gates(files: 'Files', directory: 'Optional[str]') -> 'List[Gate]'
+py results.results(gates: 'Sequence[Gate]', files: 'Files', commit: 'Optional[str]') -> 'Json'
+py results.source(path: 'Optional[str]', state: 'str', reason: 'Optional[str]') -> 'Json'
+py results.summary(document: 'Json') -> 'List[str]'
+py results.write(git: 'tool_git.Git', checkout: 'Checkout', args: 'argparse.Namespace') -> 'int'
 py rules_table.Collected()
 py rules_table.Collected.add(self, kind: 'str', cells: 'List[str]') -> 'None'
 py rules_table.Collected.limit(self, cells: 'List[str]') -> 'None'

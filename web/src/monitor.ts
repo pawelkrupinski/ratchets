@@ -1,5 +1,4 @@
 // Refreshes every project's points (now, a day ago, a week ago, and the local main when it differs) and holds the latest result.
-import { summarizeTable } from "./baselines.ts";
 import { cacheKey } from "./cache.ts";
 import type { Cache } from "./cache.ts";
 import type { CiResults, CiSource } from "./ci.ts";
@@ -9,6 +8,8 @@ import { viewPin } from "./library.ts";
 import type { Library, PinView } from "./library.ts";
 import { measureCommit } from "./measure.ts";
 import type { CommitStats } from "./measure.ts";
+import { measuredRows, tablesOf } from "./results.ts";
+import type { MeasuredRow } from "./results.ts";
 
 export interface Point {
   label: string;
@@ -20,6 +21,8 @@ export interface Point {
   ci: Pick<CiResults, "state" | "detail" | "runUrl"> | null;
   /** the library version the project pins at this commit */
   pin: PinView | null;
+  /** what CI measured per gate and kind, and the library version that measured it; null when CI said nothing usable */
+  measured: { library: string; rows: MeasuredRow[] } | null;
 }
 
 export interface ProjectState {
@@ -55,13 +58,13 @@ function messageOf(error: unknown): string {
 }
 
 function problemPoint(label: string, problem: string): Point {
-  return { label, sha: null, committedAt: null, stats: null, problem, ci: null, pin: null };
+  return { label, sha: null, committedAt: null, stats: null, problem, ci: null, pin: null, measured: null };
 }
 
-/** The tables CI measured replace the committed ones of the same path; the rest stay as committed. */
+/** The tables CI's gates read replace the committed ones of the same path; the rest stay as committed. */
 export function withCiTables(stats: CommitStats, ci: CiResults): CommitStats {
-  const source = { kind: "ci" as const, link: ci.runUrl };
-  const fromCi = Object.entries(ci.tables).map(([path, text]) => summarizeTable(path, text, source));
+  if (ci.results === null) return stats;
+  const fromCi = tablesOf(ci.results, { kind: "ci", link: ci.runUrl });
   const replaced = new Set(fromCi.map((table) => table.path));
   return { ...stats, tables: [...stats.tables.filter((table) => !replaced.has(table.path)), ...fromCi] };
 }
@@ -130,9 +133,10 @@ class ProjectRound {
       const committedAt = (await this.deps.git.run(this.project.path, ["log", "-1", "--format=%cI", sha])).trim();
       const committed = await this.committed(sha);
       const ci = await this.ciResults(sha);
-      const stats = ci.state === "ok" ? withCiTables(committed, ci) : committed;
+      const stats = withCiTables(committed, ci);
       const pin = await viewPin(this.deps.library, committed.pin, this.releases);
-      return { label, sha, committedAt, stats, problem: null, ci: { state: ci.state, detail: ci.detail, runUrl: ci.runUrl }, pin };
+      const measured = ci.results === null ? null : { library: ci.results.library, rows: measuredRows(ci.results) };
+      return { label, sha, committedAt, stats, problem: null, ci: { state: ci.state, detail: ci.detail, runUrl: ci.runUrl }, pin, measured };
     } catch (error) {
       return problemPoint(label, `could not measure: ${messageOf(error)}`);
     }
@@ -156,7 +160,7 @@ class ProjectRound {
       if (sha === "" || sha === remoteSha || (await this.isBehind(sha, remoteSha))) return null;
       const committedAt = (await this.deps.git.run(this.project.path, ["log", "-1", "--format=%cI", sha])).trim();
       const stats = await this.committed(sha);
-      return { label: LOCAL_LABEL, sha, committedAt, stats, problem: null, ci: null, pin: await viewPin(this.deps.library, stats.pin, this.releases) };
+      return { label: LOCAL_LABEL, sha, committedAt, stats, problem: null, ci: null, pin: await viewPin(this.deps.library, stats.pin, this.releases), measured: null };
     } catch {
       return null;
     }

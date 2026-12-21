@@ -261,6 +261,46 @@ every row. The table's `root` rows name the directories scanned for repositories
 `VENDORED.tsv`, a `.gitmodules` naming the library): a repository that pins it with no row, or a scan that finds none, refuses the
 run (exit 2), so no consumer is silently left behind.
 
+## The results artifact (`results.py`, `measured_rows.py`)
+
+What a project's CI measured, for the web page (and anyone else) to read without re-measuring: ONE JSON file per commit, uploaded
+by the project's CI as the artifact `ratchets-results-<40-hex sha>` (short retention; 30 days is plenty). Nothing new is measured
+to make it, and nothing is counted twice:
+
+- A gate run with `RATCHETS_RESULTS_DIR=<dir>` in its environment records the rows it just judged at `<dir>/<its baseline's path>`
+  (`measured_rows.py`: one `# ratchets-rows` header naming the gate, its baseline and exception table, then the rows), for every gate
+  on the baseline engine (`py_quality`, `design_check`, `shell_gate`, `js_quality`, `file_quality`, `py_types`, ...).
+- A JVM build hands in the row files it already exported (sbt `qualityRows` / `couplingRows`) by name, one `--gate` per baseline
+  judging them: one rows file may feed several baselines, each gate counts only its baseline's kinds.
+- `python3 -m ratchets.results --out ratchets-results.json [--root DIR] [--from-dir DIR] [--gate name=N,baseline=PATH[,rows=FILE][,exceptions=PATH]]... [--commit SHA]`
+  writes the document (exit 0; 2 when no gate was recorded or named, or a file cannot be written). Every count is the engine's
+  own: `baseline_ratchet.parse_rows` and `past_rows`, `exemptions.parse`, `reasons.table_limits`.
+
+The schema, `{"schema": "ratchets-results", "version": 1, ...}` (`results.load` refuses another schema or version; a change to
+the shape is a new `version`):
+
+    library   the library's version (ratchets.version.VERSION, held equal to this changelog's newest)
+    commit    the commit measured (the checkout's HEAD unless --commit)
+    gates[]   name; baseline, exceptions, measured: {path, state, reason}  (state read / measured / could-not-measure)
+              scanned: {name: N}, the measure's `scanned` rows (its vacuity evidence)
+              kinds: {kind: {limit, measured: {rows, total}, past_limit: [{key, value}], frozen: [{key, value}],
+                             exceptions: [{key, added, why, limit}]}}
+
+COULD NOT MEASURE IS A VALUE, never 0: a gate whose rows are missing or malformed is `measured.state: could-not-measure` with the
+reason, and its kinds' `measured` and `past_limit` are null, not 0 or `[]` (a kind with no limit row has `past_limit` null too).
+`frozen` is every baseline row of the kind, `exceptions` every exception-table row; `past_limit` every measured row above the
+kind's limit, held by the baseline or an exception or not (a gate's violations are `past_limit` rows neither holds, or rows past
+their frozen value).
+
+A consumer's CI adds one step after its gate step (`if: always()`, so a refused gate still reports what it measured):
+
+    - name: Ratchets results
+      if: always()
+      run: PYTHONPATH=vendor/ratchets/python python3 -B -m ratchets.results --out ratchets-results.json --from-dir "$RATCHETS_RESULTS_DIR"
+    - uses: actions/upload-artifact@v4
+      if: always()
+      with: {name: "ratchets-results-${{ github.sha }}", path: ratchets-results.json, retention-days: 30}
+
 ## The web page (`web/`, `bin/ratchets-web-install`)
 
 A page with one tab per project, showing for every ratchet kind two counts side by side, never added together: FROZEN (rows a
@@ -281,11 +321,13 @@ marked. The page knows no project: everything comes from a local config and from
   `quality`, `baselines` or `resources` directory or named in the registry (`table` rows, `.tsv`-valued settings); a table is an
   exception table when its rows carry a date in the third cell, a baseline otherwise; tracked files are counted by extension.
 - CI first, committed files second. For a commit the page asks GitHub (the `origin` remote, or `ci-repo`) for the artifact
-  `ratchets-results-<40-hex sha>` (`ci-artifact` renames it; `{sha}` is replaced): a zip holding the ratchet tables, at their repository
-  paths, as the run measured them (a project's CI uploads what its gates already write; nothing new is measured in CI). A table found there
-  replaces the committed one and says so with a link to the run. Otherwise the tab says why, as its own state: no CI run, CI not
-  finished, finished with no artifact, `gh` unavailable, or an unsupported host (not GitHub); the committed tables show. The page never
-  runs a JVM measure: those rows come from CI or from the committed baselines.
+  `ratchets-results-<40-hex sha>` (`ci-artifact` renames it; `{sha}` is replaced): a zip holding `ratchets-results.json`, the results
+  artifact above. Each gate's baseline and exception table found there replace the committed ones (source "CI", with a link to the run),
+  and the tab shows a "measured in CI" table: per gate and kind the measured rows and total, the rows past the limit, the limit, the
+  library version that measured them; a gate CI could not measure says so with its reason. Tables no gate names stay as committed.
+  Otherwise the tab says why, as its own state: no CI run, CI not finished, finished with no artifact, an unreadable artifact (another
+  schema version), `gh` unavailable, or an unsupported host (not GitHub); the committed tables show. The page never runs a measure: the
+  JVM rows come only from CI.
 - The ratchets version each project pins, in each tab's header (now, a day ago, a week ago; a change in red) and in an overview tab listing
   every project side by side: a git submodule whose `.gitmodules` url names the library (its gitlink commit, looked up among this checkout's
   release tags), or a vendored copy (the `tag` row of its `VENDORED.tsv`); neither reads "not on the library". Each is counted against the
@@ -301,6 +343,13 @@ marked. The page knows no project: everything comes from a local config and from
   The server stops its refresh timer and closes on SIGTERM.
 
 ## Changelog
+### v0.22.0
+
+- BREAKING: none (additive). The results artifact: `python3 -m ratchets.results` writes one versioned JSON (schema
+  `ratchets-results` version 1) per commit from the rows the gates already measured (`RATCHETS_RESULTS_DIR`: every baseline gate records
+  its judged rows, `measured_rows.py`) and from a JVM build's exported row files (`--gate`); `ratchets.version.VERSION`. The web page reads
+  the artifact's JSON (it read a zip of tables no consumer uploaded) and shows a "measured in CI" table per project.
+
 ### v0.21.0
 
 - BREAKING: none (additive). The web page (`web/`, with each project's pinned library version and an overview tab, `bin/ratchets-web-install`), the library's own JS gate over it (`quality-language js`

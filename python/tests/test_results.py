@@ -1,0 +1,136 @@
+"""THE RESULTS ARTIFACT (results.py, measured_rows.py): per gate and kind the measured totals, rows past a limit, frozen rows and
+exception rows, from a JVM build's exported rows and from the rows a gate records while it judges; could not measure as a value;
+the schema read back as written; the version it records is the changelog's."""
+from __future__ import annotations
+
+import json
+import os
+import unittest
+
+from scratch_git import ScratchRepositoryCase, ROOT
+from ratchets import api_guard
+from ratchets import results
+from ratchets.seams.tool_files import Files
+from ratchets.version import VERSION
+
+FIXTURE = os.path.join(os.path.dirname(__file__), "fixtures", "results", "jvm-quality-rows.tsv")
+COMPLEXITY = "quality/complexity.tsv"
+LENGTH = "quality/length.tsv"
+EXCEPTIONS = "quality/exceptions.tsv"
+WHY = "settlement: walks every leg of a multi-currency trade in one pass, split once the ledger API lands"
+
+
+def jvm_checkout() -> Files:
+    files = Files.in_memory()
+    with open(FIXTURE, encoding="utf-8") as handle:
+        files.write_text("target/quality/rows.tsv", handle.read())
+    files.write_text(COMPLEXITY, "# COMPLEXITY BASELINE\nlimit\tcognitive\t10\ncognitive\tsrc/main/scala/example/Ledger.scala:post\t12\n")
+    files.write_text(LENGTH, "# LENGTH BASELINE\nlimit\tmethod-lines\t30\nmethod-lines\tsrc/main/scala/example/Ledger.scala:post\t41\n")
+    files.write_text(EXCEPTIONS, f"# EXCEPTIONS\ncognitive\tsrc/main/scala/example/Billing.scala:settle\t2026-12-01\t{WHY}\t14\n")
+    return files
+
+
+def complexity_gate() -> results.Gate:
+    return results.Gate("complexity", COMPLEXITY, "target/quality/rows.tsv", EXCEPTIONS)
+
+
+class FromJvmRows(unittest.TestCase):
+    def test_a_gate_reads_only_its_baselines_kinds_from_a_shared_rows_file(self) -> None:
+        gate = results.gate_result(complexity_gate(), jvm_checkout())
+        self.assertEqual(["cognitive"], list(gate["kinds"]))
+        self.assertEqual({"sources": 40}, gate["scanned"])
+
+    def test_measured_totals_past_limit_frozen_and_exception_rows(self) -> None:
+        cognitive = results.gate_result(complexity_gate(), jvm_checkout())["kinds"]["cognitive"]
+        self.assertEqual(10, cognitive["limit"])
+        self.assertEqual({"rows": 3, "total": 30}, cognitive["measured"])
+        self.assertEqual([{"key": "src/main/scala/example/Billing.scala:settle", "value": 14},
+                          {"key": "src/main/scala/example/Ledger.scala:post", "value": 12}], cognitive["past_limit"])
+        self.assertEqual([{"key": "src/main/scala/example/Ledger.scala:post", "value": 12}], cognitive["frozen"])
+        self.assertEqual([{"key": "src/main/scala/example/Billing.scala:settle", "added": "2026-12-01", "why": WHY, "limit": 14}],
+                         cognitive["exceptions"])
+
+    def test_a_second_gate_over_the_same_file_counts_its_own_kind(self) -> None:
+        gate = results.gate_result(results.Gate("length", LENGTH, "target/quality/rows.tsv", None), jvm_checkout())
+        self.assertEqual({"rows": 2, "total": 50}, gate["kinds"]["method-lines"]["measured"])
+        self.assertEqual(["method-lines"], list(gate["kinds"]))
+
+
+class CouldNotMeasure(unittest.TestCase):
+    def test_no_rows_is_a_reason_and_null_counts_never_zero(self) -> None:
+        gate = results.gate_result(results.Gate("complexity", COMPLEXITY, None, EXCEPTIONS), jvm_checkout())
+        self.assertEqual("could-not-measure", gate["measured"]["state"])
+        self.assertIn("no measured rows", gate["measured"]["reason"])
+        cognitive = gate["kinds"]["cognitive"]
+        self.assertIsNone(cognitive["measured"])
+        self.assertIsNone(cognitive["past_limit"])
+        self.assertEqual(1, len(cognitive["frozen"]))
+
+    def test_a_missing_rows_file_names_the_file(self) -> None:
+        gate = results.gate_result(results.Gate("complexity", COMPLEXITY, "target/gone.tsv", None), jvm_checkout())
+        self.assertEqual(("could-not-measure", "no file target/gone.tsv"), (gate["measured"]["state"], gate["measured"]["reason"]))
+
+    def test_a_malformed_rows_file_is_could_not_measure(self) -> None:
+        files = jvm_checkout()
+        files.write_text("target/bad.tsv", "cognitive\tonly-two-cells\n")
+        gate = results.gate_result(results.Gate("complexity", COMPLEXITY, "target/bad.tsv", None), files)
+        self.assertEqual("could-not-measure", gate["measured"]["state"])
+        self.assertIn("line 1", gate["measured"]["reason"])
+
+
+class Schema(unittest.TestCase):
+    def test_round_trip(self) -> None:
+        document = results.results([complexity_gate()], jvm_checkout(), "a" * 40)
+        self.assertEqual(document, results.load(results.dumps(document)))
+        self.assertEqual(("ratchets-results", 1, VERSION), (document["schema"], document["version"], document["library"]))
+
+    def test_another_version_is_refused(self) -> None:
+        document = results.results([], Files.in_memory(), None)
+        document["version"] = 2
+        with self.assertRaisesRegex(ValueError, "version 2"):
+            results.load(json.dumps(document))
+
+    def test_the_gate_argument(self) -> None:
+        self.assertEqual(results.Gate("q", "b.tsv", "r.tsv", None), results.parse_gate("name=q,baseline=b.tsv,rows=r.tsv"))
+        with self.assertRaisesRegex(ValueError, "want name="):
+            results.parse_gate("name=q,rows=r.tsv")
+
+    def test_the_version_is_the_changelogs_newest(self) -> None:
+        with open(os.path.join(ROOT, "README.md"), encoding="utf-8") as handle:
+            newest = api_guard.newest_version(handle.read())
+        self.assertEqual(".".join(map(str, newest or ())), VERSION)
+
+
+LONG = "#!/bin/bash\n" + ":\n" * 151
+SHELL_BASELINE = "quality/shell-baseline.tsv"
+
+
+class RecordedByTheGate(ScratchRepositoryCase):
+    """A gate run with RATCHETS_RESULTS_DIR records the rows it judged; `results --from-dir` turns them into the artifact."""
+
+    def test_the_shell_gate_records_and_results_reads(self) -> None:
+        self.commit({"ratchets.tsv": "", "bin/long.sh": LONG}, "a long script")
+        recorded = os.path.join(self.dir, "recorded")
+        os.environ[results.measured_rows.ENVIRONMENT] = recorded
+        self.addCleanup(os.environ.pop, results.measured_rows.ENVIRONMENT, None)
+        update = self.run_python("-m", "ratchets.shell_gate", "update")
+        self.assertEqual(0, update.returncode, update.stdout + update.stderr)
+        self.assertTrue(os.path.isfile(os.path.join(recorded, SHELL_BASELINE)))
+        out = os.path.join(self.dir, "ratchets-results.json")
+        done = self.run_python("-m", "ratchets.results", "--out", out, "--from-dir", recorded)
+        self.assertEqual(0, done.returncode, done.stdout + done.stderr)
+        with open(out, encoding="utf-8") as handle:
+            document = results.load(handle.read())
+        [gate] = document["gates"]
+        self.assertEqual(("shell gate", SHELL_BASELINE, "measured"), (gate["name"], gate["baseline"]["path"], gate["measured"]["state"]))
+        self.assertEqual([{"key": "bin/long.sh", "value": 151}], gate["kinds"]["shell-lines"]["past_limit"])
+        self.assertEqual(40, len(document["commit"]))
+
+    def test_nothing_recorded_or_named_is_exit_2(self) -> None:
+        self.commit({"ratchets.tsv": ""}, "empty")
+        done = self.run_python("-m", "ratchets.results", "--out", os.path.join(self.dir, "out.json"))
+        self.assertEqual(2, done.returncode, done.stdout + done.stderr)
+
+
+if __name__ == "__main__":
+    unittest.main()
