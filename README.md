@@ -376,8 +376,10 @@ marked. The page knows no project: everything comes from a local config and from
   The server stops its refresh timer and closes on SIGTERM.
 
 ## Changelog
-### Unreleased
+### v0.26.4
 
+- Fix: `jvm_gate` compiles on Python 3.9 again (v0.26.1 to v0.26.3 had an f-string with nested quotes, 3.12+ only; a consumer on 3.9
+  refused the bump). CI's `python-floor` job compiles `python/` under 3.9 so it cannot ship again. Additive, no break.
 - `bin/release TAG` (`release_cli`, `release_gate`): the one way a release tag is made. It refuses (exit 1, every reason said; exit 2 when git or gh
   did not answer) unless HEAD is origin/main's, `version.py` and the changelog's newest heading say the tag, the tag exists nowhere, and the
   commit's own CI is completed success in every workflow; then it makes the annotated tag (message: the commit's title) and pushes it. CI's

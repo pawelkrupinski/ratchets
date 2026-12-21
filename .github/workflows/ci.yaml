@@ -22,6 +22,16 @@ jobs:
         with:
           python-version: "3.12"
       - run: bin/release --check-tag "$GITHUB_REF_NAME"
+  python-floor:
+    # the oldest Python a consumer runs the vendored library on (a consumer pins 3.9: /usr/bin/python3 on macOS);
+    # v0.26.1 shipped an f-string with nested quotes (3.12+ only) and a consumer's landing refused it
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.9"
+      - run: python -m compileall -q python
   test:
     runs-on: ubuntu-latest
     steps:
