@@ -16,13 +16,13 @@ A table's rows are `kind<TAB>key<TAB>...` (the one exception model, or the older
 from __future__ import annotations
 
 import argparse
-import os
 import sys
-from typing import List, Optional, Sequence, Set, Tuple
+from typing import List, Sequence, Set, Tuple
 
 from ratchets import config
+from ratchets import gate_run
 from ratchets import quality_languages
-from ratchets import tool_process
+from ratchets.checkout import Checkout
 from ratchets.seams.tool_files import Files
 
 Key = Tuple[str, str]
@@ -77,27 +77,22 @@ def judge(files: Files, pairs: Sequence[Tuple[str, str]]) -> List[str]:
     return [line for baseline, table in dict.fromkeys(pairs) for line in refusals_of_files(files, baseline, table)]
 
 
+def judged(checkout: Checkout, args: argparse.Namespace) -> int:
+    pairs = registry_pairs(checkout.registry) + [parse_pair(p) for p in args.pair]
+    if not pairs:
+        raise ValueError("no baseline/table pair to read: the registry names none and no --pair was given")
+    found = judge(checkout.files, pairs)
+    print("\n".join(found))
+    print(f"overlap: {len(found)} keys held both frozen and exempted, {len(pairs)} baseline/table pairs read")
+    return 1 if found and args.command == "check" else 0
+
+
 def main(argv: List[str]) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("command", choices=("list", "check"))
     parser.add_argument("--root", default=".")
     parser.add_argument("--pair", action="append", default=[], help="BASELINE=TABLE, besides the registry's own pairs")
-    args = parser.parse_args(argv)
-    root = os.path.abspath(args.root)
-    try:
-        files = Files.here()
-        os.chdir(root)
-        registry = config.load(files, root, tool_process.environment())
-        pairs = registry_pairs(registry) + [parse_pair(p) for p in args.pair]
-        if not pairs:
-            raise ValueError("no baseline/table pair to read: the registry names none and no --pair was given")
-        found = judge(files, pairs)
-    except (OSError, ValueError) as e:
-        print(f"overlap: {e}", file=sys.stderr)
-        return 2
-    print("\n".join(found))
-    print(f"overlap: {len(found)} keys held both frozen and exempted, {len(pairs)} baseline/table pairs read")
-    return 1 if found and args.command == "check" else 0
+    return gate_run.run_in("overlap", parser.parse_args(argv), lambda git, checkout, args: judged(checkout, args))
 
 
 if __name__ == "__main__":

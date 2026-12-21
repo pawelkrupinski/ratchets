@@ -1636,6 +1636,7 @@ py optional_booleans.subscript_members(node: 'ast.Subscript') -> 'List[ast.expr]
 py optional_booleans.swift_count(text: 'str') -> 'int'
 py optional_booleans.union_members(node: 'ast.expr') -> 'List[ast.expr]'
 py overlap.judge(files: 'Files', pairs: 'Sequence[Tuple[str, str]]') -> 'List[str]'
+py overlap.judged(checkout: 'Checkout', args: 'argparse.Namespace') -> 'int'
 py overlap.keys_of(text: 'str') -> 'Set[Key]'
 py overlap.main(argv: 'List[str]') -> 'int'
 py overlap.parse_pair(text: 'str') -> 'Tuple[str, str]'

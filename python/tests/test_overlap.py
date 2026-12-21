@@ -3,18 +3,26 @@ hold, holds a frozen-only key and an exempt-only key, and the checker lists the 
 from __future__ import annotations
 
 import contextlib
+import dataclasses
 import io
-import os
-import re
 import unittest
-from typing import Callable, List, Tuple
+from typing import Callable, Dict, List, Tuple
 
 from ratchets import baseline_ratchet, design_check, overlap, py_quality
-from scratch_git import ScratchRepositoryCase, commit_all, real_files
+from scratch_git import ROOT, ScratchRepositoryCase, commit_all, real_files
+
+
+def read_text(root: str, path: str) -> str:
+    return real_files(root).read_text(path)
+
+
+def library_sources() -> Dict[str, str]:
+    """Each module of this library (python/ratchets/*.py), by name without the extension, its text."""
+    files = real_files(ROOT)
+    return {name[:-3]: files.read_text(f"python/ratchets/{name}") for name in files.list("python/ratchets", ".py")}
 
 WHY = "bootstrap: assembles the release image from vendor scripts, one step after another with no logic to move out"
 SENTENCE = "a row is frozen (debt that only falls) or exempted (accepted with a reason), not both -- delete one"
-LIBRARY = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "ratchets")
 
 
 def both(baseline: str, table: str, kind: str, key: str) -> str:
@@ -56,7 +64,7 @@ class EngineGates(ScratchRepositoryCase):
         self.assertEqual([], baseline_ratchet.both_held(self.spec(), real_files(self.repo)))
         self.write("t.tsv", "")
         self.assertEqual([], baseline_ratchet.both_held(self.spec(), real_files(self.repo)))
-        self.assertEqual([], baseline_ratchet.both_held(self.spec().__class__(**{**self.spec().__dict__, "exceptions": ""}), real_files(self.repo)))
+        self.assertEqual([], baseline_ratchet.both_held(dataclasses.replace(self.spec(), exceptions=""), real_files(self.repo)))
 
 
 class ShellGate(ScratchRepositoryCase):
@@ -67,10 +75,6 @@ class ShellGate(ScratchRepositoryCase):
                 f"table\t{EXCEPTIONS}\ttrailers=Design:shell-lines;limited=yes\n")
     ROW = f"shell-lines\ta.sh\t2026-12-21\t{WHY}\t151\n"
 
-    def read(self, path: str) -> str:
-        with open(os.path.join(self.repo, path), encoding="utf-8") as handle:
-            return handle.read()
-
     def gate(self, command: str) -> Tuple[int, str]:
         done = self.run_python("-m", "ratchets.shell_gate", command)
         return done.returncode, done.stdout + done.stderr
@@ -78,7 +82,7 @@ class ShellGate(ScratchRepositoryCase):
     def frozen(self) -> None:
         self.commit({"ratchets.tsv": self.REGISTRY, "a.sh": self.LONG, "b.sh": ":\n", self.EXCEPTIONS: ""}, "files")
         self.assertEqual(0, self.gate("update")[0])
-        self.commit({self.BASELINE: self.read(self.BASELINE)}, "baseline")
+        self.commit({self.BASELINE: read_text(self.repo, self.BASELINE)}, "baseline")
 
     def test_a_key_frozen_and_exempted_is_refused(self) -> None:
         self.frozen()
@@ -94,14 +98,14 @@ class ShellGate(ScratchRepositoryCase):
     def test_exempt_only_is_held(self) -> None:
         self.commit({"ratchets.tsv": self.REGISTRY, "a.sh": self.LONG, "b.sh": ":\n", self.EXCEPTIONS: self.ROW}, "files")
         self.assertEqual(0, self.gate("update")[0])
-        self.commit({self.BASELINE: self.read(self.BASELINE)}, "baseline")
+        self.commit({self.BASELINE: read_text(self.repo, self.BASELINE)}, "baseline")
         self.assertEqual(0, self.gate("check")[0])
 
     def test_update_leaves_the_key_to_the_table(self) -> None:
         self.frozen()
         self.commit({self.EXCEPTIONS: self.ROW}, "exempt it too")
         self.assertEqual(0, self.gate("update")[0])
-        self.commit({self.BASELINE: self.read(self.BASELINE)}, "recorded")
+        self.commit({self.BASELINE: read_text(self.repo, self.BASELINE)}, "recorded")
         self.assertEqual(0, self.gate("check")[0])
 
 
@@ -120,16 +124,12 @@ class JvmGate(ScratchRepositoryCase):
         done = self.run_python("-m", "ratchets.jvm_gate", command)
         return done.returncode, done.stdout + done.stderr
 
-    def read(self, path: str) -> str:
-        with open(os.path.join(self.repo, path), encoding="utf-8") as handle:
-            return handle.read()
-
     def frozen(self) -> None:
         """Both baselines recorded with no exception row, committed; then the tables exist and are empty."""
         self.commit({"ratchets.tsv": self.REGISTRY, "target/self/quality-rows.tsv": self.QUALITY_ROWS, "target/self/coupling-rows.tsv": self.COUPLING_ROWS,
                      self.QUALITY_EXCEPTIONS: "", self.COUPLING_EXCEPTIONS: ""}, "measured")
         self.assertEqual(0, self.gate("update")[0])
-        self.commit({self.QUALITY: self.read(self.QUALITY), self.COUPLING: self.read(self.COUPLING)}, "baselines")
+        self.commit({self.QUALITY: read_text(self.repo, self.QUALITY), self.COUPLING: read_text(self.repo, self.COUPLING)}, "baselines")
 
     def test_a_quality_key_frozen_and_exempted_is_refused(self) -> None:
         self.frozen()
@@ -140,7 +140,7 @@ class JvmGate(ScratchRepositoryCase):
 
     def test_a_coupling_key_frozen_and_exempted_is_refused(self) -> None:
         self.frozen()
-        self.assertIn("ce\tratchets.config\t9", self.read(self.COUPLING))
+        self.assertIn("ce\tratchets.config\t9", read_text(self.repo, self.COUPLING))
         self.commit({self.COUPLING_EXCEPTIONS: self.COUPLING_ROW}, "exempt it too")
         code, out = self.gate("check")
         self.assertEqual(1, code, out)
@@ -154,9 +154,9 @@ class JvmGate(ScratchRepositoryCase):
         self.commit({"ratchets.tsv": self.REGISTRY, "target/self/quality-rows.tsv": self.QUALITY_ROWS, "target/self/coupling-rows.tsv": self.COUPLING_ROWS,
                      self.QUALITY_EXCEPTIONS: self.QUALITY_ROW, self.COUPLING_EXCEPTIONS: self.COUPLING_ROW}, "measured")
         self.assertEqual(0, self.gate("update")[0])
-        self.assertNotIn("ratchets.config", self.read(self.COUPLING))
-        self.assertNotIn("a.scala:A.run", self.read(self.QUALITY))
-        self.commit({self.QUALITY: self.read(self.QUALITY), self.COUPLING: self.read(self.COUPLING)}, "baselines")
+        self.assertNotIn("ratchets.config", read_text(self.repo, self.COUPLING))
+        self.assertNotIn("a.scala:A.run", read_text(self.repo, self.QUALITY))
+        self.commit({self.QUALITY: read_text(self.repo, self.QUALITY), self.COUPLING: read_text(self.repo, self.COUPLING)}, "baselines")
         code, out = self.gate("check")
         self.assertEqual(0, code, out)
 
@@ -184,8 +184,7 @@ class PythonGates(ScratchRepositoryCase):
         return code, out.getvalue()
 
     def rows_of(self, path: str, kind: str) -> List[str]:
-        with open(os.path.join(self.repo, path), encoding="utf-8") as handle:
-            return [line.split("\t")[1] for line in handle if line.startswith(kind + "\t")]
+        return [line.split("\t")[1] for line in read_text(self.repo, path).splitlines() if line.startswith(kind + "\t")]
 
     def test_a_python_quality_key_frozen_and_exempted_is_refused(self) -> None:
         self.assertEqual(0, self.gate(py_quality.main, "update")[0])
@@ -197,8 +196,8 @@ class PythonGates(ScratchRepositoryCase):
         self.assertIn(both("quality/py-quality-baseline.tsv", "quality/quality-exceptions.tsv", "cognitive", key), out)
 
     def cognitive(self, key: str) -> str:
-        with open(os.path.join(self.repo, "quality/py-quality-baseline.tsv"), encoding="utf-8") as handle:
-            return next(line.split("\t")[2].strip() for line in handle if line.startswith(f"cognitive\t{key}\t"))
+        return next(line.split("\t")[2] for line in read_text(self.repo, "quality/py-quality-baseline.tsv").splitlines()
+                    if line.startswith(f"cognitive\t{key}\t"))
 
     def test_a_python_quality_key_frozen_only_or_exempt_only_is_held(self) -> None:
         self.assertEqual(0, self.gate(py_quality.main, "update")[0])
@@ -262,33 +261,22 @@ class Checker(ScratchRepositoryCase):
 
 
 class EveryPairIsRead(unittest.TestCase):
-    """The drift check: every module of the library that builds a baseline-engine Spec is named here, with the table it reads (its gate is
-    covered above) or the reason it has none, so a new gate cannot read a baseline beside a table unrefused."""
+    """The drift check: every module of the library that builds a baseline-engine Spec is named here, with the call that wires its table to
+    the refusal (its gate is covered above) or the reason it has none, so a new gate cannot read a baseline beside a table unrefused."""
     WITH_TABLE = {"design_check": "overlap.refusals_of_files", "file_quality": "exceptions=", "js_quality": "exceptions=",
                   "jvm_gate": "overlap.refusals_of_files", "py_quality": "exceptions=", "shell_gate": "exceptions="}
     NO_TABLE = {"py_types": "strict pyright debt only falls: no exceptions row admits either kind"}
 
-    def modules_with_a_spec(self) -> List[str]:
-        found = []
-        for name in sorted(os.listdir(LIBRARY)):
-            if name.endswith(".py") and name != "baseline_ratchet.py":
-                with open(os.path.join(LIBRARY, name), encoding="utf-8") as handle:
-                    if re.search(r"baseline_ratchet\.Spec\(", handle.read()):
-                        found.append(name[:-3])
-        return found
-
     def test_every_spec_module_is_covered_or_has_no_table(self) -> None:
-        self.assertEqual(sorted({**self.WITH_TABLE, **self.NO_TABLE}), self.modules_with_a_spec())
+        building = [name for name, text in library_sources().items() if name != "baseline_ratchet" and "baseline_ratchet.Spec(" in text]
+        self.assertEqual(sorted({**self.WITH_TABLE, **self.NO_TABLE}), building)
 
     def test_each_covered_module_wires_its_table_to_the_refusal(self) -> None:
-        for name, wiring in self.WITH_TABLE.items():
-            with open(os.path.join(LIBRARY, name + ".py"), encoding="utf-8") as handle:
-                self.assertIn(wiring, handle.read(), name)
+        sources = library_sources()
+        self.assertEqual([], [name for name, wiring in self.WITH_TABLE.items() if wiring not in sources[name]])
 
     def test_the_engine_calls_the_refusal(self) -> None:
-        with open(os.path.join(LIBRARY, "baseline_ratchet.py"), encoding="utf-8") as handle:
-            text = handle.read()
-        self.assertIn("both_held(spec, checkout.files)", text)
+        self.assertIn("both_held(spec, checkout.files)", library_sources()["baseline_ratchet"])
 
 
 if __name__ == "__main__":
