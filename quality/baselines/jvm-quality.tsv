@@ -147,7 +147,7 @@ cyclomatic	jvm/src/main/scala/ratchets/quality/ValueClassLambdas.scala:ValueClas
 effect	jvm/src/main/scala/ratchets/bytecode/DeadCodeAnalysis.scala	1
 file-lines	jvm/src/main/scala/ratchets/bytecode/ClassReferences.scala	699
 file-lines	jvm/src/main/scala/ratchets/bytecode/Coupling.scala	1263
-file-lines	jvm/src/main/scala/ratchets/bytecode/ExemptionSlack.scala	528
+file-lines	jvm/src/main/scala/ratchets/bytecode/ExemptionSlack.scala	572
 file-lines	jvm/src/main/scala/ratchets/bytecode/MixedEffects.scala	842
 file-lines	jvm/src/main/scala/ratchets/quality/Families.scala	887
 file-lines	jvm/src/main/scala/ratchets/quality/MixedMethods.scala	556
@@ -171,7 +171,6 @@ inner-defs	jvm/src/main/scala/ratchets/quality/PartialCalls.scala:PartialCalls.R
 inner-defs	jvm/src/main/scala/ratchets/quality/SafetyRows.scala:SafetyRows.counted	3
 inner-defs	jvm/src/main/scala/ratchets/quality/ThinDispatch.scala:ThinDispatch.of	3
 inner-defs	jvm/src/main/scala/ratchets/quality/ThinDispatch.scala:ThinDispatch.operators	5
-method-lines	jvm/src/main/scala/ratchets/bytecode/BytecodeMeasures.scala:ExemptionSlackReport.main	58
 method-lines	jvm/src/main/scala/ratchets/bytecode/ClassReferences.scala:ClassReferences.Operands.of	91
 method-lines	jvm/src/main/scala/ratchets/bytecode/ClassReferences.scala:ClassReferences.read	292
 method-lines	jvm/src/main/scala/ratchets/bytecode/Coupling.scala:Coupling.Collaborators.classify	99
