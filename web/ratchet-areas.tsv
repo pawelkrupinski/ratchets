@@ -1,1 +1,2 @@
 web	imports	web/src web/bin web/public
+node	imports	node/js-quality
