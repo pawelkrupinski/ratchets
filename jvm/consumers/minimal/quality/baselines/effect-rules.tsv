@@ -1,0 +1,3 @@
+# The minimal consumer: one adapter row, every other optional row (root, repository, task-armer, route-builder, shapes, site rules, limits) absent.
+adapter	jvm/src/main/scala/ratchets/bytecode/BytecodeMeasures.scala	the command-line mains and their file readers and writers (the one adapter the minimal consumer names)
+limit	mixed-cyclomatic	3	the one row the quality measure requires of every consumer: a method past three branches that touches the world is mixed

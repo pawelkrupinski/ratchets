@@ -8,6 +8,8 @@ if [ -f jvm/build.sbt ]; then
   # --server runs sbt in this process: the default thin client starts a background server and waits 300 s for it, which on CI
   # twice never answered ("failed to connect to server"; the launcher was still fetching sbt)
   (cd jvm && sbt --server --batch test)
+  # every report and measure main on a minimal and a maximal consumer (jvm/consumers; the drift check refuses a main it does not run)
+  bin/measure-consumers
 else
   echo "jvm: no build.sbt yet, nothing to run"
 fi

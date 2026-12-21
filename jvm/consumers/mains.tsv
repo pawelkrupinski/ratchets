@@ -1,0 +1,15 @@
+# Every report and measure main of the library (a `def main` in jvm/src/main), run by `sbt measureConsumers` (bin/measure-consumers) against
+# BOTH the minimal consumer (jvm/consumers/minimal: only the rows a consumer must have) and the maximal one (jvm/consumers/maximal: every optional row
+# and output). Columns: main <TAB> the arguments both consumers get <TAB> the arguments only the maximal consumer gets.
+# Placeholders: {root} the consumer's checkout (a copy of jvm/src with its quality/baselines), {rules} its quality/baselines, {exports} the build's
+# exports for it, {out} where it writes, {consumer} its fixture directory. Runs in this order (the quality rows read the effect sites).
+# bin/measure-consumers refuses a `def main` that is neither here nor in excluded-mains.tsv.
+ratchets.bytecode.EffectSites	--root {root} --exports {exports} --effect-rules {rules}/effect-rules.tsv {out}/sites.tsv {out}/touches.tsv	--measure-rules {rules}/measure-rules.tsv {out}/construction.tsv
+ratchets.bytecode.CouplingReport	--root {root} --exports {exports} --layers {rules}/coupling-layers.tsv --exemptions {rules}/coupling-exemptions.tsv {out}/coupling-rows.tsv	--measure-rules {rules}/measure-rules.tsv {out}/coupling-report.md {out}/edges.tsv {out}/fanouts.tsv {out}/collaborators.tsv {out}/shapes.tsv
+ratchets.quality.QualityReport	--root {root} --rows {out}/quality-rows.tsv --tasty-inputs {out}/tasty-inputs.tsv --effects {out}/sites.tsv --touches {out}/touches.tsv	--construction {out}/construction.tsv --collaborators {out}/collaborators.tsv --report {out}/quality-report.md --files {out}/files.tsv --explain {out}/explain.tsv
+ratchets.quality.Families	--root {root}	--rows {out}/family-rows.tsv --report {out}/family-report.md --explain {out}/family-explain.tsv --top 5
+ratchets.quality.MethodSpans	--root {root} --out {out}/spans.tsv jvm/src/main/scala/ratchets/config/MeasureRules.scala	jvm/src/main/scala/ratchets/config/Knowledge.scala
+ratchets.bytecode.ClassCyclesReport	--root {root} --exports {exports} --layers {rules}/coupling-layers.tsv --exemptions {rules}/coupling-exemptions.tsv ratchets.bytecode {out}/cycles.md	--measure-rules {rules}/measure-rules.tsv ratchets.bytecode.ClassReferences<ratchets.bytecode.Coupling
+ratchets.bytecode.CouplingSimulate	--root {root} --exports {exports} --layers {rules}/coupling-layers.tsv --exemptions {rules}/coupling-exemptions.tsv {consumer}/moves.tsv {out}/simulation.md	--measure-rules {rules}/measure-rules.tsv {out}/simulation-rows.tsv
+ratchets.bytecode.ExemptionSlackReport	--root {root} --exports {exports} --layers {rules}/coupling-layers.tsv --exemptions {rules}/coupling-exemptions.tsv --baseline {rules}/jvm-coupling.tsv {out}/slack.md	--measure-rules {rules}/measure-rules.tsv {out}/slack-capture
+ratchets.bytecode.DeadCodeReport	--root {root} --exports {exports} {out}/dead-code.tsv	

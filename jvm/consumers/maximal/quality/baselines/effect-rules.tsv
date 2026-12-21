@@ -1,0 +1,7 @@
+# The maximal consumer: every effect row kind present.
+adapter	jvm/src/main/scala/ratchets/bytecode/BytecodeMeasures.scala	the command-line mains and their file readers and writers (a maximal consumer adapter)
+adapter	jvm/src/main/scala/ratchets/bytecode/ExportedModule.scala	reads one module's export file the build wrote (a maximal consumer adapter)
+repository	jvm/src/main/scala/ratchets/quality/EffectMeasures.scala	stands for a repository layer file, which is an adapter too (a maximal consumer row)
+root	jvm/src/main/scala/ratchets/quality/QualityReport.scala	a composition root of the maximal consumer, counted toward no package numbers
+limit	mixed-cyclomatic	3	the consumer-wide limit a maximal consumer sets: a method past three branches that touches the world is mixed
+limit	repo-decisions	3	the repository decisions limit a maximal consumer sets, required once a repository row exists

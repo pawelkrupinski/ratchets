@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+# Runs EVERY report and measure main of the library (jvm/consumers/mains.tsv) on a minimal consumer (only the rows a consumer must have) and a
+# maximal one (every optional row and output): a crash on either fails. Drift check first: every `def main` of jvm/src/main must be a row of
+# mains.tsv (run) or of excluded-mains.tsv (left out, with why), and neither list names a main that is not there. --list prints the mains found.
+# Exit 0 held, 1 a main crashed or the lists drifted, 2 could not measure. --server runs sbt in this process (bin/test says why).
+set -euo pipefail
+cd "$(dirname "$0")/.."
+src=${RATCHETS_MAINS_SRC:-jvm/src/main/scala}
+consumers=${RATCHETS_MAINS_DIR:-jvm/consumers}
+
+# fully qualified `object X` of every `def main(` under $src: the package line and the nearest object line above it
+found() {
+  find "$src" -name '*.scala' -print0 | xargs -0 awk '
+    FNR == 1 { pkg = ""; obj = "" }
+    /^package / { pkg = $2 }
+    /^(final |private |sealed )*object [A-Za-z0-9_]+/ { for (i = 1; i <= NF; i++) if ($i == "object") { obj = $(i + 1); break } }
+    /def main\(/ { print pkg "." obj }' | sort
+}
+listed() { { grep -vE '^(#|[[:space:]]*$)' "$1" || true; } | cut -f1 | sort; }
+
+mains=$(found)
+[ -n "$mains" ] || { echo "measure-consumers: no def main under $src: could not read" >&2; exit 2; }
+[ "$(listed "$consumers/mains.tsv" | wc -l)" -ge 1 ] || { echo "measure-consumers: $consumers/mains.tsv lists no main" >&2; exit 2; }
+accounted=$( { listed "$consumers/mains.tsv"; listed "$consumers/excluded-mains.tsv"; } | sort)
+missing=$(comm -23 <(echo "$mains") <(echo "$accounted"))
+stale=$(comm -13 <(echo "$mains") <(echo "$accounted"))
+status=0
+if [ -n "$missing" ]; then echo "measure-consumers: a main in neither mains.tsv nor excluded-mains.tsv (add it to one):" >&2; echo "$missing" >&2; status=1; fi
+if [ -n "$stale" ]; then echo "measure-consumers: a listed main that is no def main of $src:" >&2; echo "$stale" >&2; status=1; fi
+echo "measure-consumers: $(echo "$mains" | wc -l | tr -d ' ') mains found, $(listed "$consumers/mains.tsv" | wc -l | tr -d ' ') run, $(listed "$consumers/excluded-mains.tsv" | wc -l | tr -d ' ') excluded"
+[ "${1:-}" = "--list" ] && { echo "$mains"; exit "$status"; }
+[ "$status" -eq 0 ] || exit "$status"
+cd jvm
+nice -n 19 sbt --server --batch measureConsumers

@@ -245,6 +245,15 @@ row: `measure-rules.tsv` (`root-package`, `controller-type`, `route-interpreter`
 `total-get-holder`, `abstractness`, `id-name`, `test-tree`, `test-method-lines`, `parameters-rule`; each `kind<TAB>value<TAB>why`) and the `task-armer` and `route-builder` rows of the effect rules.
 `jvm/build.sbt` builds and tests the measures on their own.
 
+### Every main on a minimal and a maximal consumer (`bin/measure-consumers`)
+
+`bin/test` (so CI) runs every report and measure main (`jvm/consumers/mains.tsv`) as a forked JVM over the library's own code, once as a
+minimal consumer (`jvm/consumers/minimal`: only the rows a consumer must have) and once as a maximal one (`jvm/consumers/maximal`: every
+optional row and output, but the three controller rows, which need a class with a subtype the library does not have; `ExemptionSlackSpec`
+holds that path). A non-zero exit or a stack trace fails (`sbt measureConsumers`, `jvm/consumers.sbt`). A drift check first refuses a
+`def main` that is in neither `mains.tsv` nor `excluded-mains.tsv` (left out, with why), and a listed main that is gone. Why: v0.25.2's
+`ExemptionSlackReport` threw on a consumer whose rules name no controller, and no CI run had a consumer with an optional row absent.
+
 ### Framework profiles
 
 What the measures know of a library (which types are state, which calls reach the world, which calls run a request, what a

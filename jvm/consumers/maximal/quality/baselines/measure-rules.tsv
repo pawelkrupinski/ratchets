@@ -1,0 +1,15 @@
+# The maximal consumer: every row kind but the three controller rows: the library has no class with a subtype to stand for a controller (ExemptionSlackSpec holds that path).
+root-package	ratchets	the organisation's root package, the maximal consumer's cut point
+profile	zio,quill	the framework profiles the maximal consumer says it uses, to read their knowledge
+excluded-module	quality	a module whose sources are not production code, named for the maximal consumer
+test-kit-module	common_test	a test support module compiled as main code, named for the maximal consumer
+wire-module-suffix	_endpoints	module names ending so are wire shapes wholesale, a maximal consumer row
+wire-path-contains	/endpoints/	a path segment that holds wire shapes, a maximal consumer row
+wire-path-suffix	Endpoints.scala	a file name ending that holds wire shapes, a maximal consumer row
+not-entity-id	instanceId	a field ending in Id that is no entity's id, a maximal consumer row
+total-get-holder	SerialRunner	a type whose get always has a value, a maximal consumer row
+abstractness	collaborators	abstractness over the collaborator types only, a maximal consumer row
+id-name	slug	a name that is an entity id without the Id ending, a maximal consumer row
+test-tree	src/it/scala	a source tree beside src/test/scala holding test code, a maximal consumer row
+test-method-lines	40	the line limit of a test method, a maximal consumer row
+parameters-rule	collaborators	every constructor parameter judged by the collaborators table, a maximal consumer row

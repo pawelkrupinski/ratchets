@@ -1,0 +1,2 @@
+# The minimal consumer: one frozen fanout row (the slack report refuses a baseline with no subject: nothing to measure).
+fanout	ratchets.bytecode.Coupling	12
