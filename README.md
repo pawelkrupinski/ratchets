@@ -308,7 +308,7 @@ A consumer's CI adds one step after its gate step (`if: always()`, so a refused 
 
 ## The web page (`web/`, `bin/ratchets-web-install`)
 
-A page with one tab per project. Its first section, "per kind", shows for every ratchet kind first REMAINING (rows past the limit that no baseline freezes and no exception table keeps: what is still unaddressed; from the CI results' `past_limit`, "not measured" where CI could not tell or ran no gate for the kind, never 0), then two counts side by side, never added together: FROZEN (rows a
+A page with one tab per project. Its first section, "per kind", shows for every ratchet kind first REMAINING (rows past the limit that no exception table keeps; frozen rows count: what is still unaddressed; from the CI results' `past_limit`, "not measured" where CI could not tell or ran no gate for the kind, never 0), then two counts side by side, never added together: FROZEN (rows a
 baseline holds: grandfathered past a limit, the ratchet only lets them fall) and EXCEPTIONS (rows an exception table keeps on purpose,
 each with a reason), each now, a day ago and a week ago (the last commit of the main branch at or before that time; a past value shows
 only where it differs, a rise in red and a fall in green). Each count links to its row list; a key held both ways is counted in both and

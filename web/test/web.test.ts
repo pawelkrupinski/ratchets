@@ -195,11 +195,11 @@ function withUncovered(count: number) {
   return document;
 }
 
-test("remaining = past the limit, in no baseline and no exception row; frozen and excepted rows do not count", () => {
+test("remaining = past the limit and in no exception row; frozen rows count, excepted rows do not", () => {
   const [row] = summaryRows([ciPoint("now", withUncovered(2)), ciPoint("a day ago", withUncovered(1)), ciPoint("a week ago", withUncovered(2))]);
   assert.equal(row.kind, "cognitive");
-  assert.equal(row.remaining.now, 2, "a.py:f, a.py:g, b.py:h, z.py:z are frozen and c.py:k is excepted; only the two u rows remain");
-  assert.deepEqual(row.remaining.rows, ["complexity: u0.py:u", "complexity: u1.py:u"]);
+  assert.equal(row.remaining.now, 6, "the four frozen rows count, the two uncovered u rows count, c.py:k is excepted");
+  assert.deepEqual(row.remaining.rows, ["a.py:f", "a.py:g", "b.py:h", "z.py:z", "u0.py:u", "u1.py:u"].map((key) => `complexity: ${key}`));
   assert.deepEqual(row.remaining.past.map((cell) => cell.state), ["differs", "same"]);
   assert.equal(row.remaining.past[0].delta, 1);
 });
@@ -212,7 +212,7 @@ test("remaining is unknown, never 0, where CI measured nothing or could not tell
   assert.equal(fanout.remaining.now, null);
   const html = summaryHtml({ name: "p", path: "/p", points: [ciPoint("now", withUncovered(1)), ciPoint("a day ago", null), ciPoint("a week ago", null)], local: null, refreshedAt: null });
   assert.match(html, /<tr><th>fanout<\/th><td class="now remaining unavailable">not measured<\/td>/);
-  assert.match(html, /<tr><th>cognitive<\/th><td class="now remaining bad"><a [^>]*>1<\/a><\/td><td class="past unavailable"[^>]*>not measured<\/td>/);
+  assert.match(html, /<tr><th>cognitive<\/th><td class="now remaining bad"><a [^>]*>5<\/a><\/td><td class="past unavailable"[^>]*>not measured<\/td>/);
 });
 
 test("per kind is the first section of a project tab and its first column group is remaining", () => {
@@ -221,5 +221,5 @@ test("per kind is the first section of a project tab and its first column group 
   const tab = html.split('id="tab-p"')[1];
   assert.ok(tab.indexOf("per kind") < tab.indexOf("measured in CI"), "per kind comes before measured in CI");
   assert.match(tab, /<tr><th>kind<\/th><th>remaining now<\/th><th>a day ago<\/th><th>a week ago<\/th><th>frozen now<\/th>/);
-  assert.match(tab, /remaining = rows past the limit that are in no baseline and no exception table/);
+  assert.match(tab, /remaining = rows past the limit not covered by an exception; frozen rows count/);
 });

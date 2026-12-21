@@ -116,7 +116,7 @@ export interface Count {
   past: PastCell[];
 }
 
-/** Rows past the limit in no baseline and no exception table, from CI's results; `now` is null where CI could not tell. */
+/** Rows past the limit in no exception table (frozen rows count), from CI's results; `now` is null where CI could not tell. */
 export interface Remaining {
   now: number | null;
   /** `gate: key` */

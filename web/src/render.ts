@@ -137,7 +137,7 @@ export function summaryHtml(project: ProjectState): string {
   const group = (title: string) => `<th>${title}</th>${labels}`;
   const lines = rows.map((row) => `<tr><th>${escapeHtml(row.kind)}</th>${remainingHtml(project.name, row)}${countHtml(project.name, row, "frozen")}${countHtml(project.name, row, "exceptions")}</tr>`);
   const lists = rows.flatMap((row) => [remainingListHtml(project.name, row), rowListHtml(project.name, row, "frozen"), rowListHtml(project.name, row, "exceptions")]);
-  const legend = "remaining = rows past the limit that are in no baseline and no exception table, from the CI results (not measured where CI could not tell); frozen = rows a baseline holds (the ratchet only lets them fall); exceptions = rows an exception table keeps with a reason; never added together";
+  const legend = "remaining = rows past the limit not covered by an exception; frozen rows count (from the CI results; not measured where CI could not tell); frozen = rows a baseline holds (the ratchet only lets them fall); exceptions = rows an exception table keeps with a reason; never added together";
   return `<article class="summary"><h3>per kind <small>${legend}</small></h3><table><tr><th>kind</th>${group("remaining now")}${group("frozen now")}${group("exceptions now")}</tr>${lines.join("")}</table>${lists.join("")}</article>`;
 }
 

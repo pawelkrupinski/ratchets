@@ -106,7 +106,7 @@ export interface MeasuredRow {
   pastLimit: string;
   frozen: number;
   exceptions: number;
-  /** the rows past the limit that no baseline freezes and no exception table keeps (`key`); null when past_limit is null (could not measure, or no limit) */
+  /** the rows past the limit that no exception table keeps (`key`); null when past_limit is null (could not measure, or no limit) */
   remaining: string[] | null;
 }
 
@@ -116,10 +116,10 @@ function measuredText(gate: GateResult, result: KindResult): string {
   return total === rows ? String(rows) : `${rows} (sum ${total})`;
 }
 
-/** Past-limit rows neither frozen nor excepted, from the same lists the document carries (never re-measured). */
+/** Past-limit rows no exception table keeps (frozen rows still count: only an exception takes a row off), from the same lists the document carries (never re-measured). */
 function remainingOf(gate: GateResult, kind: string, result: KindResult): string[] | null {
   if (result.past_limit === null) return null;
-  const held = new Set([...result.frozen.map((row) => row.key), ...(gate.exceptions.rows?.[kind] ?? result.exceptions).map((row) => row.key)]);
+  const held = new Set((gate.exceptions.rows?.[kind] ?? result.exceptions).map((row) => row.key));
   return result.past_limit.map((row) => row.key).filter((key) => !held.has(key));
 }
 
