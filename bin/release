@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# Cut a release: tags origin/main's commit vX.Y.Z only when version.py, the changelog and that commit's CI all agree. See python/ratchets/release_cli.py.
+set -euo pipefail
+here="$(cd "$(dirname "$0")/.." && pwd)"
+PYTHONPATH="$here/python${PYTHONPATH:+:$PYTHONPATH}" exec python3 -B -m ratchets.release_cli "$@"

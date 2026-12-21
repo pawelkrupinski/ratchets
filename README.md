@@ -208,6 +208,16 @@ tables, and `bin/ratchets [BASE..HEAD]` runs the table check, `api_guard`, `py_t
 `@typescript-eslint/typescript-estree` come transitively and no package row explains them: a library gap). The shell gate holds `bin/`. CI's `ratchets` job runs it on every push from the last commit the workflow passed (`gate_base`).
 The library's own Scala is held too: `bin/ratchets` first runs `bin/measure-self` (`sbt measureSelf` in `jvm/`: the quality, effect and coupling measures over `jvm/src/main/scala`, rules in `quality/baselines/`), then `jvm_gate` judges the rows (above, v0.26.0).
 
+## Releasing (`bin/release`)
+
+Never `git tag`: `bin/release vX.Y.Z` (from a checkout whose HEAD is the pushed origin/main commit that carries the release: `version.py`
+and the changelog's newest `### vX.Y.Z` heading both say the tag). It fetches, then refuses, saying every reason (exit 1), unless HEAD is
+origin/main's, the tag exists neither locally nor on origin, the version file and the changelog say the tag, and every workflow of that
+commit's own CI run is completed success (pending, missing or red refuses; `gh` or `git` not answering is exit 2, never a pass). Only then
+it makes an annotated tag (message: the commit's title) and pushes the tag. A published tag is never moved: a bad release is fixed by the
+next one. CI backs it: the `release-tag` job fails any pushed `vX.Y.Z` tag whose `version.py` or changelog does not say it
+(`bin/release --check-tag TAG`).
+
 ## Checks
 
 - `bin/test` Python (`unittest`) and JVM suites; fails when any test fails.
@@ -357,6 +367,14 @@ marked. The page knows no project: everything comes from a local config and from
   The server stops its refresh timer and closes on SIGTERM.
 
 ## Changelog
+### Unreleased
+
+- `bin/release TAG` (`release_cli`, `release_gate`): the one way a release tag is made. It refuses (exit 1, every reason said; exit 2 when git or gh
+  did not answer) unless HEAD is origin/main's, `version.py` and the changelog's newest heading say the tag, the tag exists nowhere, and the
+  commit's own CI is completed success in every workflow; then it makes the annotated tag (message: the commit's title) and pushes it. CI's
+  `release-tag` job runs `bin/release --check-tag` on every pushed `vX.Y.Z` tag, so a hand-made tag with a stale `version.py` is red at once
+  (v0.26.2). Additive, no break.
+
 ### v0.26.3
 
 - BREAKING: none. `python/ratchets/version.py` says 0.26.3: v0.26.2 was tagged with the version still 0.26.1, so its CI was red
