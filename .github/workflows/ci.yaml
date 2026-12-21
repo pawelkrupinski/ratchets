@@ -28,10 +28,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.9"
-      - run: python -m compileall -q python
+      # setup-python offers no 3.9 on ubuntu-latest (26.04); uv installs a standalone 3.9 build
+      - uses: astral-sh/setup-uv@v6
+      - run: uv run --no-project --python 3.9 python -m compileall -q python
   test:
     runs-on: ubuntu-latest
     steps:
