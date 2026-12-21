@@ -1,4 +1,4 @@
-:root { color-scheme: dark; --bg: #1c1c1e; --card: #2c2c2e; --inset: #242426; --fg: #f2f2f7; --muted: #98989d; --dim: #8e8e93; --line: #38383a; --accent: #64a8ff; --ok: #30d158; --bad: #ff6b6b; --warn: #f5a623; --warn-bg: #3a2f10; --warn-line: #7a5f1c; --bad-bg: #3d1d1f; --bad-line: #8a3a3e; }
+:root { color-scheme: dark; --bg: #0b0d10; --card: #12151a; --inset: #0f1115; --fg: #e6e9ef; --muted: #7a8290; --dim: #6b7686; --line: #1d2027; --accent: #8ab4f8; --ok: #30a46c; --bad: #e5484d; --warn: #f5a623; --warn-bg: #2a2110; --warn-line: #7a5e1f; --bad-bg: #2d1416; --bad-line: #7a2b2e; }
 body { font: 14px/1.4 -apple-system, system-ui, sans-serif; margin: 0; background: var(--bg); color: var(--fg); }
 header { background: var(--card); border-bottom: 1px solid var(--line); padding: 8px 16px 0; position: sticky; top: 0; }
 h1 { font-size: 18px; margin: 0 0 6px; }
