@@ -16,6 +16,9 @@ TAG is a release tag `vX.Y.Z`; none means the LATEST release of the library's or
   3b. a row with an `owner` is refused unless the caller is that owner (`--owner`, else RATCHETS_BUMP_OWNER); and a repository is
      bumped by one run at a time: a lock per repository under ~/.cache/ratchets-bump/locks (bump_lock.py) refuses a second, naming
      the holder, and is taken over when its process is dead;
+  3c. a release whose diff from the consumer's pin touches only paths of class `inert` in consumers/bump-classes.tsv (code no consumer
+     gate runs: web page, release and bump tooling, the library's own tests and self-gate) skips that consumer's `parity` rows and
+     says so; any `run` path, or a diff that cannot be read, keeps the full parity; a path in no class refuses that consumer (exit 2);
   4. only with --land are the commits landed, each by the repository's own `land` rows; without it the command prints each one.
 
 Prints a summary table. Exit 0 all moved or already there, 1 a repository stopped or the tag was refused, 2 could not tell."""
@@ -28,7 +31,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from typing import Callable, List, Mapping, Optional, Sequence, Tuple
 
-from ratchets import bump_plan, bump_table
+from ratchets import bump_paths, bump_plan, bump_table
 from ratchets.bump_host import RunnerHost
 from ratchets.bump_plan import EXIT_STOPPED, EXIT_UNREAD
 from ratchets.bump_ports import Host
@@ -41,6 +44,7 @@ from ratchets.tool_process import SubprocessRunner, environment
 LIBRARY_SLUG = "pawelkrupinski/ratchets"
 DEFAULT_TABLE = "~/.config/ratchets/consumers.tsv"
 RUNS = "~/.cache/ratchets-bump"
+CLASSES = "consumers/bump-classes.tsv"  # beside bin/, in the library checkout that runs the bump
 OWNER_ENV = "RATCHETS_BUMP_OWNER"
 WORKERS = 2  # repositories bumped at once
 
@@ -91,7 +95,7 @@ def owner_refusal(consumer: Consumer, caller: str) -> Optional[str]:
 
 
 def bump_all(host: Host, table: Table, requested: Optional[str], only: Sequence[str], land: bool, *, now: Callable[[], float],
-             say: Callable[[str], None], library_url: str, runs_root: str, owner: str = "") -> int:
+             say: Callable[[str], None], library_url: str, runs_root: str, owner: str = "", classes: Sequence[bump_paths.Rule] = ()) -> int:
     """The whole command. `now` is read once, at the start: the run's folder name and every deadline."""
     started = now()
     try:
@@ -111,7 +115,7 @@ def bump_all(host: Host, table: Table, requested: Optional[str], only: Sequence[
         if refused:
             return bump_plan.Row(consumer.name, "stopped", result=refused)
         run = Run(tag, dict(commits), f"{runs_root}/{tag}-{int(started)}/{consumer.name}", library_url, started + consumer.timeout, land,
-                  f"{runs_root}/locks", owner)
+                  f"{runs_root}/locks", owner, tuple(classes))
         return Bump(host, consumer, run, now, say).go()
 
     with ThreadPoolExecutor(max_workers=WORKERS) as pool:
@@ -140,6 +144,12 @@ def load_table(path: str, home: str, files: Files, only: Sequence[str]) -> Table
     return table
 
 
+def library_classes(files: Files) -> List[bump_paths.Rule]:
+    """The class table of the library checkout running the bump; OSError or ValueError when it cannot be used."""
+    root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    return bump_paths.parse_rules(files.read_text(files.path(root, CLASSES)))
+
+
 def main(argv: Sequence[str]) -> int:
     args = parser().parse_args(argv)
     env = environment()
@@ -149,10 +159,15 @@ def main(argv: Sequence[str]) -> int:
     except (OSError, ValueError) as error:
         print(f"ratchets-bump: could not use the consumer table {args.consumers}: {error}", file=sys.stderr)
         return EXIT_UNREAD
+    try:
+        classes = library_classes(files)
+    except (OSError, ValueError) as error:
+        print(f"ratchets-bump: could not use {CLASSES}: {error}", file=sys.stderr)
+        return EXIT_UNREAD
     host = RunnerHost(SubprocessRunner(), files, env, os.getpid())
     return bump_all(host, table, args.tag, args.repo, args.land, now=time.time, say=lambda line: print(line, flush=True),
                     library_url=args.library_url, runs_root=bump_table.expand(RUNS, home),
-                    owner=args.owner if args.owner is not None else env.get(OWNER_ENV, ""))
+                    owner=args.owner if args.owner is not None else env.get(OWNER_ENV, ""), classes=classes)
 
 
 if __name__ == "__main__":

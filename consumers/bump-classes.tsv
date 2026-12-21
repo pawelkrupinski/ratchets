@@ -1,0 +1,34 @@
+# Which paths of this library a consumer's gate can execute: the drift check of `bin/ratchets-bump`'s fast path (bump_paths.py).
+# Columns: class TAB pattern TAB reason. class: `run` (a consumer's measures, verdicts, gates or parity can execute it) or `inert`
+# (no consumer gate executes it). pattern: an exact path or an fnmatch glob (`*` also crosses `/`). The FIRST matching row decides,
+# so a narrow `inert` row sits above the broad `run` row it carves out. A path no row matches is refused (exit 2): classify it here.
+# A bump whose pin-to-tag diff touches only `inert` paths skips the consumer's `parity` rows; any `run` path keeps full parity.
+inert	python/ratchets/bump_*.py	the bump tool itself: a consumer runs it never (it runs from the library checkout)
+inert	python/ratchets/release_*.py	the release tool: cuts tags from the library checkout, not part of any gate
+inert	python/ratchets/version.py	the version label results.py writes into a results document; no gate row, verdict or baseline carries it
+inert	python/ratchets/results.py	the CI results artifact for the web page: records what gates already judged, is imported by no gate, judges nothing
+inert	python/tests/*	the library's own tests
+inert	python/ratchets/workflow_runs.py	imported by nothing under python/ratchets (library CI and release helper)
+run	python/*	the engine: baseline ratchet, gates, measures, parity harness, trailers
+run	jvm/src/main/*	the JVM measures, run through a consumer's sbt rows
+run	jvm/project/*	the sbt build of the JVM measures a consumer's rows compile
+run	jvm/build.sbt	the sbt build of the JVM measures a consumer's rows compile
+run	jvm/consumers.sbt	the sbt build of the JVM measures a consumer's rows compile
+run	sbt/*	the sbt export a consumer's build includes
+run	node/*	the JS measures and pyright pin a consumer's gates run
+run	defaults/*	default rule tables the gates read
+run	bin/ratchets	the library's gate runner, which consumers call through vendor/ratchets
+run	bin/parity	the parity harness consumers' parity rows call
+inert	jvm/src/test/*	the JVM measures' own tests
+inert	jvm/consumers/*	the minimal and maximal consumers of the library's own bin/measure-consumers
+inert	web/*	the library's web page: no consumer gate executes it
+inert	bin/*	library release, bump, self-test, secret-scan and private-name tooling (bin/ratchets and bin/parity are `run` above)
+inert	quality/*	the library's own self-gate baselines and exceptions
+inert	ratchets.tsv	the library's own self-gate configuration
+inert	pyrightconfig.json	the library's own pyright configuration
+inert	api-snapshot.txt	the library's own api_guard snapshot
+inert	consumers/*	the example consumer table and this table
+inert	.github/*	the library's own CI
+inert	.gitignore	not code
+inert	LICENSE	not code
+inert	README.md	documentation

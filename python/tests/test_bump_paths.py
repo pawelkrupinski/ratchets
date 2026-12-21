@@ -1,0 +1,179 @@
+"""bump_paths and the bump's fast path (bump_run.judge_diff): a pin-to-tag diff touching only paths no consumer gate runs skips that
+consumer's `parity` rows (its pin step and `check` rows still run), any code path keeps the full parity, a path in no class refuses the
+consumer (exit 2) and a diff that cannot be read keeps the full parity. Plus the library's own drift check of consumers/bump-classes.tsv:
+every tracked path is classified and no row is dead. Over the same recording runner as test_bump (no real git)."""
+import os
+import pathlib
+import re
+import subprocess
+import unittest
+from typing import Any, Dict, List, Mapping, Sequence, Set
+
+from ratchets import bump_cli, bump_paths, bump_table
+from ratchets.tool_process import Captured, Command
+
+from test_bump import TABLE, FakeRunner, at, host_of
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.dirname(HERE))
+CLASSES = """# a table
+inert\tweb/*\tthe web page
+inert\tpython/ratchets/bump_*.py\tthe bump tool
+run\tpython/*\tthe engine
+inert\tREADME.md\tdocs
+"""
+RULES = bump_paths.parse_rules(CLASSES)
+TREE = ["web/app.js", "python/ratchets/bump_run.py", "python/ratchets/gate_run.py", "README.md"]
+
+
+def asks_for_diff(command: Command, text: str) -> bool:
+    return command.argv[0] == "bash" and "diff --name-only" in text
+
+
+class DiffRunner(FakeRunner):
+    """Answers the library diff with `changed` (and the tag's tree), or fails it with `rc`."""
+
+    def __init__(self, changed: Sequence[str], rc: int = 0, tree: Sequence[str] = TREE, **kwargs: Any):
+        super().__init__(**kwargs)
+        self.changed, self.rc, self.tree = list(changed), rc, list(tree)
+
+    def answer(self, command: Command, text: str) -> Captured:
+        return self.diff_reply() if asks_for_diff(command, text) else super().answer(command, text)
+
+    def diff_reply(self) -> Captured:
+        if self.rc != 0:
+            return Captured(self.rc, "", "fatal: bad revision")
+        return Captured(0, "\n".join([*self.changed, bump_paths.TREE_MARK, *self.tree]) + "\n", "")
+
+
+def kind_of(path: str, rules: Sequence[bump_paths.Rule]) -> str:
+    rule = bump_paths.class_of(path, rules)
+    return rule.kind if rule else "unclassified"
+
+
+def bump(runner: FakeRunner, classes: Sequence[bump_paths.Rule] = RULES, only: Sequence[str] = ("service-a",)):
+    said: List[str] = []
+    code = bump_cli.bump_all(host_of(runner), bump_table.parse_table(TABLE, "/h"), "v0.10.0", only, False, now=lambda: 1000.0,
+                             say=said.append, library_url="https://example.invalid/lib", runs_root="/runs", classes=classes)
+    return code, "\n".join(said)
+
+
+def runner_for(changed: Sequence[str], **kwargs: Any) -> DiffRunner:
+    base = at("v0.8.1")
+    return DiffRunner(changed, pins=base.pins, fail=base.fail, **kwargs)
+
+
+class FastPathTest(unittest.TestCase):
+    def test_a_diff_touching_only_inert_paths_skips_the_parity_but_not_the_pin_or_the_checks(self):
+        runner = runner_for(["web/app.js", "python/ratchets/bump_run.py", "README.md"])
+        code, said = bump(runner)
+        self.assertEqual(code, 0, said)
+        self.assertEqual(runner.ran_text("compare rows"), [], "parity rows skipped")
+        self.assertTrue(runner.ran_text("checkout --quiet v0.10.0"), "the pin still moves")
+        self.assertEqual(len(runner.ran_text("run gates")), 1, "the check rows still run")
+        self.assertIn("parity skipped: v0.8.1..v0.10.0: all 3 changed paths are code no consumer gate runs", said)
+        self.assertRegex(said, r"service-a\s+\S+ -> v0.10.0\s+skipped")
+        self.assertIn("Parity skipped, all 3 changed paths", runner.messages[0])
+        self.assertNotIn("every parity step passed", runner.messages[0])
+
+    def test_one_code_path_keeps_the_full_parity_and_names_it(self):
+        runner = runner_for(["web/app.js", "python/ratchets/gate_run.py"])
+        code, said = bump(runner)
+        self.assertEqual(code, 0, said)
+        self.assertEqual(len(runner.ran_text("compare rows")), 1)
+        self.assertIn("full parity: v0.8.1..v0.10.0: 1 of 2 changed paths are code a gate runs: python/ratchets/gate_run.py", said)
+        self.assertIn("every parity step passed", runner.messages[0])
+
+    def test_a_path_in_no_class_refuses_the_consumer_as_could_not_tell(self):
+        runner = runner_for(["web/app.js"], tree=[*TREE, "tools/new_thing.py"])
+        code, said = bump(runner)
+        self.assertEqual(code, 2, said)
+        self.assertIn("1 path(s) in no class of consumers/bump-classes.tsv: tools/new_thing.py", said)
+        self.assertEqual((runner.ran_text("compare rows"), runner.messages), ([], []))
+
+    def test_a_diff_that_cannot_be_read_keeps_the_full_parity(self):
+        runner = runner_for([], rc=128)
+        code, said = bump(runner)
+        self.assertEqual(code, 0, said)
+        self.assertEqual(len(runner.ran_text("compare rows")), 1)
+        self.assertIn("full parity: cannot read the library diff v0.8.1..v0.10.0", said)
+
+    def test_an_empty_diff_is_not_judged_fast(self):
+        runner = runner_for([])
+        self.assertEqual(bump(runner)[0], 0)
+        self.assertEqual(len(runner.ran_text("compare rows")), 1)
+
+    def test_a_failing_check_still_stops_a_fast_bump(self):
+        base = at("v0.8.1", fail={"run gates": (1, "a gate failed")})
+        runner = DiffRunner(["README.md"], pins=base.pins, fail=base.fail)
+        self.assertEqual(bump(runner)[0], 1)
+        self.assertEqual(runner.messages, [])
+
+    def test_no_class_table_means_the_full_parity(self):
+        runner = runner_for(["README.md"])
+        self.assertEqual(bump(runner, classes=())[0], 0)
+        self.assertEqual(len(runner.ran_text("compare rows")), 1)
+        self.assertEqual(runner.ran_text("diff --name-only"), [])
+
+
+class RulesTest(unittest.TestCase):
+    def test_the_first_matching_row_decides(self):
+        self.assertEqual(kind_of("python/ratchets/bump_run.py", RULES), bump_paths.INERT)
+        self.assertEqual(kind_of("python/ratchets/gate_run.py", RULES), bump_paths.RUN)
+
+    def test_a_table_that_cannot_be_used_is_refused(self):
+        for text in ("", "# only a comment\n", "maybe\tweb/*\tr\n", "run\tweb/*\n", "run\tweb/*\t \n"):
+            with self.assertRaises(ValueError, msg=text):
+                bump_paths.parse_rules(text)
+
+    def test_the_diff_output_needs_its_tree_mark(self):
+        with self.assertRaises(ValueError):
+            bump_paths.split_changes("web/app.js\n")
+
+
+def imported_modules(text: str) -> Set[str]:
+    """The `ratchets` modules a source imports (`from ratchets import a, b`, `from ratchets.a import x`)."""
+    listed = re.findall(r"^\s*from ratchets(?:\.seams)? import ([\w, ]+)", text, re.M)
+    return {name.strip() for line in listed for name in line.split(",") if name.strip()} | set(re.findall(r"^\s*from ratchets\.(\w+) import", text, re.M))
+
+
+def inert_imports(texts: Mapping[str, str], inert: Set[str]) -> Dict[str, Set[str]]:
+    return {path: imported_modules(text) & inert for path, text in texts.items()}
+
+
+def sources(paths: Sequence[str]) -> Dict[str, str]:
+    return {path: pathlib.Path(ROOT, path).read_text(encoding="utf-8") for path in paths}
+
+
+def tracked() -> List[str]:
+    return subprocess.run(["git", "ls-files"], cwd=ROOT, capture_output=True, text=True, check=True).stdout.split("\n")[:-1]
+
+
+class LibraryDriftTest(unittest.TestCase):
+    """The library's own table, read from the checkout: every tracked path is in a class and no row is dead."""
+    rules = bump_paths.parse_rules(pathlib.Path(ROOT, "consumers", "bump-classes.tsv").read_text(encoding="utf-8"))
+
+    def test_every_tracked_path_is_classified(self):
+        paths = tracked()
+        self.assertGreater(len(paths), 300, "the listing is implausibly short")
+        self.assertEqual(bump_paths.unclassified(paths, self.rules), [])
+
+    def test_no_row_is_dead(self):
+        self.assertEqual(bump_paths.dead_rules(tracked(), self.rules), [])
+
+    def test_no_code_module_imports_an_inert_one(self):
+        """An inert module a `run` module imports would be code a gate executes: the classification would lie."""
+        modules = [path for path in tracked() if re.fullmatch(r"python/ratchets/[a-z_]+\.py", path)]
+        inert = {os.path.basename(path)[:-3] for path in modules if kind_of(path, self.rules) == bump_paths.INERT}
+        engine = sources([path for path in modules if kind_of(path, self.rules) == bump_paths.RUN])
+        self.assertGreater(len(engine), 20, "the engine listing is implausibly short")
+        self.assertEqual({path: names for path, names in inert_imports(engine, inert).items() if names}, {})
+
+    def test_the_example_classes_parse_the_real_rows(self):
+        self.assertEqual(kind_of("web/src/server.ts", self.rules), bump_paths.INERT)
+        self.assertEqual(kind_of("python/ratchets/gate_base.py", self.rules), bump_paths.RUN)
+        self.assertEqual(kind_of("bin/parity", self.rules), bump_paths.RUN)
+
+
+if __name__ == "__main__":
+    unittest.main()

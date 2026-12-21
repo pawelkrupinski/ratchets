@@ -1,8 +1,10 @@
 """THE BUMP'S HOST over the injected process runner and files: each method asks one thing and returns the answer, no decision."""
 from __future__ import annotations
 
+import shlex
 from typing import List, Mapping, Optional, Sequence, Tuple
 
+from ratchets.bump_paths import TREE_MARK
 from ratchets.bump_ports import Reply
 from ratchets.seams.tool_files import Files
 from ratchets.tool_process import Captured, Command, Runner
@@ -40,6 +42,13 @@ class RunnerHost:
     def script(self, script: str, cwd: str, seconds: float, scratch: str, text: Optional[str] = None) -> Reply:
         scratched = {**self.env, "TMPDIR": scratch, "JAVA_TOOL_OPTIONS": f"-Djava.io.tmpdir={scratch}"}
         return self.ask(["bash", "-c", f"set -euo pipefail\n{script}"], cwd, seconds, scratched, text)
+
+    def library_changes(self, url: str, old: str, new: str, gitdir: str) -> Reply:
+        """The library's tags fetched into a bare repository of this run, then the paths changed old..new, the mark, the tree of new."""
+        git, quoted = f"git --git-dir={shlex.quote(gitdir)}", [shlex.quote(word) for word in (url, old, new)]
+        script = (f"set -euo pipefail\ngit init --quiet --bare {shlex.quote(gitdir)}\n{git} fetch --quiet {quoted[0]} '+refs/tags/*:refs/tags/*'\n"
+                  f"{git} diff --name-only {quoted[1]} {quoted[2]}\necho {TREE_MARK}\n{git} ls-tree -r --name-only {quoted[2]}")
+        return self.ask(["bash", "-c", script], None, LONG * 5)
 
     def git(self, arguments: Sequence[str], cwd: str, seconds: float, text: Optional[str] = None) -> Reply:
         return self.ask(["git", *arguments], cwd, seconds, None, text)

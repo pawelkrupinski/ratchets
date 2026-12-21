@@ -277,7 +277,7 @@ the consumer's parity steps (any difference stops that consumer with the output)
 `land` rows. A consumer row's optional `owner` names who moves that pin: it is printed, and the row is refused unless the caller
 passes `--owner` (or RATCHETS_BUMP_OWNER) with it. One bump per consumer at a time: a lock directory per consumer under
 `~/.cache/ratchets-bump/locks/` (pid, host, tag, start, owner) is taken before the worktree and released on every exit; a live one
-refuses naming its holder, a dead pid's is reported and taken over. A summary table; exit 0 done, 1 a consumer stopped or the tag was refused, 2 could not tell.
+refuses naming its holder, a dead pid's is reported and taken over. A diff from the pin to the tag that touches only code no consumer gate runs (class `inert` in `consumers/bump-classes.tsv`, first matching row wins, every tracked path must be in a class: `test_bump_paths` is the drift check) skips that consumer's `parity` rows and says so; any `run` path keeps them. A summary table; exit 0 done, 1 a consumer stopped or the tag was refused, 2 could not tell.
 
 The consumers are rows of a LOCAL table (default `~/.config/ratchets/consumers.tsv`), never in this repository:
 `consumers/ratchets-bump.example.tsv` is a commented example with placeholder names, `python/ratchets/bump_table.py` documents
@@ -379,6 +379,16 @@ marked. The page knows no project: everything comes from a local config and from
   The server stops its refresh timer and closes on SIGTERM.
 
 ## Changelog
+### v0.28.0
+
+- BREAKING: `bump_cli.bump_all` gained the keyword `classes`, `bump_ports.Host` the method `library_changes` (its one implementer,
+  `bump_host.RunnerHost`, has it), and `bump_run.Bump.commit_and_land` / `landed` take the parity word. `bin/ratchets-bump` skips a
+  consumer's `parity` rows when the library diff from its pin to the tag touches only paths of class `inert` in
+  `consumers/bump-classes.tsv` (the web page, release and bump tooling, the library's own tests and self-gate: code no consumer gate
+  runs); it prints which path set decided and the commit message says the parity was skipped, not passed. The pin step, the `before`
+  rows and the `check` rows still run. Any `run` path, an empty or unreadable diff, or no class table keeps the full parity; a path
+  in no class refuses that consumer (exit 2). The table is first-row-wins; `test_bump_paths` fails on an unclassified tracked path, a
+  dead row, or a `run` module importing an `inert` one. Cause: a release that changed only the bump tooling cost a consumer an hour of CI parity.
 ### v0.27.0
 
 - BREAKING: `bump_cli.bump_all` gained the keyword `owner` (default empty), and `bump_host.RunnerHost` takes the process's `pid` (no caller outside `bump_cli` and `release_cli` builds one). One bump per consumer at a time, one owner per pin: a

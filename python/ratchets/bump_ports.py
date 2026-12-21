@@ -30,6 +30,8 @@ class Host(Protocol):
 
     def script(self, script: str, cwd: str, seconds: float, scratch: str, text: Optional[str] = None) -> Reply: ...  # `bash -c` with TMPDIR in `scratch`
 
+    def library_changes(self, url: str, old: str, new: str, gitdir: str) -> Reply: ...  # paths changed old..new, a mark line, new's tree paths
+
     def git(self, arguments: Sequence[str], cwd: str, seconds: float, text: Optional[str] = None) -> Reply: ...
 
     def make_folder(self, path: str) -> Reply: ...
