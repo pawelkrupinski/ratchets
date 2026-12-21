@@ -13,3 +13,4 @@ ratchets.bytecode.ClassCyclesReport	--root {root} --exports {exports} --layers {
 ratchets.bytecode.CouplingSimulate	--root {root} --exports {exports} --layers {rules}/coupling-layers.tsv --exemptions {rules}/coupling-exemptions.tsv {consumer}/moves.tsv {out}/simulation.md	--measure-rules {rules}/measure-rules.tsv {out}/simulation-rows.tsv
 ratchets.bytecode.ExemptionSlackReport	--root {root} --exports {exports} --layers {rules}/coupling-layers.tsv --exemptions {rules}/coupling-exemptions.tsv --baseline {rules}/jvm-coupling.tsv {out}/slack.md	--measure-rules {rules}/measure-rules.tsv {out}/slack-capture
 ratchets.bytecode.DeadCodeReport	--root {root} --exports {exports} {out}/dead-code.tsv	
+ratchets.ApiSurface	--root {root}/jvm/src/main/scala --out {out}/api-surface.txt	

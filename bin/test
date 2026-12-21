@@ -2,6 +2,8 @@
 # Runs every suite that exists. Python: unittest discovery. JVM: sbt test once jvm/build.sbt exists.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+# the Python API guard's tests read the JVM surface (target/self/api-surface.txt), which sbt writes from the Scala sources
+if [ -f jvm/build.sbt ]; then (cd jvm && sbt --server --batch apiSurface); fi
 PYTHONPATH=python:python/tests python3 -B -m unittest discover -s python/tests -t python/tests
 node --test web/test/*.test.ts
 if [ -f jvm/build.sbt ]; then

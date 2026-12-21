@@ -231,6 +231,9 @@ next one. CI backs it: the `release-tag` job fails any pushed `vX.Y.Z` tag whose
 
 ## The JVM measures (`jvm/`)
 
+PUBLIC API: every public member of the Scala under `jvm/src/main/scala` is the library's API, held in `api-snapshot.txt` by `api_guard` (a
+change needs a `BREAKING:` line naming it). Mark an internal member `private` or `private[ratchets]` and it is not on the surface.
+
 Scala 3, packages `ratchets.quality` (the source-level rules: sizes, complexity, clones, list rules, families, the quality
 report), `ratchets.bytecode` (the class-file measures: coupling, data coupling, written code, mixed effects, class cycles,
 exemption slack, dead code, the move simulation) and `ratchets.config` (the rows a consumer sets). A consumer compiles
@@ -388,6 +391,21 @@ marked. The page knows no project: everything comes from a local config and from
   The server stops its refresh timer and closes on SIGTERM.
 
 ## Changelog
+### v0.32.0
+
+- BREAKING: shipped unannounced in v0.30.0, announced here: `Coupling.BaselineHeader` moved to `CouplingBaseline.BaselineHeader`;
+  `ExemptionSlack.controllerSeams` and `ExemptionSlack.required` moved to `ControllerSeams` (`required` lost its Boolean `controller`
+  parameter). A consumer's Scala specs call them, and its build failed to compile. Cause: `api_guard` guarded the JVM's `main --flags`
+  lines only. Now it guards every public member: `ratchets.ApiSurface` (scalameta over `jvm/src/main/scala`, written to
+  `target/self/api-surface.txt` by `sbt apiSurface`, which `sbt measureSelf` and `bin/test` run) lists each public object, class, trait,
+  enum, type, given, enum case and member as `jvm <package>.<Owner>.<member>(<parameter types>): <result type>` (`_` where the source
+  leaves the result to inference, a default value shown as `= _`); `api_guard` reads that file and refuses it (exit 2) when its
+  `# sources <sha256>` first line is not the fingerprint of the sources now on disk, or when it holds fewer than 600 lines (it holds 892).
+  A member marked `private` or `private[x]` is not public: that is how to mark an internal one, and everything inside a private
+  type is internal. A result type the source leaves to inference is not guarded. The announcement rule is stricter too: the
+  newest section must mention the name (the last dotted part: `BaselineHeader`, `judge`) of every lost line, so an unrelated `BREAKING:`
+  line no longer announces a different break (v0.30.0's only one named the Families main). Python signatures only: `api_guard.announced`
+  takes the lost lines (defaulted). The snapshot grows by the Scala surface; nothing else changes.
 ### v0.31.0
 
 - BREAKING: none (additive). A registered ratchet table says what it holds: the registry's new `table-language <path> <Language>[,...]` row
@@ -720,7 +738,7 @@ marked. The page knows no project: everything comes from a local config and from
 ### Unreleased
 
 - `api_guard` (`api-snapshot.txt`, checked by `bin/ratchets`): a snapshot of the public Python API (module functions, classes and
-  signatures) and of the JVM entry points and their flags. A line of the base commit's snapshot that is gone or changed needs a newer
+  signatures) and of the JVM entry points and their flags (v0.32.0: and every public Scala member). A line of the base commit's snapshot that is gone or changed needs a newer
   version whose breaking part moved (the minor while 0.x) and a `BREAKING:` line in its section here. It would have refused v0.6.0's
   `gate_run.judge(scanned: int -> Mapping)`, which shipped without an announcement. No compatibility shim: `judge` has one caller
   outside the library (a consumer's own types gate), already adapted.

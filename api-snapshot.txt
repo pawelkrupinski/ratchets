@@ -1,16 +1,910 @@
+jvm ratchets.ApiSurface object
+jvm ratchets.ApiSurface.SourcesHeader: _
+jvm ratchets.ApiSurface.main --out --root
+jvm ratchets.ApiSurface.main(args: Array[String]): Unit
+jvm ratchets.ApiSurface.of(path: String, text: String): Either[String, Seq[String]]
+jvm ratchets.bytecode.BinaryNames object
+jvm ratchets.bytecode.BinaryNames.Initialisers: Set[String]
+jvm ratchets.bytecode.BinaryNames.simple(name: String): String
+jvm ratchets.bytecode.BytecodeMeasures object
+jvm ratchets.bytecode.BytecodeMeasures.Arguments case class
+jvm ratchets.bytecode.BytecodeMeasures.Arguments.<init>(options: Map[String, String], positional: Seq[String])
+jvm ratchets.bytecode.BytecodeMeasures.Arguments.path(name: String): Path
+jvm ratchets.bytecode.BytecodeMeasures.Arguments.required(name: String): String
+jvm ratchets.bytecode.BytecodeMeasures.Inputs case class
+jvm ratchets.bytecode.BytecodeMeasures.Inputs.<init>(declared: Map[String, Set[String]], units: Seq[ExportedModule], rules: MeasureRules, coupling: CouplingAnalysis.Inputs)
+jvm ratchets.bytecode.BytecodeMeasures.arguments(args: Seq[String]): Arguments
+jvm ratchets.bytecode.BytecodeMeasures.couplingInputs(a: Arguments, root: Path, task: String): Inputs
+jvm ratchets.bytecode.BytecodeMeasures.couplingModules(exports: Path): Seq[(String, Set[String])]
+jvm ratchets.bytecode.BytecodeMeasures.measureRules(arguments: Arguments): MeasureRules
+jvm ratchets.bytecode.BytecodeMeasures.milliseconds(since: Long): Long
+jvm ratchets.bytecode.BytecodeMeasures.productionExports(exports: Path, task: String): (Seq[ExportedModule], Map[String, Set[String]])
+jvm ratchets.bytecode.BytecodeMeasures.readLines(path: Path): Seq[String]
+jvm ratchets.bytecode.BytecodeMeasures.write(path: Path, text: String): Unit
+jvm ratchets.bytecode.BytecodeMeasures.writeLines(path: Path, lines: Seq[String]): Unit
+jvm ratchets.bytecode.ClassCycles object
+jvm ratchets.bytecode.ClassCycles.Order case class
+jvm ratchets.bytecode.ClassCycles.Order object
+jvm ratchets.bytecode.ClassCycles.Order.<init>(groups: Seq[(String, Seq[String])])
+jvm ratchets.bytecode.ClassCycles.Order.groupOf(pkg: String, name: String): Option[String]
+jvm ratchets.bytecode.ClassCycles.Order.inline(spec: String): Order
+jvm ratchets.bytecode.ClassCycles.Order.rankOf(group: String): Int
+jvm ratchets.bytecode.ClassCycles.Order.table(lines: Seq[String]): Order
+jvm ratchets.bytecode.ClassCycles.report(g: Coupling.Graph, pkg: String, order: Option[Order]): String
+jvm ratchets.bytecode.ClassCycles.upward(g: Coupling.Graph, pkg: String, order: Order): Seq[((String, String), Seq[(String, String)])]
+jvm ratchets.bytecode.ClassCycles.within(g: Coupling.Graph, pkg: String): (Seq[String], Set[(String, String)])
+jvm ratchets.bytecode.ClassCyclesReport object
 jvm ratchets.bytecode.ClassCyclesReport.main --root
+jvm ratchets.bytecode.ClassCyclesReport.main(args: Array[String]): Unit
+jvm ratchets.bytecode.ClassReferences object
+jvm ratchets.bytecode.ClassReferences.Compiled case class
+jvm ratchets.bytecode.ClassReferences.Compiled.<init>(name: String, uses: Set[String], shape: Shape = _)
+jvm ratchets.bytecode.ClassReferences.Compiled.withoutBodies: Compiled
+jvm ratchets.bytecode.ClassReferences.Field case class
+jvm ratchets.bytecode.ClassReferences.Field.<init>(name: String, isStatic: Boolean, isFinal: Boolean, types: Seq[String])
+jvm ratchets.bytecode.ClassReferences.HandedTo object
+jvm ratchets.bytecode.ClassReferences.HandedTo.of(indys: Seq[(Int, String, Int)], calls: Seq[(String, Int, String)], bodies: Map[Int, String]): Map[String, String]
+jvm ratchets.bytecode.ClassReferences.LineBranches case class
+jvm ratchets.bytecode.ClassReferences.LineBranches.<init>(line: Int, branches: Int)
+jvm ratchets.bytecode.ClassReferences.Method case class
+jvm ratchets.bytecode.ClassReferences.Method.<init>(name: String, descriptor: String, isPrivate: Boolean, uses: Set[String], calls: Set[String], flags: Int = _, branches: Seq[LineBranches] = _, sites: Seq[(String, Int)] = _, thunks: Seq[String] = _, tasks: Seq[String] = _, operands: Map[(String, Int), String] = _, handedTo: Map[String, String] = _, stored: Seq[String] = _, lambdaTypes: Map[String, String] = _)
+jvm ratchets.bytecode.ClassReferences.Method.lines: (Int, Int)
+jvm ratchets.bytecode.ClassReferences.Method.withoutBody: Method
+jvm ratchets.bytecode.ClassReferences.Operands object
+jvm ratchets.bytecode.ClassReferences.Operands.clean(text: String): String
+jvm ratchets.bytecode.ClassReferences.Operands.of(code: Array[Byte], starts: Seq[Int], constant: Int => String, invoked: Int => (String, String), field: Int => String, local: (Int, Int) => Option[String]): Map[Int, String]
+jvm ratchets.bytecode.ClassReferences.Operands.sourceName(name: String): String
+jvm ratchets.bytecode.ClassReferences.Shape case class
+jvm ratchets.bytecode.ClassReferences.Shape object
+jvm ratchets.bytecode.ClassReferences.Shape.<init>(superName: String, interfaces: Seq[String], isInterface: Boolean, isAbstract: Boolean, fields: Seq[Field], calls: Set[String], modules: Set[String], rewritten: Set[String] = _, initialisationCalls: Set[String] = _, initialisationModules: Set[String] = _, lambdas: Set[String] = _, methods: Seq[Method] = _)
+jvm ratchets.bytecode.ClassReferences.Shape.empty: Shape
+jvm ratchets.bytecode.ClassReferences.Signatures object
+jvm ratchets.bytecode.ClassReferences.Signatures.types(s: String): Seq[String]
+jvm ratchets.bytecode.ClassReferences.read(bytes: Array[Byte]): Compiled
+jvm ratchets.bytecode.ControllerSeams object
+jvm ratchets.bytecode.ControllerSeams.ControllerSide case class
+jvm ratchets.bytecode.ControllerSeams.ControllerSide object
+jvm ratchets.bytecode.ControllerSeams.ControllerSide.<init>(isController: String => Boolean, seams: Seq[Seam], preface: Seq[String], interpreter: Option[String])
+jvm ratchets.bytecode.ControllerSeams.ControllerSide.None: ControllerSide
+jvm ratchets.bytecode.ControllerSeams.Seam case class
+jvm ratchets.bytecode.ControllerSeams.Seam.<init>(binary: String, why: String)
+jvm ratchets.bytecode.ControllerSeams.controllerSeams(interpreter: Seq[ClassReferences.Compiled], interpreterName: String, noAuthInterpreterName: String): Seq[Seam]
+jvm ratchets.bytecode.ControllerSeams.controllerSide(names: Option[(String, String, String)], own: String => Seq[ClassReferences.Compiled], supertypes: String => Set[String], types: Seq[String], holds: (String, String) => Boolean): ControllerSide
+jvm ratchets.bytecode.ControllerSeams.required(seams: Seq[Seam], targetOf: String => Option[String], targets: Set[String] = _, returns: (String, String) => Boolean = _): Map[String, String]
+jvm ratchets.bytecode.Coupling object
+jvm ratchets.bytecode.Coupling.Collaborators object
+jvm ratchets.bytecode.Coupling.Collaborators.FunctionTypes: Seq[String]
+jvm ratchets.bytecode.Coupling.Collaborators.ValueTypes: Seq[String]
+jvm ratchets.bytecode.Coupling.Collaborators.classify(compiled: Seq[ClassReferences.Compiled], topOf: String => Option[String], knowledge: Knowledge, infrastructure: Set[String] = _): Map[String, String]
+jvm ratchets.bytecode.Coupling.Collaborators.coupledEdges(edges: Set[(String, String)], classFileUses: Map[String, Set[String]], zincUses: Map[(String, String), Set[String]], topOf: String => String, collaborator: String => Boolean): Set[(String, String)]
+jvm ratchets.bytecode.Coupling.Collaborators.data(types: Seq[String], reasons: Map[String, String]): Set[String]
+jvm ratchets.bytecode.Coupling.Collaborators.infrastructureType(packages: Set[String])(name: String): Boolean
+jvm ratchets.bytecode.Coupling.Collaborators.ownReason(c: ClassReferences.Compiled, all: Map[String, ClassReferences.Compiled], knowledge: Knowledge, infrastructureBinary: String => Boolean = _): Option[String]
+jvm ratchets.bytecode.Coupling.Collaborators.unitOf(binary: String, name: String): String
+jvm ratchets.bytecode.Coupling.Cycle case class
+jvm ratchets.bytecode.Coupling.Cycle.<init>(packages: Seq[String], edges: Seq[((String, String), Seq[(String, String)])])
+jvm ratchets.bytecode.Coupling.DefaultDistanceLimit: _
+jvm ratchets.bytecode.Coupling.DefaultDistanceMinTypes: _
+jvm ratchets.bytecode.Coupling.DefaultFanOutLimit: _
+jvm ratchets.bytecode.Coupling.DefaultNewPackageCeLimit: _
+jvm ratchets.bytecode.Coupling.Exemption case class
+jvm ratchets.bytecode.Coupling.Exemption.<init>(kind: String, pattern: String, value: String, owner: String, why: String, added: String = _)
+jvm ratchets.bytecode.Coupling.Exemption.matches(name: String): Boolean
+jvm ratchets.bytecode.Coupling.Exemptions case class
+jvm ratchets.bytecode.Coupling.Exemptions object
+jvm ratchets.bytecode.Coupling.Exemptions.<init>(rows: Seq[Exemption])
+jvm ratchets.bytecode.Coupling.Exemptions.CeFoundationKind: _
+jvm ratchets.bytecode.Coupling.Exemptions.CeKind: _
+jvm ratchets.bytecode.Coupling.Exemptions.ContractKinds: Set[String]
+jvm ratchets.bytecode.Coupling.Exemptions.ContractSizeKind: _
+jvm ratchets.bytecode.Coupling.Exemptions.DataKinds: Set[String]
+jvm ratchets.bytecode.Coupling.Exemptions.DistanceKinds: Set[String]
+jvm ratchets.bytecode.Coupling.Exemptions.FanOutKinds: Set[String]
+jvm ratchets.bytecode.Coupling.Exemptions.ModuleFoundationKind: _
+jvm ratchets.bytecode.Coupling.Exemptions.ModulePairKind: _
+jvm ratchets.bytecode.Coupling.Exemptions.SingleKinds: Set[String]
+jvm ratchets.bytecode.Coupling.Exemptions.ceFoundations: Set[String]
+jvm ratchets.bytecode.Coupling.Exemptions.contracts: Seq[(String, Seq[String], Seq[String])]
+jvm ratchets.bytecode.Coupling.Exemptions.contractsOf(cls: String): Seq[(String, Set[String])]
+jvm ratchets.bytecode.Coupling.Exemptions.dataLimit(rule: String, name: String, default: Int): Option[Int]
+jvm ratchets.bytecode.Coupling.Exemptions.distanceLimit(pkg: String, default: Int): Option[Int]
+jvm ratchets.bytecode.Coupling.Exemptions.empty: Exemptions
+jvm ratchets.bytecode.Coupling.Exemptions.fanOutLimit(cls: String, default: Int): Option[Int]
+jvm ratchets.bytecode.Coupling.Exemptions.isRoot(cls: String): Boolean
+jvm ratchets.bytecode.Coupling.Exemptions.matches(pattern: String, name: String): Boolean
+jvm ratchets.bytecode.Coupling.Exemptions.moduleFoundations: Set[String]
+jvm ratchets.bytecode.Coupling.Exemptions.parse(lines: Seq[String]): Exemptions
+jvm ratchets.bytecode.Coupling.FanOutMeasure: _
+jvm ratchets.bytecode.Coupling.Graph case class
+jvm ratchets.bytecode.Coupling.Graph.<init>(types: Seq[Type], edges: Set[(String, String)], data: Set[String] = _, collaboratorWhy: Map[String, String] = _, coupledEdges: Option[Set[(String, String)]] = _, supertypes: Map[String, Set[String]] = _, units: Set[String] = _, rootPackage: String = _, abstractness: AbstractnessBase = _)
+jvm ratchets.bytecode.Coupling.Graph.byName: Map[String, Type]
+jvm ratchets.bytecode.Coupling.Graph.coupled: Set[(String, String)]
+jvm ratchets.bytecode.Coupling.Graph.known: Set[(String, String)]
+jvm ratchets.bytecode.Coupling.Graph.packageOf(name: String): String
+jvm ratchets.bytecode.Coupling.Layers case class
+jvm ratchets.bytecode.Coupling.Layers object
+jvm ratchets.bytecode.Coupling.Layers.<init>(rows: Seq[(String, Int)], allowed: Set[(String, String)], ranks: Map[String, Int] = _, rootPackage: String = _, infrastructure: Set[String] = _)
+jvm ratchets.bytecode.Coupling.Layers.layerOf(pkg: String): Option[Int]
+jvm ratchets.bytecode.Coupling.Layers.ordered(layer: Int): Boolean
+jvm ratchets.bytecode.Coupling.Layers.parse(lines: Seq[String], rootPackage: String = _): Layers
+jvm ratchets.bytecode.Coupling.Layers.rankOf(pkg: String): Option[Int]
+jvm ratchets.bytecode.Coupling.Layers.units: Set[String]
+jvm ratchets.bytecode.Coupling.PackageMeasure: _
+jvm ratchets.bytecode.Coupling.PackageStats case class
+jvm ratchets.bytecode.Coupling.PackageStats.<init>(name: String, types: Int, abstracts: Int, ca: Int, ce: Int, cePackages: Int, modules: Seq[String], abstractnessBase: Int)
+jvm ratchets.bytecode.Coupling.PackageStats.abstractness: Double
+jvm ratchets.bytecode.Coupling.PackageStats.distance: Double
+jvm ratchets.bytecode.Coupling.PackageStats.instability: Double
+jvm ratchets.bytecode.Coupling.Type case class
+jvm ratchets.bytecode.Coupling.Type.<init>(name: String, module: String, isAbstract: Boolean)
+jvm ratchets.bytecode.Coupling.classFileUses(compiled: Seq[ClassReferences.Compiled], tops: Map[String, String], others: Map[String, String]): Map[String, Set[String]]
+jvm ratchets.bytecode.Coupling.collaboratorRows(g: Graph): Seq[String]
+jvm ratchets.bytecode.Coupling.components(nodes: Seq[String], edges: Set[(String, String)]): Seq[Seq[String]]
+jvm ratchets.bytecode.Coupling.cycles(g: Graph): Seq[Cycle]
+jvm ratchets.bytecode.Coupling.edgeRows(g: Graph): Seq[String]
+jvm ratchets.bytecode.Coupling.fanOutRows(g: Graph, exemptions: Exemptions): Seq[String]
+jvm ratchets.bytecode.Coupling.fans(g: Graph): Map[String, (Int, Int)]
+jvm ratchets.bytecode.Coupling.foldBinary(binary: String, tops: Map[String, String]): Option[String]
+jvm ratchets.bytecode.Coupling.fullPackageOf(name: String): String
+jvm ratchets.bytecode.Coupling.heldFanOut(g: Graph, exemptions: Exemptions): Map[String, Int]
+jvm ratchets.bytecode.Coupling.heldTargets(g: Graph, exemptions: Exemptions): Map[String, Set[String]]
+jvm ratchets.bytecode.Coupling.hundredths(d: Double): Int
+jvm ratchets.bytecode.Coupling.importOwner(source: String, tops: Set[String]): Option[String]
+jvm ratchets.bytecode.Coupling.layerViolations(g: Graph, layers: Layers): Seq[((String, String), Seq[(String, String)])]
+jvm ratchets.bytecode.Coupling.moduleEdges(g: Graph, foundations: Set[String] = _): Map[(String, String), Int]
+jvm ratchets.bytecode.Coupling.normalize(name: String): String
+jvm ratchets.bytecode.Coupling.packageDepth(full: String, root: String): Int
+jvm ratchets.bytecode.Coupling.packageEdges(g: Graph): Map[(String, String), Seq[(String, String)]]
+jvm ratchets.bytecode.Coupling.packageOf(name: String, units: Set[String] = _, root: String = _): String
+jvm ratchets.bytecode.Coupling.packages(g: Graph, isRoot: String => Boolean = _, ceFoundations: Set[String] = _): Seq[PackageStats]
+jvm ratchets.bytecode.Coupling.rankViolations(g: Graph, layers: Layers): Seq[((String, String), Seq[(String, String)])]
+jvm ratchets.bytecode.Coupling.sameFileEdges(compiled: Seq[ClassReferences.Compiled], tops: Map[String, String]): Set[(String, String)]
+jvm ratchets.bytecode.Coupling.splitPackages(g: Graph): Seq[(String, Seq[(String, Int)])]
+jvm ratchets.bytecode.Coupling.supertypeClosure(direct: Map[String, Set[String]]): Map[String, Set[String]]
+jvm ratchets.bytecode.Coupling.topLevel(names: Set[String]): Map[String, String]
+jvm ratchets.bytecode.Coupling.withoutImportCharge(zinc: Set[(String, String)], owner: String, confirmed: Set[String], classes: Set[String]): Set[(String, String)]
+jvm ratchets.bytecode.Coupling.withoutSupertypes(from: String, targets: Set[String], supertypes: Map[String, Set[String]]): Set[String]
+jvm ratchets.bytecode.CouplingAnalysis object
+jvm ratchets.bytecode.CouplingAnalysis.Inputs case class
+jvm ratchets.bytecode.CouplingAnalysis.Inputs.<init>(graph: Coupling.Graph, layerLines: Seq[String], layers: Coupling.Layers, exemptions: Coupling.Exemptions, data: DataCoupling.Measured)
+jvm ratchets.bytecode.CouplingAnalysis.classFiles(all: Seq[ExportedModule], tops: Set[String]): (Map[String, Seq[ClassReferences.Compiled]], Map[String, String])
+jvm ratchets.bytecode.CouplingAnalysis.graph(repo: Path, all: Seq[ExportedModule], rules: MeasureRules, infrastructure: Set[String] = _): (Coupling.Graph, DataCoupling.Measured)
+jvm ratchets.bytecode.CouplingAnalysis.pathOf(repo: Path, source: String): Path
+jvm ratchets.bytecode.CouplingAnalysis.sourceClasses(all: Seq[ExportedModule]): Seq[MixedEffects.Source]
+jvm ratchets.bytecode.CouplingBaseline object
+jvm ratchets.bytecode.CouplingBaseline.BaselineHeader: Seq[String]
+jvm ratchets.bytecode.CouplingBaseline.Limits case class
+jvm ratchets.bytecode.CouplingBaseline.Limits.<init>(fanOut: Int = _, newPackageCe: Int = _, distance: Int = _, distanceMinTypes: Int = _)
+jvm ratchets.bytecode.CouplingBaseline.baselineRows(g: Graph, limits: Limits = _, layers: Option[Layers] = _, exemptions: Exemptions = _): Seq[String]
+jvm ratchets.bytecode.CouplingBaseline.f2(d: Double): String
+jvm ratchets.bytecode.CouplingBaseline.report(g: Graph, declared: Map[String, Set[String]], top: Int = _, layers: Option[Layers] = _, exemptions: Exemptions = _): String
+jvm ratchets.bytecode.CouplingReport object
 jvm ratchets.bytecode.CouplingReport.main --root
+jvm ratchets.bytecode.CouplingReport.main(args: Array[String]): Unit
+jvm ratchets.bytecode.CouplingSimulate object
 jvm ratchets.bytecode.CouplingSimulate.main --root
+jvm ratchets.bytecode.CouplingSimulate.main(args: Array[String]): Unit
+jvm ratchets.bytecode.CouplingSimulation object
+jvm ratchets.bytecode.CouplingSimulation.Moves case class
+jvm ratchets.bytecode.CouplingSimulation.Moves object
+jvm ratchets.bytecode.CouplingSimulation.Moves.<init>(renames: Map[String, String], folds: Set[String], layerRows: Seq[String])
+jvm ratchets.bytecode.CouplingSimulation.Moves.parse(lines: Seq[String], g: Graph): Moves
+jvm ratchets.bytecode.CouplingSimulation.Simulated case class
+jvm ratchets.bytecode.CouplingSimulation.Simulated.<init>(before: Graph, after: Graph, layersBefore: Layers, layersAfter: Layers, exemptionsBefore: Coupling.Exemptions, exemptionsAfter: Coupling.Exemptions)
+jvm ratchets.bytecode.CouplingSimulation.Simulated.rowsAfter: Seq[String]
+jvm ratchets.bytecode.CouplingSimulation.Simulated.rowsBefore: Seq[String]
+jvm ratchets.bytecode.CouplingSimulation.exempted(e: Coupling.Exemptions, moves: Moves): Coupling.Exemptions
+jvm ratchets.bytecode.CouplingSimulation.layered(table: Seq[String], rows: Seq[String], root: String): Layers
+jvm ratchets.bytecode.CouplingSimulation.moved(g: Graph, moves: Moves): Graph
+jvm ratchets.bytecode.CouplingSimulation.renamed(moves: Moves)(name: String): String
+jvm ratchets.bytecode.CouplingSimulation.report(g: Graph, table: Seq[String], e: Coupling.Exemptions, moves: Moves): String
+jvm ratchets.bytecode.CouplingSimulation.simulate(g: Graph, table: Seq[String], e: Coupling.Exemptions, moves: Moves): Simulated
+jvm ratchets.bytecode.CouplingSimulation.topOf(moves: Moves)(name: String): String
+jvm ratchets.bytecode.DataCoupling object
+jvm ratchets.bytecode.DataCoupling.CollaboratorDistanceLimit: _
+jvm ratchets.bytecode.DataCoupling.DataBagLimit: _
+jvm ratchets.bytecode.DataCoupling.DataFanOutLimit: _
+jvm ratchets.bytecode.DataCoupling.DataMeasure: _
+jvm ratchets.bytecode.DataCoupling.DecisionCut: _
+jvm ratchets.bytecode.DataCoupling.LogicFanOutLimit: _
+jvm ratchets.bytecode.DataCoupling.Measured case class
+jvm ratchets.bytecode.DataCoupling.Measured.<init>(graph: Graph, collaborators: Set[String], uses: Set[(String, String)])
+jvm ratchets.bytecode.DataCoupling.MethodCut: _
+jvm ratchets.bytecode.DataCoupling.Row case class
+jvm ratchets.bytecode.DataCoupling.Row.<init>(kind: String, key: String, value: Int, behind: String)
+jvm ratchets.bytecode.DataCoupling.SourceShape case class
+jvm ratchets.bytecode.DataCoupling.SourceShape.<init>(tops: Set[String], names: Set[String], values: Set[String], logic: Map[String, WrittenCode.Logic])
+jvm ratchets.bytecode.DataCoupling.all(m: Measured, exemptions: Exemptions): Seq[Row]
+jvm ratchets.bytecode.DataCoupling.baselineRows(rows: Seq[Row], exemptions: Exemptions): Seq[String]
+jvm ratchets.bytecode.DataCoupling.evidenceRows(m: Measured, rows: Seq[Row]): Seq[String]
+jvm ratchets.bytecode.DataCoupling.measure(graph: Graph, sources: Seq[SourceShape], coupledBy: (String => Boolean) => Set[(String, String)], topOf: String => String, infrastructure: Set[String] = _): Measured
+jvm ratchets.bytecode.DataCoupling.withLogic(reasons: Map[String, String], logic: Map[String, WrittenCode.Logic], infrastructure: Set[String] = _): Map[String, String]
+jvm ratchets.bytecode.DeadCode object
+jvm ratchets.bytecode.DeadCode.Candidate case class
+jvm ratchets.bytecode.DeadCode.Candidate.<init>(kind: String, verdict: String, name: String, module: String, source: String)
+jvm ratchets.bytecode.DeadCode.Candidate.row: String
+jvm ratchets.bytecode.DeadCode.Conventional: Set[String]
+jvm ratchets.bytecode.DeadCode.Coverage case class
+jvm ratchets.bytecode.DeadCode.Coverage.<init>(modules: Int, sources: Int, classes: Int, methods: Int, entryClasses: Int, implicitMethods: Int)
+jvm ratchets.bytecode.DeadCode.Coverage.line: String
+jvm ratchets.bytecode.DeadCode.EntryPoints case class
+jvm ratchets.bytecode.DeadCode.EntryPoints.<init>(mentioned: String => Boolean, libraryMethods: String => Set[String])
+jvm ratchets.bytecode.DeadCode.Found case class
+jvm ratchets.bytecode.DeadCode.Found.<init>(candidates: Seq[Candidate], coverage: Coverage)
+jvm ratchets.bytecode.DeadCode.Model case class
+jvm ratchets.bytecode.DeadCode.Model.<init>(sources: Seq[Source], dependencies: Seq[(String, String)], usedNames: Map[String, Set[String]])
+jvm ratchets.bytecode.DeadCode.Source case class
+jvm ratchets.bytecode.DeadCode.Source.<init>(module: String, path: String, side: SourceSide, names: Seq[String], binaries: Map[String, String] = _, compiled: Seq[ClassReferences.Compiled] = _, text: String = _)
+jvm ratchets.bytecode.DeadCode.Source.production: Boolean
+jvm ratchets.bytecode.DeadCode.Source.testSide: Boolean
+jvm ratchets.bytecode.DeadCode.SourceSide enum
+jvm ratchets.bytecode.DeadCode.SourceSide.<init>
+jvm ratchets.bytecode.DeadCode.SourceSide.Main case
+jvm ratchets.bytecode.DeadCode.SourceSide.Test case
+jvm ratchets.bytecode.DeadCode.find(model: Model, entryPoints: EntryPoints): Found
+jvm ratchets.bytecode.DeadCode.implicitNames(text: String): Set[String]
+jvm ratchets.bytecode.DeadCode.javaUses(text: String): Seq[String]
+jvm ratchets.bytecode.DeadCode.mentions(text: String): String => Boolean
+jvm ratchets.bytecode.DeadCode.referencedInText(text: String, top: String): Boolean
+jvm ratchets.bytecode.DeadCode.stringLiterals(text: String): Seq[String]
+jvm ratchets.bytecode.DeadCodeAnalysis object
+jvm ratchets.bytecode.DeadCodeAnalysis.Analysed case class
+jvm ratchets.bytecode.DeadCodeAnalysis.Analysed.<init>(module: String, side: DeadCode.SourceSide, analysis: ExportedModule)
+jvm ratchets.bytecode.DeadCodeAnalysis.libraryMethods(jars: Seq[File]): (String => Set[String], () => Unit)
+jvm ratchets.bytecode.DeadCodeAnalysis.mentionedText(repo: Path): String
+jvm ratchets.bytecode.DeadCodeAnalysis.model(repo: Path, units: Seq[Analysed]): DeadCode.Model
+jvm ratchets.bytecode.DeadCodeReport object
 jvm ratchets.bytecode.DeadCodeReport.main --exports --root
+jvm ratchets.bytecode.DeadCodeReport.main(args: Array[String]): Unit
+jvm ratchets.bytecode.DirectTouches object
+jvm ratchets.bytecode.DirectTouches.Touch case class
+jvm ratchets.bytecode.DirectTouches.Touch.<init>(path: String, line: Int, kind: String, call: String)
+jvm ratchets.bytecode.DirectTouches.Touch.row: String
+jvm ratchets.bytecode.DirectTouches.touches(sources: Seq[Source], rules: Rules): Seq[Touch]
+jvm ratchets.bytecode.EffectCalls object
+jvm ratchets.bytecode.EffectCalls.HandOvers: Seq[String]
+jvm ratchets.bytecode.EffectCalls.HandleCalls: Seq[String]
+jvm ratchets.bytecode.EffectCalls.Judge class
+jvm ratchets.bytecode.EffectCalls.Judge.<init>(val knowledge: Knowledge)
+jvm ratchets.bytecode.EffectCalls.Judge.isIo(call: String): Boolean
+jvm ratchets.bytecode.EffectCalls.Judge.runsDynamicQuery(call: String): Boolean
+jvm ratchets.bytecode.EffectCalls.Judge.touchOf(call: String): Option[String]
+jvm ratchets.bytecode.EffectCalls.any(prefixes: Seq[String])(call: String): Boolean
+jvm ratchets.bytecode.EffectSites object
 jvm ratchets.bytecode.EffectSites.main --effect-rules --exports
+jvm ratchets.bytecode.EffectSites.main(args: Array[String]): Unit
+jvm ratchets.bytecode.ExemptionSlack object
+jvm ratchets.bytecode.ExemptionSlack.Contact enum
+jvm ratchets.bytecode.ExemptionSlack.Contact.<init>
+jvm ratchets.bytecode.ExemptionSlack.Contact.BuiltWith case
+jvm ratchets.bytecode.ExemptionSlack.Contact.BuiltWith.<init>
+jvm ratchets.bytecode.ExemptionSlack.Contact.CalledWhileBuilt case
+jvm ratchets.bytecode.ExemptionSlack.Contact.CalledWhileBuilt.<init>
+jvm ratchets.bytecode.ExemptionSlack.Contact.Constructed case
+jvm ratchets.bytecode.ExemptionSlack.Contact.Constructed.<init>
+jvm ratchets.bytecode.ExemptionSlack.Contact.Held case
+jvm ratchets.bytecode.ExemptionSlack.Contact.Held.<init>
+jvm ratchets.bytecode.ExemptionSlack.Contact.Parameter case
+jvm ratchets.bytecode.ExemptionSlack.Contact.Parameter.<init>
+jvm ratchets.bytecode.ExemptionSlack.Cut case class
+jvm ratchets.bytecode.ExemptionSlack.Cut.<init>(description: String, removed: Set[String], elsewhere: Seq[(String, Int)] = _)
+jvm ratchets.bytecode.ExemptionSlack.Cut.effect: String
+jvm ratchets.bytecode.ExemptionSlack.Cut.falls: Boolean
+jvm ratchets.bytecode.ExemptionSlack.Cut.sum: Int
+jvm ratchets.bytecode.ExemptionSlack.Exempted case class extends Source
+jvm ratchets.bytecode.ExemptionSlack.Exempted.<init>(kind: String)
+jvm ratchets.bytecode.ExemptionSlack.Exempted.label: String
+jvm ratchets.bytecode.ExemptionSlack.Frozen object extends Source
+jvm ratchets.bytecode.ExemptionSlack.Frozen.label: String
+jvm ratchets.bytecode.ExemptionSlack.Live case class
+jvm ratchets.bytecode.ExemptionSlack.Live.<init>(target: String => Option[String], handsOut: (String, String) => Boolean, returns: (String, String) => Boolean, held: Map[String, Set[String]])
+jvm ratchets.bytecode.ExemptionSlack.MinimumCoUsingMethods: _
+jvm ratchets.bytecode.ExemptionSlack.Slack case class
+jvm ratchets.bytecode.ExemptionSlack.Slack.<init>(cls: String, source: Source, fanOut: Int, uses: Seq[Use], coUsed: Seq[Seq[String]], through: Seq[(String, String)], beside: Seq[(String, String)], cuts: Seq[Cut] = _, fold: Option[Cut] = _)
+jvm ratchets.bytecode.ExemptionSlack.Slack.after: Int
+jvm ratchets.bytecode.ExemptionSlack.Slack.folds: Boolean
+jvm ratchets.bytecode.ExemptionSlack.Slack.suggested: Seq[Cut]
+jvm ratchets.bytecode.ExemptionSlack.Slack.sum: Int
+jvm ratchets.bytecode.ExemptionSlack.Slack.withheld: Seq[Cut]
+jvm ratchets.bytecode.ExemptionSlack.Source trait
+jvm ratchets.bytecode.ExemptionSlack.Source.label: String
+jvm ratchets.bytecode.ExemptionSlack.Subject case class
+jvm ratchets.bytecode.ExemptionSlack.Subject.<init>(cls: String, source: Source, targets: Set[String], compiled: Seq[ClassReferences.Compiled], targetOf: Map[String, String], handsOut: Set[(String, String)] = _, required: Map[String, String] = _, fanOuts: Map[String, Set[String]] = _)
+jvm ratchets.bytecode.ExemptionSlack.Subject.holders: Seq[String]
+jvm ratchets.bytecode.ExemptionSlack.Use case class
+jvm ratchets.bytecode.ExemptionSlack.Use.<init>(target: String, methods: Set[String], contacts: Set[Contact], required: Option[String] = _)
+jvm ratchets.bytecode.ExemptionSlack.Use.buildsAnother: Boolean
+jvm ratchets.bytecode.ExemptionSlack.Use.builtHere: Boolean
+jvm ratchets.bytecode.ExemptionSlack.Use.builtWith: Boolean
+jvm ratchets.bytecode.ExemptionSlack.Use.calledWhileBuilt: Boolean
+jvm ratchets.bytecode.ExemptionSlack.Use.constructed: Boolean
+jvm ratchets.bytecode.ExemptionSlack.Use.cuttable: Boolean
+jvm ratchets.bytecode.ExemptionSlack.Use.held: Boolean
+jvm ratchets.bytecode.ExemptionSlack.Use.ownState: Boolean
+jvm ratchets.bytecode.ExemptionSlack.Use.parameter: Boolean
+jvm ratchets.bytecode.ExemptionSlack.Use.passThrough: Boolean
+jvm ratchets.bytecode.ExemptionSlack.enclosing(cls: String, method: String): String
+jvm ratchets.bytecode.ExemptionSlack.gather(cls: String, source: Source, compiled: Seq[ClassReferences.Compiled], live: Live, seams: Seq[ControllerSeams.Seam]): Subject
+jvm ratchets.bytecode.ExemptionSlack.handsOut(compiled: Seq[ClassReferences.Compiled], target: String => Option[String], collaborator: String): Boolean
+jvm ratchets.bytecode.ExemptionSlack.namedBy(compiled: Seq[ClassReferences.Compiled]): Set[String]
+jvm ratchets.bytecode.ExemptionSlack.of(s: Subject): Slack
+jvm ratchets.bytecode.ExemptionSlack.report(slacks: Seq[Slack], why: String => String, limit: Int = _, preface: Seq[String] = _): String
+jvm ratchets.bytecode.ExemptionSlack.subjects(g: Coupling.Graph, e: Coupling.Exemptions, baseline: Seq[String]): Seq[(String, Source)]
+jvm ratchets.bytecode.ExemptionSlack.target(cls: String, targets: Set[String], g: Coupling.Graph, e: Coupling.Exemptions, topOf: String => Option[String])(binary: String): Option[String]
+jvm ratchets.bytecode.ExemptionSlackCapture object
+jvm ratchets.bytecode.ExemptionSlackCapture.compiledLines(compiled: Seq[ClassReferences.Compiled], keep: String => Boolean): Seq[String]
+jvm ratchets.bytecode.ExemptionSlackCapture.read(lines: Seq[String]): ExemptionSlack.Subject
+jvm ratchets.bytecode.ExemptionSlackCapture.readCompiled(lines: Seq[String]): Seq[ClassReferences.Compiled]
+jvm ratchets.bytecode.ExemptionSlackCapture.write(s: ExemptionSlack.Subject): Seq[String]
+jvm ratchets.bytecode.ExemptionSlackReport object
 jvm ratchets.bytecode.ExemptionSlackReport.main --baseline --root
+jvm ratchets.bytecode.ExemptionSlackReport.main(args: Array[String]): Unit
+jvm ratchets.bytecode.ExportedModule case class
+jvm ratchets.bytecode.ExportedModule object
+jvm ratchets.bytecode.ExportedModule.<init>(module: String, classDirectories: Seq[String], classes: Seq[(String, String)], products: Seq[(String, String)], binaries: Seq[(String, String)], internalDependencies: Seq[(String, String)], externalDependencies: Seq[(String, String)], abstractClasses: Set[String], usedNames: Seq[(String, String)])
+jvm ratchets.bytecode.ExportedModule.Format: _
+jvm ratchets.bytecode.ExportedModule.binariesOf: Map[String, Seq[String]]
+jvm ratchets.bytecode.ExportedModule.classesBySource: Seq[(String, Seq[String])]
+jvm ratchets.bytecode.ExportedModule.productsBySource: Map[String, Seq[String]]
+jvm ratchets.bytecode.ExportedModule.read(file: Path): ExportedModule
+jvm ratchets.bytecode.MixedEffects object
+jvm ratchets.bytecode.MixedEffects.AdapterShape enum
+jvm ratchets.bytecode.MixedEffects.AdapterShape.<init>(val name: String)
+jvm ratchets.bytecode.MixedEffects.AdapterShape.PortWithIo case
+jvm ratchets.bytecode.MixedEffects.AdapterShape.PortWithIo.<init>
+jvm ratchets.bytecode.MixedEffects.Construction case class
+jvm ratchets.bytecode.MixedEffects.Construction.<init>(typeName: String, path: String, line: Int, method: String, reaches: String)
+jvm ratchets.bytecode.MixedEffects.Construction.row: String
+jvm ratchets.bytecode.MixedEffects.Constructors: Set[String]
+jvm ratchets.bytecode.MixedEffects.EntryRole enum
+jvm ratchets.bytecode.MixedEffects.EntryRole.<init>
+jvm ratchets.bytecode.MixedEffects.EntryRole.Plain case
+jvm ratchets.bytecode.MixedEffects.EntryRole.Stamping case
+jvm ratchets.bytecode.MixedEffects.LifecycleMethods: Set[String]
+jvm ratchets.bytecode.MixedEffects.RequestPrefix: _
+jvm ratchets.bytecode.MixedEffects.Rules case class
+jvm ratchets.bytecode.MixedEffects.Rules object
+jvm ratchets.bytecode.MixedEffects.Rules.<init>(adapters: Seq[String], roots: Seq[String], taskArmers: Set[String] = _, routeBuilderPrefixes: Seq[String] = _, knowledge: Knowledge = _, adapterShapes: Set[AdapterShape] = _, siteRules: Set[SiteRule] = _)
+jvm ratchets.bytecode.MixedEffects.Rules.isAdapter(path: String): Boolean
+jvm ratchets.bytecode.MixedEffects.Rules.isRoot(path: String): Boolean
+jvm ratchets.bytecode.MixedEffects.Rules.judge: Judge
+jvm ratchets.bytecode.MixedEffects.Rules.parse(lines: Seq[String]): Rules
+jvm ratchets.bytecode.MixedEffects.Rules.routeBuilders: Seq[String]
+jvm ratchets.bytecode.MixedEffects.Serving: _
+jvm ratchets.bytecode.MixedEffects.Site case class
+jvm ratchets.bytecode.MixedEffects.Site.<init>(path: String, line: Int, method: String, reaches: String, entry: String = _, entryRole: EntryRole = _, task: String = _, operands: String = _)
+jvm ratchets.bytecode.MixedEffects.Site.row: String
+jvm ratchets.bytecode.MixedEffects.SiteRule enum
+jvm ratchets.bytecode.MixedEffects.SiteRule.<init>(val name: String)
+jvm ratchets.bytecode.MixedEffects.SiteRule.BridgedTaskBodies case
+jvm ratchets.bytecode.MixedEffects.SiteRule.BridgedTaskBodies.<init>
+jvm ratchets.bytecode.MixedEffects.SiteRule.BuiltLambdas case
+jvm ratchets.bytecode.MixedEffects.SiteRule.BuiltLambdas.<init>
+jvm ratchets.bytecode.MixedEffects.SiteRule.TypedThunks case
+jvm ratchets.bytecode.MixedEffects.SiteRule.TypedThunks.<init>
+jvm ratchets.bytecode.MixedEffects.Source case class
+jvm ratchets.bytecode.MixedEffects.Source.<init>(path: String, classes: Seq[ClassReferences.Compiled])
+jvm ratchets.bytecode.MixedEffects.calledName(reaches: String): String
+jvm ratchets.bytecode.MixedEffects.constructionSites(sources: Seq[Source], rules: Rules): Seq[Construction]
+jvm ratchets.bytecode.MixedEffects.entryOf(reaches: String, adapter: String => Boolean): String
+jvm ratchets.bytecode.MixedEffects.isClockCall(call: String): Boolean
+jvm ratchets.bytecode.MixedEffects.isLoudLog(call: String, knowledge: Knowledge): Boolean
+jvm ratchets.bytecode.MixedEffects.isRouteBuilder(call: String, ownPrefixes: Seq[String]): Boolean
+jvm ratchets.bytecode.MixedEffects.requestOf(method: String, steps: Seq[String], handlers: Set[String], routePrefixes: Seq[String]): String
+jvm ratchets.bytecode.MixedEffects.shapedAdapters(sources: Seq[Source], rules: Rules): Set[String]
+jvm ratchets.bytecode.MixedEffects.sites(sources: Seq[Source], rules: Rules): Seq[Site]
+jvm ratchets.bytecode.MixedEffects.skippedTypes(sources: Seq[Source], of: String => Boolean): Set[String]
+jvm ratchets.bytecode.MixedEffects.taskOf(method: String, steps: Seq[String], taskBodies: Set[String]): String
+jvm ratchets.bytecode.MixedEffects.topOf(binary: String): String
+jvm ratchets.bytecode.WrittenCode object
+jvm ratchets.bytecode.WrittenCode.Language enum
+jvm ratchets.bytecode.WrittenCode.Language object
+jvm ratchets.bytecode.WrittenCode.Language.<init>
+jvm ratchets.bytecode.WrittenCode.Language.Java case
+jvm ratchets.bytecode.WrittenCode.Language.Scala case
+jvm ratchets.bytecode.WrittenCode.Language.of(file: String): Language
+jvm ratchets.bytecode.WrittenCode.Logic case class
+jvm ratchets.bytecode.WrittenCode.Logic.<init>(methods: Int, decisions: Int)
+jvm ratchets.bytecode.WrittenCode.Source class
+jvm ratchets.bytecode.WrittenCode.Source.<init>(text: String, language: Language = _)
+jvm ratchets.bytecode.WrittenCode.Source.decisionsOn(line: Int): Int
+jvm ratchets.bytecode.WrittenCode.Source.defines(method: String): Boolean
+jvm ratchets.bytecode.WrittenCode.Source.hasOpaqueAlias: Boolean
+jvm ratchets.bytecode.WrittenCode.Source.names: Set[String]
+jvm ratchets.bytecode.WrittenCode.Source.values: Set[String]
+jvm ratchets.bytecode.WrittenCode.blanked(text: String): String
+jvm ratchets.bytecode.WrittenCode.logic(source: Source, classes: Seq[ClassReferences.Compiled]): Logic
+jvm ratchets.bytecode.WrittenCode.wrappedValues(source: Source, tops: Set[String], classes: Seq[ClassReferences.Compiled]): Set[String]
+jvm ratchets.config.AbstractnessBase enum
+jvm ratchets.config.AbstractnessBase.<init>
+jvm ratchets.config.AbstractnessBase.Collaborators case
+jvm ratchets.config.AbstractnessBase.Types case
+jvm ratchets.config.ExceptionTable object
+jvm ratchets.config.ExceptionTable.Layout enum
+jvm ratchets.config.ExceptionTable.Layout.<init>
+jvm ratchets.config.ExceptionTable.Layout.Limited case
+jvm ratchets.config.ExceptionTable.Layout.Presence case
+jvm ratchets.config.ExceptionTable.Row case class
+jvm ratchets.config.ExceptionTable.Row.<init>(kind: String, key: String, added: String, why: String, limit: Option[String], line: Int)
+jvm ratchets.config.ExceptionTable.isDate(text: String): Boolean
+jvm ratchets.config.ExceptionTable.parse(file: String, lines: Seq[String], layout: Layout): Seq[Row]
+jvm ratchets.config.ExceptionTable.read(file: String, lines: Seq[String], layout: Layout): (Seq[Row], Seq[String])
+jvm ratchets.config.Knowledge case class
+jvm ratchets.config.Knowledge object
+jvm ratchets.config.Knowledge.++(other: Knowledge): Knowledge
+jvm ratchets.config.Knowledge.<init>(profiles: Seq[String], statefulTypes: Seq[String], collaboratorParents: Seq[String], effectCalls: Seq[String], logCalls: Seq[String], clientCalls: Seq[String], driverRuns: Seq[Knowledge.DriverRun], dynamicRuns: Seq[String], routeBuilders: Seq[String], environmentTouches: Seq[String], sql: Knowledge.SqlNames, endpoints: Knowledge.EndpointNames, requestBuilders: Set[String], higherOrder: Set[String], json: Knowledge.JsonNames = _)
+jvm ratchets.config.Knowledge.AlwaysOn: _
+jvm ratchets.config.Knowledge.Base: Knowledge
+jvm ratchets.config.Knowledge.DriverRun case class
+jvm ratchets.config.Knowledge.DriverRun.<init>(owner: String, methods: Seq[String])
+jvm ratchets.config.Knowledge.DriverRun.runs(callOwner: String, name: String): Boolean
+jvm ratchets.config.Knowledge.EndpointNames case class
+jvm ratchets.config.Knowledge.EndpointNames.<init>(names: Set[String], suffixes: Seq[String], qualifiers: Set[String])
+jvm ratchets.config.Knowledge.EndpointNames.matches(name: String): Boolean
+jvm ratchets.config.Knowledge.JsonNames case class
+jvm ratchets.config.Knowledge.JsonNames object
+jvm ratchets.config.Knowledge.JsonNames.++(other: JsonNames): JsonNames
+jvm ratchets.config.Knowledge.JsonNames.<init>(lookups: Set[String], pathRoots: Set[String], nodeTypes: Set[String], nodeExtractors: Set[String], decodes: Set[String], decoderTypes: Set[String], decoderMethods: Set[String], parses: Set[(String, String)])
+jvm ratchets.config.Knowledge.JsonNames.Empty: JsonNames
+jvm ratchets.config.Knowledge.JsonNames.enabled: Boolean
+jvm ratchets.config.Knowledge.SqlNames case class
+jvm ratchets.config.Knowledge.SqlNames.<init>(quote: Set[String], lift: Set[String])
+jvm ratchets.config.Knowledge.driverOwners: Seq[String]
+jvm ratchets.config.Knowledge.isDriverRun(call: String): Boolean
+jvm ratchets.config.Knowledge.of(names: Seq[String]): Knowledge
+jvm ratchets.config.Knowledge.parse(name: String, lines: Seq[String]): Knowledge
+jvm ratchets.config.Knowledge.profile(name: String): Knowledge
+jvm ratchets.config.MeasureRules case class
+jvm ratchets.config.MeasureRules object
+jvm ratchets.config.MeasureRules.<init>(rootPackage: Option[String], controllerType: Option[String], routeInterpreter: Option[String], noAuthRouteInterpreter: Option[String], profiles: Seq[String] = _, excludedModules: Seq[String] = _, testKitModules: Seq[String] = _, wireModuleSuffixes: Seq[String] = _, wirePathContains: Seq[String] = _, wirePathSuffixes: Seq[String] = _, notEntityIdNames: Set[String] = _, totalGetHolders: Seq[String] = _, abstractness: AbstractnessBase = _, idNames: Set[String] = _, testTrees: Seq[String] = _, testMethodLines: Option[Int] = _, parametersRule: ParametersRule = _)
+jvm ratchets.config.MeasureRules.Empty: MeasureRules
+jvm ratchets.config.MeasureRules.controllers: Option[(String, String, String)]
+jvm ratchets.config.MeasureRules.isWireSource(path: String): Boolean
+jvm ratchets.config.MeasureRules.knowledge: Knowledge
+jvm ratchets.config.MeasureRules.parse(lines: Seq[String]): MeasureRules
+jvm ratchets.config.MeasureRules.root: String
+jvm ratchets.config.ParametersRule enum
+jvm ratchets.config.ParametersRule.<init>
+jvm ratchets.config.ParametersRule.Collaborators case
+jvm ratchets.config.ParametersRule.Dependencies case
+jvm ratchets.config.TsvRows object
+jvm ratchets.config.TsvRows.numbered(lines: Seq[String]): Seq[(Seq[String], Int)]
+jvm ratchets.config.TsvRows.of(lines: Seq[String]): Seq[Seq[String]]
+jvm ratchets.quality.Clones object
+jvm ratchets.quality.Clones.Copy case class
+jvm ratchets.quality.Clones.Copy.<init>(path: String, startLine: Int, endLine: Int, startColumn: Int, endColumn: Int)
+jvm ratchets.quality.Clones.Group case class
+jvm ratchets.quality.Clones.Group.<init>(tokens: Int, lines: Int, copies: Seq[Copy])
+jvm ratchets.quality.Clones.Group.files: Seq[String]
+jvm ratchets.quality.Clones.MinimumTokens: _
+jvm ratchets.quality.Clones.of(sources: Seq[(String, String)], minimumTokens: Int = _): Seq[Group]
+jvm ratchets.quality.Clones.rows(groups: Seq[Group]): Seq[(String, Int)]
+jvm ratchets.quality.Clones.withoutImports(text: String): String
+jvm ratchets.quality.ConstructionIo object
+jvm ratchets.quality.ConstructionIo.Site case class
+jvm ratchets.quality.ConstructionIo.Site.<init>(path: String, typeName: String, line: Int, method: String, reaches: String)
+jvm ratchets.quality.ConstructionIo.Site.key: String
+jvm ratchets.quality.ConstructionIo.counted(sites: Seq[Site]): Seq[(String, Int)]
+jvm ratchets.quality.ConstructionIo.explained(sites: Seq[Site]): Seq[String]
+jvm ratchets.quality.ConstructionIo.report(sites: Seq[Site]): Seq[String]
+jvm ratchets.quality.ConstructionIo.rows(sites: Seq[Site]): Seq[String]
+jvm ratchets.quality.ConstructionIo.sites(lines: Seq[String]): Seq[Site]
+jvm ratchets.quality.ConstructionIo.sourceName(binary: String): String
+jvm ratchets.quality.DataTables object
+jvm ratchets.quality.DataTables.DeclaredPath: String
+jvm ratchets.quality.DataTables.Presence enum
+jvm ratchets.quality.DataTables.Presence.<init>
+jvm ratchets.quality.DataTables.Presence.Found case
+jvm ratchets.quality.DataTables.Presence.Missing case
+jvm ratchets.quality.DataTables.Verdict case class
+jvm ratchets.quality.DataTables.Verdict.<init>(key: String, startLine: Int, endLine: Int, offence: Option[Int], presence: Presence = _)
+jvm ratchets.quality.DataTables.Verdict.isData: Boolean
+jvm ratchets.quality.DataTables.Verdict.lines: Int
+jvm ratchets.quality.DataTables.declared(root: Path): Set[String]
+jvm ratchets.quality.DataTables.of(path: String, text: String, keys: Set[String]): Seq[Verdict]
+jvm ratchets.quality.DataTables.offence(rhs: Tree): Option[Int]
+jvm ratchets.quality.EffectMeasures case class
+jvm ratchets.quality.EffectMeasures object
+jvm ratchets.quality.EffectMeasures.<init>(rows: Seq[String], explained: Seq[String], report: Seq[String])
+jvm ratchets.quality.EffectMeasures.RulesTable: _
+jvm ratchets.quality.EffectMeasures.of(root: Path, sources: Seq[QualityReport.SourceFile], measured: Map[String, Seq[QualityReport.Measured]], effects: Path, touchesFile: Path): EffectMeasures
+jvm ratchets.quality.EffectTouches object
+jvm ratchets.quality.EffectTouches.Touch case class
+jvm ratchets.quality.EffectTouches.Touch.<init>(path: String, line: Int, kind: String, call: String)
+jvm ratchets.quality.EffectTouches.explained(touches: Seq[Touch]): Seq[String]
+jvm ratchets.quality.EffectTouches.parse(lines: Seq[String]): Seq[Touch]
+jvm ratchets.quality.EffectTouches.rows(touches: Seq[Touch]): Seq[String]
+jvm ratchets.quality.Families object
+jvm ratchets.quality.Families.BypassWeight: _
+jvm ratchets.quality.Families.CloneTokens: _
+jvm ratchets.quality.Families.ComponentKinds: Seq[String]
+jvm ratchets.quality.Families.Concept case class
+jvm ratchets.quality.Families.Concept.<init>(name: String, copies: Seq[(TypeDef, Helper)])
+jvm ratchets.quality.Families.Concept.members: Seq[TypeDef]
+jvm ratchets.quality.Families.DensityFloor: _
+jvm ratchets.quality.Families.Drift case class
+jvm ratchets.quality.Families.Drift.<init>(shape: String, fakes: Seq[TypeDef], production: Seq[TypeDef])
+jvm ratchets.quality.Families.Family case class
+jvm ratchets.quality.Families.Family.<init>(root: TypeDef, bases: Seq[TypeDef], members: Seq[TypeDef], contract: Set[String])
+jvm ratchets.quality.Families.Health case class
+jvm ratchets.quality.Families.Health.<init>(family: Family, clones: Seq[SharedClone], concepts: Seq[Concept], bypassing: Seq[TypeDef], forwardingBases: Seq[TypeDef], overLimit: Seq[(TypeDef, OverLimit)], drifting: Seq[Drift], wrapping: Seq[TypeDef])
+jvm ratchets.quality.Families.Health.bypassShare: Double
+jvm ratchets.quality.Families.Health.cloneCount: Int
+jvm ratchets.quality.Families.Health.components: Seq[(String, Int)]
+jvm ratchets.quality.Families.Health.conceptCount: Int
+jvm ratchets.quality.Families.Health.contributions: Seq[(String, Double)]
+jvm ratchets.quality.Families.Health.dominant: Option[String]
+jvm ratchets.quality.Families.Health.drift: Int
+jvm ratchets.quality.Families.Health.judged: Int
+jvm ratchets.quality.Families.Health.members: Int
+jvm ratchets.quality.Families.Health.points: Seq[(String, Int)]
+jvm ratchets.quality.Families.Health.production: Int
+jvm ratchets.quality.Families.Health.scenario: Int
+jvm ratchets.quality.Families.Health.score: Int
+jvm ratchets.quality.Families.Health.smell: Int
+jvm ratchets.quality.Families.Helper case class
+jvm ratchets.quality.Families.Helper.<init>(name: String, line: Int, endLine: Int, tokens: Seq[String])
+jvm ratchets.quality.Families.HelperTokens: _
+jvm ratchets.quality.Families.Limits case class
+jvm ratchets.quality.Families.Limits object
+jvm ratchets.quality.Families.Limits.<init>(minimum: Int, minimumCloned: Int, score: Int)
+jvm ratchets.quality.Families.Limits.Default: Limits
+jvm ratchets.quality.Families.MemberCopy case class
+jvm ratchets.quality.Families.MemberCopy.<init>(member: TypeDef, from: Place, until: Place, skipped: Set[Int])
+jvm ratchets.quality.Families.MemberCopy.endLine: Int
+jvm ratchets.quality.Families.MemberCopy.holdsLogic: Boolean
+jvm ratchets.quality.Families.MemberCopy.startLine: Int
+jvm ratchets.quality.Families.Openness enum
+jvm ratchets.quality.Families.Openness.<init>
+jvm ratchets.quality.Families.Openness.Closed case
+jvm ratchets.quality.Families.Openness.Open case
+jvm ratchets.quality.Families.Origin enum
+jvm ratchets.quality.Families.Origin.<init>
+jvm ratchets.quality.Families.Origin.Production case
+jvm ratchets.quality.Families.Origin.Test case
+jvm ratchets.quality.Families.OverLimit case class
+jvm ratchets.quality.Families.OverLimit.<init>(name: String, line: Int, what: String)
+jvm ratchets.quality.Families.PerMembers: _
+jvm ratchets.quality.Families.Place case class
+jvm ratchets.quality.Families.Place.<init>(line: Int, column: Int)
+jvm ratchets.quality.Families.Place.isBefore(other: Place): Boolean
+jvm ratchets.quality.Families.PointMarker: _
+jvm ratchets.quality.Families.RegistryShare: _
+jvm ratchets.quality.Families.Resolver class
+jvm ratchets.quality.Families.Resolver.<init>(types: Seq[TypeDef])
+jvm ratchets.quality.Families.Resolver.resolve(written: String, from: TypeDef): Option[TypeDef]
+jvm ratchets.quality.Families.SameMembers: _
+jvm ratchets.quality.Families.Shape enum
+jvm ratchets.quality.Families.Shape.<init>
+jvm ratchets.quality.Families.Shape.AbstractClass case
+jvm ratchets.quality.Families.Shape.Anonymous case
+jvm ratchets.quality.Families.Shape.ConcreteClass case
+jvm ratchets.quality.Families.Shape.ObjectDef case
+jvm ratchets.quality.Families.Shape.Trait case
+jvm ratchets.quality.Families.Shape.isAbstract: Boolean
+jvm ratchets.quality.Families.SharedClone case class
+jvm ratchets.quality.Families.SharedClone.<init>(tokens: Int, copies: Seq[MemberCopy])
+jvm ratchets.quality.Families.SharedClone.holdsLogic: Boolean
+jvm ratchets.quality.Families.SharedClone.members: Seq[TypeDef]
+jvm ratchets.quality.Families.Similar: _
+jvm ratchets.quality.Families.Source case class
+jvm ratchets.quality.Families.Source.<init>(path: String, text: String, production: Boolean)
+jvm ratchets.quality.Families.TypeDef case class
+jvm ratchets.quality.Families.TypeDef.<init>(id: String, name: String, scope: Seq[String], path: String, startLine: Int, endLine: Int, shape: Shape, openness: Openness, origin: Origin, parents: Seq[String], wrapped: Seq[String], abstractMembers: Int, declared: Set[String], helpers: Seq[Helper], overLimit: Seq[OverLimit], imports: Seq[String], defs: Int, logic: Seq[Place], pointBlocks: Seq[Seq[Int]])
+jvm ratchets.quality.Families.TypeDef.logicLines: Seq[Int]
+jvm ratchets.quality.Families.TypeDef.pointLines: Set[Int]
+jvm ratchets.quality.Families.TypeDef.production: Boolean
+jvm ratchets.quality.Families.TypeDef.scenario: Boolean
+jvm ratchets.quality.Families.TypeDef.where: String
+jvm ratchets.quality.Families.Weights: Map[String, Int]
+jvm ratchets.quality.Families.conceptsOf(types: Seq[TypeDef], contract: Set[String]): Seq[Concept]
+jvm ratchets.quality.Families.deduplicated(healths: Seq[Health]): Seq[Health]
+jvm ratchets.quality.Families.families(types: Seq[TypeDef]): Seq[Family]
+jvm ratchets.quality.Families.health(family: Family, sources: Map[String, String], clonesOf: Seq[(String, String)] => Seq[Clones.Group]): Health
+jvm ratchets.quality.Families.isPointMarker(call: Term.Apply): Boolean
+jvm ratchets.quality.Families.isRegistry(f: Family): Boolean
+jvm ratchets.quality.Families.logicPlaces(body: Tree): Seq[Place]
+jvm ratchets.quality.Families.measure(sources: Seq[Source], parse: Seq[Source] => Seq[(Source, Either[String, Seq[TypeDef]])]): (Seq[Health], Seq[String])
+jvm ratchets.quality.Families.measureWith(all: Seq[(Source, Either[String, Seq[TypeDef]])]): (Seq[Health], Seq[String])
+jvm ratchets.quality.Families.measured(h: Health, limits: Limits): Boolean
+jvm ratchets.quality.Families.merged(groups: Seq[SharedClone]): Seq[SharedClone]
+jvm ratchets.quality.Families.normalised(name: String): String
+jvm ratchets.quality.Families.past(healths: Seq[Health], limits: Limits): Seq[Health]
+jvm ratchets.quality.Families.pointBlocks(body: Tree): Seq[Seq[Int]]
+jvm ratchets.quality.Families.productionRead(sources: Seq[QualityReport.SourceFile], trees: Map[String, Tree], sql: Knowledge.SqlNames): Seq[(Source, Either[String, Seq[TypeDef]])]
+jvm ratchets.quality.Families.ranked(healths: Seq[Health], limits: Limits): Seq[Health]
+jvm ratchets.quality.Families.read(source: Source, sql: Knowledge.SqlNames): Either[String, Seq[TypeDef]]
+jvm ratchets.quality.Families.readAll(sources: Seq[Source], sql: Knowledge.SqlNames): Seq[(Source, Either[String, Seq[TypeDef]])]
+jvm ratchets.quality.Families.rows(healths: Seq[Health], limits: Limits): Seq[String]
+jvm ratchets.quality.Families.similarity(a: Seq[String], b: Seq[String]): Double
+jvm ratchets.quality.Families.sources(root: Path, rules: MeasureRules): Seq[Source]
+jvm ratchets.quality.Families.testRead(sources: Seq[QualityReport.SourceFile], sql: Knowledge.SqlNames): Seq[(Source, Either[String, Seq[TypeDef]])]
+jvm ratchets.quality.Families.typesOf(source: Source, tree: Tree, sql: Knowledge.SqlNames): Seq[TypeDef]
+jvm ratchets.quality.FamiliesRun object
 jvm ratchets.quality.FamiliesRun.main --explain --report --root --rows --top
+jvm ratchets.quality.FamiliesRun.main(args: Array[String]): Unit
+jvm ratchets.quality.FamilyReport object
+jvm ratchets.quality.FamilyReport.Contributors: _
+jvm ratchets.quality.FamilyReport.Shown: _
+jvm ratchets.quality.FamilyReport.breakdown(h: Health, minimum: Int): Seq[Health]
+jvm ratchets.quality.FamilyReport.contributors(h: Health): Seq[(TypeDef, Int)]
+jvm ratchets.quality.FamilyReport.explained(healths: Seq[Health], limits: Limits): Seq[String]
+jvm ratchets.quality.FamilyReport.label(t: TypeDef): String
+jvm ratchets.quality.FamilyReport.pastLines(healths: Seq[Health], limits: Limits): Seq[String]
+jvm ratchets.quality.FamilyReport.report(healths: Seq[Health], limits: Limits, shown: Int): Seq[String]
+jvm ratchets.quality.FamilyReport.said(kind: String): String
+jvm ratchets.quality.FamilyReport.why(h: Health): String
+jvm ratchets.quality.HandJson object
+jvm ratchets.quality.HandJson.explained(handJson: Map[String, Seq[Safety.Finding]]): Seq[String]
+jvm ratchets.quality.HandJson.of(tree: Tree, names: JsonNames): Seq[Safety.Finding]
+jvm ratchets.quality.HandJson.rows(handJson: Map[String, Seq[Safety.Finding]], names: JsonNames): Seq[String]
+jvm ratchets.quality.JsonCursors object
+jvm ratchets.quality.JsonCursors.explained(jsonCursors: Map[String, Seq[Safety.Finding]]): Seq[String]
+jvm ratchets.quality.JsonCursors.of(tree: Tree): Seq[Safety.Finding]
+jvm ratchets.quality.JsonCursors.rows(jsonCursors: Map[String, Seq[Safety.Finding]]): Seq[String]
+jvm ratchets.quality.ListAppends object
+jvm ratchets.quality.ListAppends.AppendCalls: Set[String]
+jvm ratchets.quality.ListAppends.ConcatenateCalls: Set[String]
+jvm ratchets.quality.ListAppends.Hit case class
+jvm ratchets.quality.ListAppends.Hit.<init>(path: String, line: Int, call: String)
+jvm ratchets.quality.ListAppends.Module case class
+jvm ratchets.quality.ListAppends.Module.<init>(name: String, classDirectories: Seq[Path], classpath: Seq[Path])
+jvm ratchets.quality.ListAppends.Result case class
+jvm ratchets.quality.ListAppends.Result.<init>(hits: Seq[Hit], tastyFiles: Int)
+jvm ratchets.quality.ListAppends.explained(result: Result): Seq[String]
+jvm ratchets.quality.ListAppends.of(root: Path, modules: Seq[Module], excluded: Set[String]): Result
+jvm ratchets.quality.ListAppends.parseModules(lines: Seq[String]): Seq[Module]
+jvm ratchets.quality.ListAppends.rows(result: Result): Seq[String]
+jvm ratchets.quality.ListEmpties object
+jvm ratchets.quality.ListEmpties.explained(hits: Seq[Hit]): Seq[String]
+jvm ratchets.quality.ListEmpties.of(sources: Seq[(String, String)]): Seq[Hit]
+jvm ratchets.quality.ListEmpties.rows(sources: Int, hits: Seq[Hit]): Seq[String]
+jvm ratchets.quality.MethodMeasures object
+jvm ratchets.quality.MethodMeasures.Decision case class
+jvm ratchets.quality.MethodMeasures.Decision.<init>(line: Int, what: String)
+jvm ratchets.quality.MethodMeasures.DestructuringCase: _
+jvm ratchets.quality.MethodMeasures.Method case class
+jvm ratchets.quality.MethodMeasures.Method.<init>(owner: String, name: String, startLine: Int, endLine: Int, cognitive: Int, cyclomatic: Int, innerDefs: Int, swallowed: Seq[Safety.Finding] = _, signature: Safety.Signature = _, dispatch: Seq[ThinDispatch.Head] = _, decisions: Seq[Decision] = _, operators: Seq[ThinDispatch.Head] = _)
+jvm ratchets.quality.MethodMeasures.Method.lines: Int
+jvm ratchets.quality.MethodMeasures.Method.qualifiedName: String
+jvm ratchets.quality.MethodMeasures.methods(tree: Tree, sql: Knowledge.SqlNames): Seq[Method]
+jvm ratchets.quality.MethodMeasures.of(path: String, text: String, sql: Knowledge.SqlNames = _): Either[String, Seq[Method]]
+jvm ratchets.quality.MethodMeasures.parse(path: String, text: String): Either[String, Source]
+jvm ratchets.quality.MethodSpans object
+jvm ratchets.quality.MethodSpans.Span case class
+jvm ratchets.quality.MethodSpans.Span.<init>(path: String, key: String, startLine: Int, endLine: Int)
+jvm ratchets.quality.MethodSpans.Span.row: String
 jvm ratchets.quality.MethodSpans.main --out --root
+jvm ratchets.quality.MethodSpans.main(args: Array[String]): Unit
+jvm ratchets.quality.MethodSpans.of(path: String, text: String): Either[String, Seq[Span]]
+jvm ratchets.quality.MixedChains object
+jvm ratchets.quality.MixedChains.ChainRoot case class
+jvm ratchets.quality.MixedChains.ChainRoot.<init>(key: String, weight: Int, reads: Seq[(String, MixedSite)])
+jvm ratchets.quality.MixedChains.ChainRoot.row: (String, Int)
+jvm ratchets.quality.MixedChains.ChainRule case class
+jvm ratchets.quality.MixedChains.ChainRule.<init>(picked: MixedSite => Boolean, source: MixedSite => String, perLine: MixedSite => Any, weight: Set[Leaf] => Int, byLine: Boolean, tasks: Boolean)
+jvm ratchets.quality.MixedChains.Serving: _
+jvm ratchets.quality.MixedChains.chainRoots(measured: Map[String, Seq[QualityReport.Measured]], sites: Seq[MixedSite], rule: ChainRule): Seq[ChainRoot]
+jvm ratchets.quality.MixedChains.holding(measured: Map[String, Seq[QualityReport.Measured]], site: MixedSite): Option[QualityReport.Measured]
+jvm ratchets.quality.MixedDecisions object
+jvm ratchets.quality.MixedDecisions.CollectionTypes: Set[String]
+jvm ratchets.quality.MixedDecisions.Declared case class
+jvm ratchets.quality.MixedDecisions.Declared object
+jvm ratchets.quality.MixedDecisions.Declared.<init>(optionDefs: Set[String], owners: Set[String])
+jvm ratchets.quality.MixedDecisions.Declared.Nothing: Declared
+jvm ratchets.quality.MixedDecisions.Declared.in(tree: Tree): Declared
+jvm ratchets.quality.MixedDecisions.OptionalFor: _
+jvm ratchets.quality.MixedDecisions.Reading class
+jvm ratchets.quality.MixedDecisions.Reading.<init>(typed: Map[String, Type], bound: Map[String, Term], declared: Declared)
+jvm ratchets.quality.MixedDecisions.Reading.sequences(f: Term.ForYield): Boolean
+jvm ratchets.quality.MixedDecisions.Reading.single(f: Term.For): Boolean
+jvm ratchets.quality.MixedDecisions.SequencingFor: _
+jvm ratchets.quality.MixedDecisions.SqlPredicatePrefix: _
+jvm ratchets.quality.MixedDecisions.TwoArmCase: _
+jvm ratchets.quality.MixedDecisions.TypeTestCase: _
+jvm ratchets.quality.MixedDecisions.in(definition: Tree, declared: Declared = _): Reading
+jvm ratchets.quality.MixedDecisions.isSqlPredicate(what: String): Boolean
+jvm ratchets.quality.MixedDecisions.twoArms(cases: Seq[Case]): Boolean
+jvm ratchets.quality.MixedMethods object
+jvm ratchets.quality.MixedMethods.ClockReads: Seq[String]
+jvm ratchets.quality.MixedMethods.Mixed case class
+jvm ratchets.quality.MixedMethods.Mixed.<init>(key: String, path: String, line: Int, decisions: Int, site: MixedSite, held: Seq[MixedSite] = _, all: Seq[MethodMeasures.Decision] = _, dispatched: Seq[ThinDispatch.Head] = _)
+jvm ratchets.quality.MixedMethods.Mixed.module: String
+jvm ratchets.quality.MixedMethods.clockReadChains(measured: Map[String, Seq[QualityReport.Measured]], sites: Seq[MixedSite], allowed: Set[(String, Int)] = _): Seq[ChainRoot]
+jvm ratchets.quality.MixedMethods.clockReadRows(reads: Seq[(String, Int)]): Seq[String]
+jvm ratchets.quality.MixedMethods.clockReads(measured: Map[String, Seq[QualityReport.Measured]], sites: Seq[MixedSite], allowed: Set[(String, Int)] = _): Seq[(String, Int)]
+jvm ratchets.quality.MixedMethods.distinctAcrossUnits(a: MixedSite, b: MixedSite): Boolean
+jvm ratchets.quality.MixedMethods.distinctWithinUnit(a: MixedSite, b: MixedSite): Boolean
+jvm ratchets.quality.MixedMethods.explained(mixed: Seq[Mixed], clock: Seq[ChainRoot], repeats: Seq[ChainRoot]): Seq[String]
+jvm ratchets.quality.MixedMethods.of(measured: Map[String, Seq[QualityReport.Measured]], allSites: Seq[MixedSite], threshold: Int): Seq[Mixed]
+jvm ratchets.quality.MixedMethods.readsClock(site: MixedSite): Boolean
+jvm ratchets.quality.MixedMethods.readsSource(site: MixedSite): Boolean
+jvm ratchets.quality.MixedMethods.repeatReadChains(measured: Map[String, Seq[QualityReport.Measured]], sites: Seq[MixedSite], allowed: Set[(String, Int)] = _): Seq[ChainRoot]
+jvm ratchets.quality.MixedMethods.repeatReadRows(reads: Seq[(String, Int)]): Seq[String]
+jvm ratchets.quality.MixedMethods.repeatReads(measured: Map[String, Seq[QualityReport.Measured]], sites: Seq[MixedSite], allowed: Set[(String, Int)] = _): Seq[(String, Int)]
+jvm ratchets.quality.MixedMethods.report(mixed: Seq[Mixed], threshold: Int): Seq[String]
+jvm ratchets.quality.MixedMethods.rereadLines(path: String, text: String): Set[(String, Int)]
+jvm ratchets.quality.MixedMethods.rows(mixed: Seq[Mixed]): Seq[String]
+jvm ratchets.quality.MixedMethods.shortened(reaches: String): String
+jvm ratchets.quality.MixedMethods.sites(lines: Seq[String]): Seq[MixedSite]
+jvm ratchets.quality.MixedMethods.threshold(designRules: Seq[String]): Int
+jvm ratchets.quality.MixedSite case class
+jvm ratchets.quality.MixedSite.<init>(path: String, line: Int, method: String, reaches: String, entry: String = _, stamping: Boolean = _, task: String = _, operands: String = _)
+jvm ratchets.quality.OptionalBooleans object
+jvm ratchets.quality.OptionalBooleans.explained(hits: Seq[Hit]): Seq[String]
+jvm ratchets.quality.OptionalBooleans.of(sources: Seq[(String, String)]): Seq[Hit]
+jvm ratchets.quality.OptionalBooleans.rows(hits: Seq[Hit]): Seq[String]
+jvm ratchets.quality.PartialCalls object
+jvm ratchets.quality.PartialCalls.declaredNames(trees: Seq[Tree]): Set[String]
+jvm ratchets.quality.PartialCalls.of(tree: Tree, declared: Set[String], rules: MeasureRules): Seq[Safety.Finding]
+jvm ratchets.quality.PointMarkers object
+jvm ratchets.quality.PointMarkers.Finding case class
+jvm ratchets.quality.PointMarkers.Finding.<init>(path: String, line: Int, rule: Rule)
+jvm ratchets.quality.PointMarkers.Rule enum
+jvm ratchets.quality.PointMarkers.Rule.<init>(val says: String)
+jvm ratchets.quality.PointMarkers.Rule.LastStatement case
+jvm ratchets.quality.PointMarkers.Rule.LastStatement.<init>
+jvm ratchets.quality.PointMarkers.Rule.OnePerTest case
+jvm ratchets.quality.PointMarkers.Rule.OnePerTest.<init>
+jvm ratchets.quality.PointMarkers.explained(findings: Seq[Finding]): Seq[String]
+jvm ratchets.quality.PointMarkers.findingsIn(path: String, tree: Tree): Seq[Finding]
+jvm ratchets.quality.PointMarkers.of(sources: Seq[(String, String)]): Either[Seq[String], Seq[Finding]]
+jvm ratchets.quality.PointMarkers.rows(findings: Seq[Finding]): Seq[String]
+jvm ratchets.quality.PortDecorators object
+jvm ratchets.quality.PortDecorators.DeclaredPath: String
+jvm ratchets.quality.PortDecorators.Kinds: Seq[String]
+jvm ratchets.quality.PortDecorators.Port case class
+jvm ratchets.quality.PortDecorators.Port.<init>(traits: Seq[String], base: String, transports: Set[String], fakes: Set[String], constructors: Seq[(String, String)])
+jvm ratchets.quality.PortDecorators.Port.name: String
+jvm ratchets.quality.PortDecorators.Port.words: Seq[String]
+jvm ratchets.quality.PortDecorators.TestTrees: Seq[String]
+jvm ratchets.quality.PortDecorators.declared(root: Path): Seq[Port]
+jvm ratchets.quality.PortDecorators.explained(found: Map[String, Map[String, Seq[Safety.Finding]]]): Seq[String]
+jvm ratchets.quality.PortDecorators.measure(sources: Seq[SourceFile], ports: Seq[Port]): Map[String, Map[String, Seq[Safety.Finding]]]
+jvm ratchets.quality.PortDecorators.of(tree: Tree, ports: Seq[Port]): Map[String, Seq[Safety.Finding]]
+jvm ratchets.quality.PortDecorators.registry(designRules: Seq[String]): Seq[Port]
+jvm ratchets.quality.PortDecorators.rows(found: Map[String, Map[String, Seq[Safety.Finding]]]): Seq[String]
+jvm ratchets.quality.PortDecorators.sources(root: Path, rules: MeasureRules): Seq[SourceFile]
+jvm ratchets.quality.QualityReport object
+jvm ratchets.quality.QualityReport.FileLimits: Seq[(String, Int)]
+jvm ratchets.quality.QualityReport.Measured case class
+jvm ratchets.quality.QualityReport.Measured.<init>(key: String, method: MethodMeasures.Method)
+jvm ratchets.quality.QualityReport.Measurement case class
+jvm ratchets.quality.QualityReport.Measurement.<init>(methods: Map[String, Seq[Measured]], constructors: Map[String, Seq[(String, Safety.Constructor)]], partialCalls: Map[String, Seq[Safety.Finding]], stringIds: Map[String, Seq[Safety.Finding]], jsonCursors: Map[String, Seq[Safety.Finding]], trees: Map[String, scala.meta.Source], handJson: Map[String, Seq[Safety.Finding]] = _)
+jvm ratchets.quality.QualityReport.MethodLimits: Seq[(String, Int)]
+jvm ratchets.quality.QualityReport.SourceFile case class
+jvm ratchets.quality.QualityReport.SourceFile.<init>(path: String, text: String)
+jvm ratchets.quality.QualityReport.SourceFile.lineCount: Int
+jvm ratchets.quality.QualityReport.allSources(root: Path): Seq[SourceFile]
+jvm ratchets.quality.QualityReport.cloneReport(groups: Seq[Clones.Group]): Seq[String]
+jvm ratchets.quality.QualityReport.cloneRows(groups: Seq[Clones.Group]): Seq[String]
+jvm ratchets.quality.QualityReport.dataTables(sources: Seq[SourceFile], declared: Set[String]): Seq[DataTables.Verdict]
+jvm ratchets.quality.QualityReport.files(sources: Seq[SourceFile], measured: Map[String, Seq[Measured]]): Seq[String]
+jvm ratchets.quality.QualityReport.keyed(path: String, methods: Seq[MethodMeasures.Method]): Seq[Measured]
+jvm ratchets.quality.QualityReport.keyedConstructors(path: String, constructors: Seq[Safety.Constructor]): Seq[(String, Safety.Constructor)]
 jvm ratchets.quality.QualityReport.main --collaborators --construction --effects --explain --files --report --root --rows --tasty-inputs --touches
+jvm ratchets.quality.QualityReport.main(args: Array[String]): Unit
+jvm ratchets.quality.QualityReport.measure(sources: Seq[SourceFile], rules: MeasureRules = _): Map[String, Seq[Measured]]
+jvm ratchets.quality.QualityReport.measureAll(sources: Seq[SourceFile], rules: MeasureRules = _, dataTypes: Option[Set[String]] = _): Measurement
+jvm ratchets.quality.QualityReport.measureRules(root: java.nio.file.Path): MeasureRules
+jvm ratchets.quality.QualityReport.parameterDataTypes(rules: MeasureRules, table: Option[Path]): Option[Set[String]]
+jvm ratchets.quality.QualityReport.productionFiles(root: Path, modules: Seq[Path], rules: MeasureRules): Seq[Path]
+jvm ratchets.quality.QualityReport.productionSources(root: Path, rules: MeasureRules): Seq[SourceFile]
+jvm ratchets.quality.QualityReport.read(root: Path, file: Path): SourceFile
+jvm ratchets.quality.QualityReport.report(sources: Seq[SourceFile], measured: Map[String, Seq[Measured]]): Seq[String]
+jvm ratchets.quality.QualityReport.rows(sources: Seq[SourceFile], measured: Map[String, Seq[Measured]], tables: Seq[DataTables.Verdict] = _): Seq[String]
+jvm ratchets.quality.QualityReport.scalaFiles(directory: Path): List[Path]
+jvm ratchets.quality.QualityReport.topLevel(root: Path): List[Path]
+jvm ratchets.quality.QualityReport.valueClassRows(result: ValueClassLambdas.Result): Seq[String]
+jvm ratchets.quality.RepoDecisions object
+jvm ratchets.quality.RepoDecisions.Heavy case class
+jvm ratchets.quality.RepoDecisions.Heavy.<init>(key: String, decisions: Int, all: Seq[MethodMeasures.Decision])
+jvm ratchets.quality.RepoDecisions.Heavy.path: String
+jvm ratchets.quality.RepoDecisions.Result case class
+jvm ratchets.quality.RepoDecisions.Result.<init>(scanned: Int, heavy: Seq[Heavy])
+jvm ratchets.quality.RepoDecisions.Rules case class
+jvm ratchets.quality.RepoDecisions.Rules object
+jvm ratchets.quality.RepoDecisions.Rules.<init>(repositories: Seq[String], threshold: Int)
+jvm ratchets.quality.RepoDecisions.Rules.isRepository(path: String): Boolean
+jvm ratchets.quality.RepoDecisions.Rules.parse(lines: Seq[String]): Rules
+jvm ratchets.quality.RepoDecisions.Rules.parseIfDeclared(lines: Seq[String]): Option[Rules]
+jvm ratchets.quality.RepoDecisions.explained(result: Result): Seq[String]
+jvm ratchets.quality.RepoDecisions.of(measured: Map[String, Seq[QualityReport.Measured]], rules: Rules): Result
+jvm ratchets.quality.RepoDecisions.rows(result: Result): Seq[String]
+jvm ratchets.quality.Safety object
+jvm ratchets.quality.Safety.Constructor case class
+jvm ratchets.quality.Safety.Constructor.<init>(owner: String, line: Int, signature: Signature)
+jvm ratchets.quality.Safety.Finding case class
+jvm ratchets.quality.Safety.Finding.<init>(line: Int, what: String)
+jvm ratchets.quality.Safety.Signature case class
+jvm ratchets.quality.Safety.Signature object
+jvm ratchets.quality.Safety.Signature.<init>(parameters: Int, booleans: Seq[Finding])
+jvm ratchets.quality.Safety.Signature.Empty: Signature
+jvm ratchets.quality.Safety.constructors(tree: Tree, dataTypes: Option[Set[String]] = _): Seq[Constructor]
+jvm ratchets.quality.Safety.dataAliases(tree: Tree, data: Set[String]): Set[String]
+jvm ratchets.quality.Safety.dependenciesOnly(params: Seq[Term.Param]): Boolean
+jvm ratchets.quality.Safety.signatureOf(d: Defn.Def): Signature
+jvm ratchets.quality.Safety.swallowed(body: Tree): Seq[Finding]
+jvm ratchets.quality.SafetyRows object
+jvm ratchets.quality.SafetyRows.Counted case class
+jvm ratchets.quality.SafetyRows.Counted.<init>(kind: String, key: String, path: String, found: Seq[Safety.Finding], value: Int)
+jvm ratchets.quality.SafetyRows.Limits: Seq[(String, Int)]
+jvm ratchets.quality.SafetyRows.ParameterLimit: _
+jvm ratchets.quality.SafetyRows.counted(m: QualityReport.Measurement): Seq[Counted]
+jvm ratchets.quality.SafetyRows.explained(m: QualityReport.Measurement): Seq[String]
+jvm ratchets.quality.SafetyRows.perSource(kind: String, found: Map[String, Seq[Safety.Finding]]): Seq[String]
+jvm ratchets.quality.SafetyRows.perSourceExplained(kind: String, found: Map[String, Seq[Safety.Finding]]): Seq[String]
+jvm ratchets.quality.SafetyRows.rows(m: QualityReport.Measurement): Seq[String]
+jvm ratchets.quality.SourceHits object
+jvm ratchets.quality.SourceHits.Hit case class
+jvm ratchets.quality.SourceHits.Hit.<init>(path: String, line: Int, written: String)
+jvm ratchets.quality.SourceHits.countRows(measure: String, hits: Seq[Hit]): Seq[String]
+jvm ratchets.quality.SourceHits.explained(measure: String, hits: Seq[Hit]): Seq[String]
+jvm ratchets.quality.SourceHits.in(measure: String, sources: Seq[(String, String)])(find: (String, Tree) => Seq[Hit]): Seq[Hit]
+jvm ratchets.quality.TestCloneText object
+jvm ratchets.quality.TestCloneText.Code class
+jvm ratchets.quality.TestCloneText.Code object
+jvm ratchets.quality.TestCloneText.Code.<init>(val text: String, masked: Array[Char])
+jvm ratchets.quality.TestCloneText.Code.ContinuingWords: Set[String]
+jvm ratchets.quality.TestCloneText.Code.Operators: Set[Char]
+jvm ratchets.quality.TestCloneText.Code.apply(text: String): Code
+jvm ratchets.quality.TestCloneText.Code.argumentLabels: Seq[(Int, Int)]
+jvm ratchets.quality.TestCloneText.Code.arguments: Seq[Statement]
+jvm ratchets.quality.TestCloneText.Code.before(index: Int): Char
+jvm ratchets.quality.TestCloneText.Code.closeOf(open: Int): Option[Int]
+jvm ratchets.quality.TestCloneText.Code.isWordChar(c: Char): Boolean
+jvm ratchets.quality.TestCloneText.Code.isWordStart(c: Char): Boolean
+jvm ratchets.quality.TestCloneText.Code.nextCodeChar(index: Int): Option[Int]
+jvm ratchets.quality.TestCloneText.Code.openOf(close: Int): Option[Int]
+jvm ratchets.quality.TestCloneText.Code.previousCodeChar(index: Int): Option[Int]
+jvm ratchets.quality.TestCloneText.Code.statements: Seq[Statement]
+jvm ratchets.quality.TestCloneText.Code.words: IndexedSeq[Word]
+jvm ratchets.quality.TestCloneText.Code.wordsAtDepth(statement: Statement): Seq[Word]
+jvm ratchets.quality.TestCloneText.Statement case class
+jvm ratchets.quality.TestCloneText.Statement.<init>(start: Int, end: Int, depth: Int)
+jvm ratchets.quality.TestCloneText.Word case class
+jvm ratchets.quality.TestCloneText.Word.<init>(text: String, start: Int, end: Int)
+jvm ratchets.quality.TestCloneText.counted(text: String): String
+jvm ratchets.quality.TestClones object
+jvm ratchets.quality.TestClones.explained(groups: Seq[Clones.Group]): Seq[String]
+jvm ratchets.quality.TestClones.groups(sources: Seq[(String, String)]): Seq[Clones.Group]
+jvm ratchets.quality.TestClones.lengthRows(limit: Int, longMethods: Seq[(String, Int)]): Seq[String]
+jvm ratchets.quality.TestClones.linesByFile(groups: Seq[Clones.Group]): Seq[(String, Set[Int])]
+jvm ratchets.quality.TestClones.longMethodReport(limit: Int, longMethods: Seq[(String, Int)]): Seq[String]
+jvm ratchets.quality.TestClones.longMethods(parsed: Seq[(String, Either[String, scala.meta.Tree])], limit: Int, rules: MeasureRules): Seq[(String, Int)]
+jvm ratchets.quality.TestClones.report(groups: Seq[Clones.Group]): Seq[String]
+jvm ratchets.quality.TestClones.rows(sources: Int, groups: Seq[Clones.Group]): Seq[String]
+jvm ratchets.quality.TestClones.testSources(root: Path, rules: MeasureRules): Seq[SourceFile]
+jvm ratchets.quality.ThinDispatch object
+jvm ratchets.quality.ThinDispatch.Head case class
+jvm ratchets.quality.ThinDispatch.Head.<init>(call: Option[String], from: Int, to: Int, arms: Seq[(Int, Int)], branches: Int, straight: Boolean)
+jvm ratchets.quality.ThinDispatch.of(parameters: Set[String], body: Tree, enumFields: Set[String] = _): Seq[Head]
+jvm ratchets.quality.ThinDispatch.operators(body: Tree): Seq[Head]
+jvm ratchets.quality.TypeShapes object
+jvm ratchets.quality.TypeShapes.StandardValues: Set[String]
+jvm ratchets.quality.TypeShapes.isCollaborator(text: String, data: Set[String]): Boolean
+jvm ratchets.quality.TypeShapes.isDataAlias(body: String, data: Set[String]): Boolean
+jvm ratchets.quality.TypedIds object
+jvm ratchets.quality.TypedIds.explained(stringIds: Map[String, Seq[Safety.Finding]]): Seq[String]
+jvm ratchets.quality.TypedIds.isBare(t: Type): Boolean
+jvm ratchets.quality.TypedIds.isIdName(name: String): Boolean
+jvm ratchets.quality.TypedIds.of(path: String, tree: Tree, rules: MeasureRules): Seq[Safety.Finding]
+jvm ratchets.quality.TypedIds.rows(stringIds: Map[String, Seq[Safety.Finding]]): Seq[String]
+jvm ratchets.quality.TypedIds.serialised(tree: Tree): Set[String]
+jvm ratchets.quality.TypedIds.shapeName(name: String): Boolean
+jvm ratchets.quality.ValueClassLambdas object
+jvm ratchets.quality.ValueClassLambdas.Declarations case class
+jvm ratchets.quality.ValueClassLambdas.Declarations.<init>(valueClassFields: Set[String], functionAliases: Set[String], valueClasses: Int)
+jvm ratchets.quality.ValueClassLambdas.Hit case class
+jvm ratchets.quality.ValueClassLambdas.Hit.<init>(path: String, line: Int, text: String)
+jvm ratchets.quality.ValueClassLambdas.Result case class
+jvm ratchets.quality.ValueClassLambdas.Result.<init>(hits: Seq[Hit], declarations: Declarations, sources: Int)
+jvm ratchets.quality.ValueClassLambdas.of(sources: Seq[(String, String)]): Result
 py api_guard.CouldNotMeasure(Exception)
-py api_guard.announced(base_changelog: 'str', head_changelog: 'str') -> 'Optional[str]'
+py api_guard.announced(base_changelog: 'str', head_changelog: 'str', lost: 'Sequence[str]' = ()) -> 'Optional[str]'
 py api_guard.breaking_part(version: 'Version') -> 'Version'
 py api_guard.broken(base: 'str', head: 'str') -> 'List[str]'
+py api_guard.broken_name(line: 'str') -> 'str'
 py api_guard.class_lines(module: 'str', name: 'str', cls: 'type') -> 'List[str]'
 py api_guard.entry_lines(text: 'str') -> 'List[str]'
 py api_guard.jvm_lines(files: 'Files') -> 'List[str]'
@@ -22,6 +916,8 @@ py api_guard.python_lines() -> 'List[str]'
 py api_guard.run(command: 'str', base_rev: 'Optional[str]', files: 'Files', repo: 'tool_git.GitRepo') -> 'int'
 py api_guard.signature_of(name: 'str', member: 'Callable[..., object]') -> 'str'
 py api_guard.snapshot_of(python: 'Sequence[str]', jvm: 'Sequence[str]') -> 'str'
+py api_guard.sources_fingerprint(files: 'Files') -> 'str'
+py api_guard.surface_lines(files: 'Files') -> 'List[str]'
 py api_guard.verdict(base: 'Optional[Dict[str, str]]', head: 'Dict[str, str]', tree: 'str') -> 'List[str]'
 py atomic.Replacement()
 py atomic.Temporary()
