@@ -5,10 +5,10 @@
 # A bump whose pin-to-tag diff touches only `inert` paths skips the consumer's `parity` rows; any `run` path keeps full parity.
 inert	python/ratchets/bump_*.py	the bump tool itself: a consumer runs it never (it runs from the library checkout)
 inert	python/ratchets/release_*.py	the release tool: cuts tags from the library checkout, not part of any gate
-inert	python/ratchets/version.py	the version label results.py writes into a results document; no gate row, verdict or baseline carries it
-inert	python/ratchets/results.py	the CI results artifact for the web page: records what gates already judged, is imported by no gate, judges nothing
 inert	python/tests/*	the library's own tests
 inert	python/ratchets/workflow_runs.py	imported by nothing under python/ratchets (library CI and release helper)
+run	python/ratchets/results.py	consumers' CI runs `python3 -m ratchets.results` to write the results artifact
+run	python/ratchets/version.py	imported by results.py, which consumers' CI runs
 run	python/*	the engine: baseline ratchet, gates, measures, parity harness, trailers
 run	jvm/src/main/*	the JVM measures, run through a consumer's sbt rows
 run	jvm/project/*	the sbt build of the JVM measures a consumer's rows compile

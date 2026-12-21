@@ -145,6 +145,19 @@ def sources(paths: Sequence[str]) -> Dict[str, str]:
     return {path: pathlib.Path(ROOT, path).read_text(encoding="utf-8") for path in paths}
 
 
+def reachable(names: Set[str]) -> Set[str]:
+    """`names` and every library module they import, transitively (a name with no module file of the engine is dropped)."""
+    seen: Set[str] = set()
+    todo = sorted(names)
+    while todo:
+        name = todo.pop()
+        source = pathlib.Path(ROOT, "python", "ratchets", f"{name}.py")
+        if name not in seen and source.is_file():
+            seen.add(name)
+            todo.extend(imported_modules(source.read_text(encoding="utf-8")))
+    return seen
+
+
 def tracked() -> List[str]:
     return subprocess.run(["git", "ls-files"], cwd=ROOT, capture_output=True, text=True, check=True).stdout.split("\n")[:-1]
 
@@ -168,6 +181,15 @@ class LibraryDriftTest(unittest.TestCase):
         engine = sources([path for path in modules if kind_of(path, self.rules) == bump_paths.RUN])
         self.assertGreater(len(engine), 20, "the engine listing is implausibly short")
         self.assertEqual({path: names for path, names in inert_imports(engine, inert).items() if names}, {})
+
+    def test_every_module_a_consumer_runs_or_that_one_imports_is_run(self):
+        """README tells consumers to run `python3 -m ratchets.X`: X and everything it imports (transitively) is code a consumer executes."""
+        named = set(re.findall(r"-m ratchets\.(\w+)", pathlib.Path(ROOT, "README.md").read_text(encoding="utf-8")))
+        self.assertGreater(len(named), 8, "the README names implausibly few consumer-run modules")
+        reached = reachable(named)
+        self.assertTrue(named <= reached and "version" in reached, "the closure lost a named module or results.py's import of version")
+        wrong = sorted(name for name in reached if kind_of(f"python/ratchets/{name}.py", self.rules) != bump_paths.RUN)
+        self.assertEqual(wrong, [])
 
     def test_the_example_classes_parse_the_real_rows(self):
         self.assertEqual(kind_of("web/src/server.ts", self.rules), bump_paths.INERT)
