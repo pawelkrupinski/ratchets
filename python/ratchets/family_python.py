@@ -23,7 +23,7 @@ import re
 import token
 import tokenize
 from dataclasses import dataclass, replace
-from typing import FrozenSet, Iterator, List, Mapping, NamedTuple, Sequence, Set, Tuple, Union
+from typing import Dict, FrozenSet, Iterator, List, Mapping, NamedTuple, Optional, Sequence, Set, Tuple, Union
 
 from ratchets import families, py_functions
 from ratchets.families import MemberDef, OverLimit, Place, TypeDef
@@ -164,7 +164,7 @@ def logic_nodes(node: ast.AST, dialect: Dialect) -> Iterator[ast.AST]:
         yield from logic_nodes(child, dialect)
 
 
-def after(node: ast.AST) -> Place:
+def after(node: Union[ast.expr, ast.stmt]) -> Place:
     """Where a node ends: the token after it is the operator (or `if`) that follows it."""
     return node.end_lineno or 0, node.end_col_offset or 0
 

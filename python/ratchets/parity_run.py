@@ -127,7 +127,7 @@ def baseline_bytes(files: Files, root: str, names: Sequence[str]) -> Dict[str, O
 
 
 def parser() -> argparse.ArgumentParser:
-    top = argparse.ArgumentParser(prog="ratchets.parity_run", description=__doc__.splitlines()[0])
+    top = argparse.ArgumentParser(prog="ratchets.parity_run", description=(__doc__ or "").splitlines()[0])
     sub = top.add_subparsers(dest="mode", required=True)
     r = sub.add_parser("rows")
     r.add_argument("--before", required=True)
