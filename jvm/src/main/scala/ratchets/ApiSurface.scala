@@ -3,10 +3,9 @@ package ratchets
 import java.nio.charset.StandardCharsets
 import java.nio.file.{Files, Path, Paths}
 import java.security.MessageDigest
+import ratchets.quality.MethodMeasures
 import scala.jdk.CollectionConverters.*
 import scala.meta.*
-import scala.meta.inputs.Input
-import scala.meta.parsers.Parse
 import scala.meta.prettyprinters.XtensionSyntax
 
 /** THE PUBLIC SURFACE OF THE LIBRARY'S SCALA, one line per public member, for `python3 -m ratchets.api_guard`: a consumer's own
@@ -40,12 +39,11 @@ object ApiSurface {
 
   /** The public lines of one source's text, or why it does not parse. */
   def of(path: String, text: String): Either[String, Seq[String]] =
-    Parse
-      .parseSource(Input.VirtualFile(path, text), dialects.Scala3)
-      .toEither
-      .left
-      .map(error => s"$path:${error.pos.startLine + 1}: ${error.message}")
-      .map(source => visit(source.stats, ""))
+    MethodMeasures.parse(path, text).map(source => visit(source.stats, ""))
+
+  private def usage(): Nothing = sys.error("ApiSurface --root <directory of scala sources> --out <file>")
+
+  private def read(path: Path): String = new String(Files.readAllBytes(path), StandardCharsets.UTF_8)
 
   /** SHA-256 over each source's path from the root and bytes, in path order (`api_guard.sources_fingerprint` computes the same). */
   private def fingerprint(root: Path, sources: Seq[Path]): String = {
@@ -59,34 +57,48 @@ object ApiSurface {
     digest.digest().map(byte => f"$byte%02x").mkString
   }
 
-  private def usage(): Nothing = sys.error("ApiSurface --root <directory of scala sources> --out <file>")
-
-  private def read(path: Path): String = new String(Files.readAllBytes(path), StandardCharsets.UTF_8)
-
   private def visit(stats: List[Stat], owner: String): Seq[String] = stats.flatMap(visitOne(_, owner))
 
   private def visitOne(stat: Stat, owner: String): Seq[String] = stat match {
-    case p: Pkg                                   => visit(p.body.stats, dotted(owner, p.ref.syntax))
-    case t: Defn.Object if isPublic(t.mods)       => typeLines(owner, t.name.value, "object", "", t.templ)
-    case t: Defn.Trait if isPublic(t.mods)        => typeLines(owner, t.name.value, "trait", tparams(t.tparamClause), t.templ)
-    case t: Defn.Enum if isPublic(t.mods)         => typeLines(owner, t.name.value, "enum", tparams(t.tparamClause), t.templ) ++ constructor(dotted(owner, t.name.value), t.ctor)
-    case t: Defn.Class if isPublic(t.mods)        =>
-      val kind = if (t.mods.exists(_.isInstanceOf[Mod.Case])) "case class" else "class"
+    case p: Pkg                 => visit(p.body.stats, dotted(owner, p.ref.syntax))
+    case e: Defn.ExtensionGroup => visitBody(e.body, owner)
+    case other if isPublic(other) => types(other, owner) ++ callables(other, owner) ++ values(other, owner) ++ aliases(other, owner)
+    case _                      => Nil
+  }
+
+  private def types(stat: Stat, owner: String): Seq[String] = stat match {
+    case t: Defn.Object => typeLines(owner, t.name.value, "object", "", t.templ)
+    case t: Defn.Trait  => typeLines(owner, t.name.value, "trait", tparams(t.tparamClause), t.templ)
+    case t: Defn.Enum   => typeLines(owner, t.name.value, "enum", tparams(t.tparamClause), t.templ) ++ constructor(dotted(owner, t.name.value), t.ctor)
+    case t: Defn.Class =>
+      val kind = if (t.mods.exists { case _: Mod.Case => true; case _ => false }) "case class" else "class"
       typeLines(owner, t.name.value, kind, tparams(t.tparamClause), t.templ) ++ constructor(dotted(owner, t.name.value), t.ctor)
-    case d: Defn.Def if isPublic(d.mods)          => Seq(line(owner, d.name.value + groups(d.paramClauseGroups) + ": " + result(d.decltpe)))
-    case d: Decl.Def if isPublic(d.mods)          => Seq(line(owner, d.name.value + groups(d.paramClauseGroups) + ": " + result(Some(d.decltpe))))
-    case v: Defn.Val if isPublic(v.mods)          => v.pats.map(pattern => line(owner, pattern.syntax + ": " + result(v.decltpe)))
-    case v: Defn.Var if isPublic(v.mods)          => v.pats.map(pattern => line(owner, pattern.syntax + ": " + result(v.decltpe)))
-    case v: Decl.Val if isPublic(v.mods)          => v.pats.map(pattern => line(owner, pattern.syntax + ": " + result(Some(v.decltpe))))
-    case v: Decl.Var if isPublic(v.mods)          => v.pats.map(pattern => line(owner, pattern.syntax + ": " + result(Some(v.decltpe))))
-    case t: Defn.Type if isPublic(t.mods)         => Seq(line(owner, t.name.value + tparams(t.tparamClause) + " type = " + flat(t.body.syntax)))
-    case t: Decl.Type if isPublic(t.mods)         => Seq(line(owner, t.name.value + tparams(t.tparamClause) + " type"))
-    case g: Defn.GivenAlias if isPublic(g.mods)   => Seq(line(owner, g.name.syntax + groups(g.paramClauseGroups) + " given: " + flat(g.decltpe.syntax)))
-    case g: Defn.Given if isPublic(g.mods)        => Seq(line(owner, g.name.syntax + " given: " + g.templ.inits.map(init => flat(init.tpe.syntax)).mkString(" with ")))
-    case c: Defn.EnumCase if isPublic(c.mods)     => Seq(line(owner, c.name.value + " case")) ++ constructor(dotted(owner, c.name.value), c.ctor)
-    case c: Defn.RepeatedEnumCase                 => c.cases.map(name => line(owner, name.value + " case"))
-    case e: Defn.ExtensionGroup                   => visitBody(e.body, owner)
-    case _                                        => Nil
+    case _ => Nil
+  }
+
+  private def callables(stat: Stat, owner: String): Seq[String] = stat match {
+    case d: Defn.Def => Seq(line(owner, d.name.value + groups(d.paramClauseGroups) + ": " + result(d.decltpe)))
+    case d: Decl.Def => Seq(line(owner, d.name.value + groups(d.paramClauseGroups) + ": " + result(Some(d.decltpe))))
+    case _           => Nil
+  }
+
+  private def values(stat: Stat, owner: String): Seq[String] = stat match {
+    case v: Defn.Val => v.pats.map(pattern => line(owner, pattern.syntax + ": " + result(v.decltpe)))
+    case v: Defn.Var => v.pats.map(pattern => line(owner, pattern.syntax + ": " + result(v.decltpe)))
+    case v: Decl.Val => v.pats.map(pattern => line(owner, pattern.syntax + ": " + result(Some(v.decltpe))))
+    case v: Decl.Var => v.pats.map(pattern => line(owner, pattern.syntax + ": " + result(Some(v.decltpe))))
+    case _           => Nil
+  }
+
+  /** Type members, givens and enum cases. */
+  private def aliases(stat: Stat, owner: String): Seq[String] = stat match {
+    case t: Defn.Type             => Seq(line(owner, t.name.value + tparams(t.tparamClause) + " type = " + flat(t.body.syntax)))
+    case t: Decl.Type             => Seq(line(owner, t.name.value + tparams(t.tparamClause) + " type"))
+    case g: Defn.GivenAlias       => Seq(line(owner, g.name.syntax + groups(g.paramClauseGroups) + " given: " + flat(g.decltpe.syntax)))
+    case g: Defn.Given            => Seq(line(owner, g.name.syntax + " given: " + g.templ.inits.map(init => flat(init.tpe.syntax)).mkString(" with ")))
+    case c: Defn.EnumCase         => Seq(line(owner, c.name.value + " case")) ++ constructor(dotted(owner, c.name.value), c.ctor)
+    case c: Defn.RepeatedEnumCase => c.cases.map(name => line(owner, name.value + " case"))
+    case _                        => Nil
   }
 
   private def visitBody(body: Stat, owner: String): Seq[String] = body match {
@@ -128,7 +140,11 @@ object ApiSurface {
 
   private def result(tpe: Option[Type]): String = tpe.fold("_")(t => flat(t.syntax))
 
-  private def isPublic(mods: List[Mod]): Boolean = !mods.exists(_.isInstanceOf[Mod.Private])
+  /** A statement marked `private` or `private[x]` is internal; one that takes no modifiers (an import, a package) is not a member. */
+  private def isPublic(stat: Stat): Boolean = stat match {
+    case member: Stat.WithMods => !member.mods.exists { case _: Mod.Private => true; case _ => false }
+    case _                     => false
+  }
 
   private def line(owner: String, member: String): String = s"jvm ${dotted(owner, member)}"
 

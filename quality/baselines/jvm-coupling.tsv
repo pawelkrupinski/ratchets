@@ -19,7 +19,9 @@ limit	logic-fanout	9
 limit	module-edge	0
 limit	new-package-ce	8
 limit	rank-violation	0
+ce	ratchets	1
 ce	ratchets.bytecode	1
 ce	ratchets.config	0
 ce	ratchets.quality	1
+layer-violation	ratchets->?	0
 logic-fanout	ratchets.quality.QualityReport	15
