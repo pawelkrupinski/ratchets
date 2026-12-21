@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
+import { fileState } from "../src/state.ts";
 import { summarizeTable } from "../src/baselines.ts";
 import { ghCi } from "../src/ci.ts";
 import type { CiSource } from "../src/ci.ts";
@@ -8,7 +12,7 @@ import type { Library } from "../src/library.ts";
 import { importConsumers, parseWebConfig } from "../src/config.ts";
 import { nodeGit } from "../src/git.ts";
 import { Monitor } from "../src/monitor.ts";
-import type { Point } from "../src/monitor.ts";
+import type { Point, ProjectState, StateStore } from "../src/monitor.ts";
 import { configFile, libraryRepository } from "../src/paths.ts";
 import { measureCommit } from "../src/measure.ts";
 import { viewPin } from "../src/library.ts";
@@ -123,6 +127,7 @@ test("two made-up projects and one off the library render as their tabs, CI-sour
   const monitor = new Monitor({
     git: nodeGit,
     cache: { get: async (key) => store.get(key) ?? null, put: async (key, value) => void store.set(key, value) },
+    state: memoryState(),
     ci: fakeCi,
     library: NO_LIBRARY,
     readConfig: async () => parseWebConfig(text, "/h"),
@@ -224,4 +229,67 @@ test("per kind is the first section of a project tab and its first column group 
   assert.ok(tab.indexOf("per kind") < tab.indexOf("measured in CI"), "per kind comes before measured in CI");
   assert.match(tab, /<tr><th>kind<\/th><th>remaining now<\/th><th>a day ago<\/th><th>a week ago<\/th><th>frozen now<\/th>/);
   assert.match(tab, /remaining = rows past the limit not covered by an exception; frozen rows count/);
+});
+
+function memoryState(initial: ProjectState[] = []): StateStore & { saved: ProjectState[] } {
+  const holder = { saved: initial, load: async () => holder.saved, save: async (projects: ProjectState[]) => void (holder.saved = projects) };
+  return holder;
+}
+
+function monitorOver(text: string, load: number, state: StateStore, ci: CiSource): Monitor {
+  const store = new Map<string, unknown>();
+  return new Monitor({
+    git: nodeGit,
+    cache: { get: async (key) => store.get(key) ?? null, put: async (key, value) => void store.set(key, value) },
+    state,
+    ci,
+    library: NO_LIBRARY,
+    readConfig: async () => parseWebConfig(text, "/h"),
+    fiveMinuteLoad: () => load,
+    now: Date.now,
+    version: "test",
+  });
+}
+
+const OK_CI: CiSource = { async results() { return { state: "ok", detail: "2 gates", runUrl: null, results: resultsDocument() }; } };
+
+test("a restart with a saved state shows it at once, with when it was measured", async () => {
+  const repository = repositoryWith({ "ratchets.tsv": "setting\tdesign-rules\tq/rules.tsv\n", "q/baseline.tsv": FROZEN_TABLE });
+  const text = `alpha\tpath\t${repository}\n`;
+  const state = memoryState();
+  await monitorOver(text, 0, state, OK_CI).refresh();
+  assert.equal(state.saved.length, 1, "each project is saved after it is measured");
+  const restarted = monitorOver(text, 0, state, OK_CI);
+  assert.equal(restarted.snapshot().projects.length, 0);
+  await restarted.restore();
+  const snapshot = restarted.snapshot();
+  assert.equal(snapshot.projects[0].name, "alpha");
+  assert.equal(snapshot.restoredFrom, state.saved[0].refreshedAt);
+  assert.match(renderPage({ ...snapshot, libraryVersion: "t" }), /showing the state saved by the previous run, measured \d{4}-/);
+});
+
+test("a busy machine still fills a never-measured commit from CI alone and measures nothing locally", async () => {
+  const repository = repositoryWith({ "ratchets.tsv": "setting\tdesign-rules\tq/rules.tsv\n", "q/baseline.tsv": FROZEN_TABLE });
+  const monitor = monitorOver(`alpha\tpath\t${repository}\n`, 99, memoryState(), OK_CI);
+  await monitor.refresh();
+  const [now] = monitor.snapshot().projects[0].points;
+  assert.equal(now.problem, null);
+  assert.equal(now.measured?.rows.length, 2, "CI's rows are read while busy");
+  assert.equal(now.stats?.tables.some((table) => table.source.kind === "ci"), true);
+  assert.equal(monitor.needsRetry(), true, "a busy round is retried soon");
+  assert.notEqual(monitor.snapshot().staleSince, null);
+});
+
+test("the state file round-trips, and a malformed or other-version file is no state", async () => {
+  const directory = mkdtempSync(join(tmpdir(), "ratchets-state-"));
+  const path = join(directory, "sub", "state.json");
+  const store = fileState(path);
+  assert.deepEqual(await store.load(), [], "no file: no state");
+  const project = { name: "p", path: "/p", points: [], local: null, refreshedAt: "2026-12-21T08:00:00.000Z" };
+  await store.save([project]);
+  assert.deepEqual(await store.load(), [project]);
+  writeFileSync(path, "{not json");
+  assert.deepEqual(await store.load(), [], "malformed");
+  writeFileSync(path, JSON.stringify({ version: 99, projects: [project] }));
+  assert.deepEqual(await store.load(), [], "another version");
 });

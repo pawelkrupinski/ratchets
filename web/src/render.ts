@@ -8,6 +8,8 @@ export interface PageData {
   projects: ProjectState[];
   staleSince: string | null;
   error: string | null;
+  /** when the shown state was last measured, while it is the one saved by a previous run and nothing has refreshed it yet */
+  restoredFrom?: string | null;
   libraryVersion: string;
 }
 
@@ -166,10 +168,11 @@ function projectHtml(project: ProjectState): string {
 }
 
 function banner(data: PageData): string {
-  const stale = data.staleSince === null ? "" : `<p class="banner">stale since ${escapeHtml(data.staleSince)}: refresh skipped while the laptop is busy</p>`;
+  const stale = data.staleSince === null ? "" : `<p class="banner">stale since ${escapeHtml(data.staleSince)}: the laptop is busy: only CI's results are read, nothing is measured locally</p>`;
   const error = data.error === null ? "" : `<p class="banner">last refresh failed: ${escapeHtml(data.error)}</p>`;
   const empty = data.projects.length === 0 ? `<p class="banner">no project measured yet</p>` : "";
-  return stale + error + empty;
+  const restored = data.restoredFrom == null ? "" : `<p class="banner">showing the state saved by the previous run, measured ${escapeHtml(data.restoredFrom)}; refreshing</p>`;
+  return restored + stale + error + empty;
 }
 
 export function renderPage(data: PageData): string {

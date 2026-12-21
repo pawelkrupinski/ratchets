@@ -14,6 +14,7 @@ import { gitLibrary } from "./library.ts";
 import { Monitor } from "./monitor.ts";
 import { cacheDirectory, configDirectory, configFile, libraryRepository } from "./paths.ts";
 import { renderPage } from "./render.ts";
+import { fileState } from "./state.ts";
 
 const WEB_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const STATIC: Record<string, { file: string; type: string }> = {
@@ -22,6 +23,7 @@ const STATIC: Record<string, { file: string; type: string }> = {
 };
 const MINUTE_MS = 60_000;
 const FIVE_MINUTE_LOAD = 1;
+const RETRY_MINUTES = 2;
 
 async function readText(path: string): Promise<string | null> {
   try {
@@ -73,8 +75,8 @@ function handler(monitor: Monitor, version: string): Respond {
   };
 }
 
-function shutdown(server: Server, timer: NodeJS.Timeout): void {
-  clearInterval(timer);
+function shutdown(server: Server, timers: NodeJS.Timeout[]): void {
+  timers.forEach(clearInterval);
   server.close(() => process.exit(0));
   server.closeAllConnections();
 }
@@ -84,9 +86,11 @@ async function main(): Promise<void> {
   const file = configFile(process.env, process.argv.slice(2), home);
   const { settings } = await loadConfig(file, home);
   const version = await packageVersion();
+  const cacheDir = cacheDirectory(process.env, settings.cacheDir, home);
   const monitor = new Monitor({
     git: nodeGit,
-    cache: fileCache(cacheDirectory(process.env, settings.cacheDir, home)),
+    cache: fileCache(cacheDir),
+    state: fileState(join(cacheDir, "state.json")),
     ci: ghCi(runGh),
     library: gitLibrary(nodeGit, libraryRepository(process.env, dirname(WEB_ROOT))),
     readConfig: () => loadConfig(file, home),
@@ -94,11 +98,15 @@ async function main(): Promise<void> {
     now: Date.now,
     version,
   });
+  await monitor.restore();
   const server = createServer(guarded(handler(monitor, version)));
   server.listen(settings.port, settings.bind);
   const timer = setInterval(() => void monitor.refresh(), settings.refreshMinutes * MINUTE_MS);
-  process.on("SIGTERM", () => shutdown(server, timer));
-  process.on("SIGINT", () => shutdown(server, timer));
+  const retry = setInterval(() => monitor.needsRetry() && void monitor.refresh(), RETRY_MINUTES * MINUTE_MS);
+  timer.unref();
+  retry.unref();
+  process.on("SIGTERM", () => shutdown(server, [timer, retry]));
+  process.on("SIGINT", () => shutdown(server, [timer, retry]));
   console.log(`ratchets-web on http://${settings.bind}:${settings.port}/ (config ${file}; ${configDirectory(process.env, home)})`);
   await monitor.refresh();
 }

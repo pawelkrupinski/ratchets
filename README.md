@@ -339,8 +339,10 @@ marked. The page knows no project: everything comes from a local config and from
   library's releases: `v0.16.0 (submodule) — 2 releases behind v0.18.0` (this checkout is fetched with its tags each refresh).
 - The local main branch, when it holds commits the remote's lacks and its count differs, shows next to the CI number as
   `local main <short sha>: N` (measured from its committed tables; a stale local main is not shown).
-- Refresh every `refresh-minutes` (git runs under `nice -n 19`), skipped while the 5-minute load average is at `load-limit` or more (the
-  page says "stale since"). Results are cached by (project, commit, page version). "Could not measure" is its own state, per project.
+- Refresh every `refresh-minutes` (git runs under `nice -n 19`), at `load-limit` or more of 5-minute load average the round only reads CI's
+  results (HTTP; a commit never measured locally shows CI's tables and rows alone, no `git fetch`, no local main) and is retried every 2 minutes (the
+  page says "stale since"). The last state of every project is saved to `<cache-dir>/state.json` (atomic, after each project) and shown at once after a
+  restart with the time it was measured. Results are cached by (project, commit, page version). "Could not measure" is its own state, per project.
 - Run it on another machine: clone the library, write `web.tsv` (copy `web/example/web.tsv`), try `node web/bin/ratchets-web.mjs`, then
   `bin/ratchets-web-install [--ref TAG] [--upgrade] [--label NAME] [--port N] [--config FILE]`: a launchd agent plus a watchdog agent on macOS, a systemd `--user`
   unit (`Restart=always`) plus a watchdog timer on Linux, paths filled from the machine; `--print` shows every file and command without
@@ -351,6 +353,14 @@ marked. The page knows no project: everything comes from a local config and from
   The server stops its refresh timer and closes on SIGTERM.
 
 ## Changelog
+### v0.24.5
+
+- BREAKING: none. The results artifact: a kind with no `limit` row is a frozen kind (`baseline_ratchet.ANY_NEW`), so its `past_limit` is every
+  measured row, no longer null (core's `ce`, `family`, `foundation`, ... showed "not measured"). The web page counts frozen rows as remaining
+  (only exception tables are subtracted) and, where CI kept no results for a commit (a day or week ago, a project with no artifact), derives
+  remaining from that commit's committed baselines and exception tables, marked `c` and labelled "derived", never presented as measured.
+  The page keeps its last state on disk and, while the machine is busy, still reads CI's results (only local measuring waits).
+
 ### v0.24.1
 
 - BREAKING: none. The results artifact: a gate's kinds are its baseline's only (a shared exception table no longer adds its other kinds
