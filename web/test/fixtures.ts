@@ -78,7 +78,13 @@ export function resultsDocument(version = 1): ResultsDocument {
       {
         name: "complexity",
         baseline: read("q/baseline.tsv"),
-        exceptions: read("q/exceptions.tsv"),
+        exceptions: {
+          ...read("q/exceptions.tsv"),
+          rows: {
+            cognitive: [{ key: "c.py:k", added: "2026-12-01", why: "parser: one long switch", limit: 25 }],
+            family: [{ key: "x.Family", added: "2026-12-02", why: "generated: one family per wire message", limit: 3 }],
+          },
+        },
         measured: { path: "target/quality/rows.tsv", state: "measured", reason: null },
         scanned: { sources: 40 },
         kinds: {

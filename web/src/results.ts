@@ -37,7 +37,8 @@ export interface KindResult {
 export interface GateResult {
   name: string;
   baseline: SourceState;
-  exceptions: SourceState;
+  /** `rows`: the whole exception table, every kind (a table several gates share is whole in each) */
+  exceptions: SourceState & { rows?: Record<string, ExceptionRow[]> };
   measured: SourceState;
   scanned: Record<string, number>;
   kinds: Record<string, KindResult>;
@@ -78,8 +79,9 @@ function baselineTable(gate: GateResult, source: TableSource): TableStats | null
 function exceptionTable(gate: GateResult, source: TableSource): TableStats | null {
   if (gate.exceptions.path === null || gate.exceptions.state !== "read") return null;
   const kinds: Record<string, KindStat> = {};
-  for (const [kind, result] of Object.entries(gate.kinds)) {
-    if (result.exceptions.length > 0) kinds[kind] = { rows: result.exceptions.length, total: null, entries: result.exceptions.map((row) => [row.key, row.added]) };
+  const whole = gate.exceptions.rows ?? Object.fromEntries(Object.entries(gate.kinds).map(([kind, result]) => [kind, result.exceptions]));
+  for (const [kind, rows] of Object.entries(whole)) {
+    if (rows.length > 0) kinds[kind] = { rows: rows.length, total: null, entries: rows.map((row) => [row.key, row.added]) };
   }
   return { path: gate.exceptions.path, title: `${gate.name}: the rows its exception table keeps`, role: "exceptions", source, limits: {}, kinds };
 }

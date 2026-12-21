@@ -271,7 +271,8 @@ to make it, and nothing is counted twice:
   (`measured_rows.py`: one `# ratchets-rows` header naming the gate, its baseline and exception table, then the rows), for every gate
   on the baseline engine (`py_quality`, `design_check`, `shell_gate`, `js_quality`, `file_quality`, `py_types`, ...).
 - A JVM build hands in the row files it already exported (sbt `qualityRows` / `couplingRows`) by name, one `--gate` per baseline
-  judging them: one rows file may feed several baselines, each gate counts only its baseline's kinds.
+  judging them: one rows file may feed several baselines and one exception table several gates; each gate counts only its
+  baseline's kinds (the measure's and the table's only when it has no baseline).
 - `python3 -m ratchets.results --out ratchets-results.json [--root DIR] [--from-dir DIR] [--gate name=N,baseline=PATH[,rows=FILE][,exceptions=PATH]]... [--commit SHA]`
   writes the document (exit 0; 2 when no gate was recorded or named, or a file cannot be written). Every count is the engine's
   own: `baseline_ratchet.parse_rows` and `past_rows`, `exemptions.parse`, `reasons.table_limits`.
@@ -281,7 +282,8 @@ the shape is a new `version`):
 
     library   the library's version (ratchets.version.VERSION, held equal to this changelog's newest)
     commit    the commit measured (the checkout's HEAD unless --commit)
-    gates[]   name; baseline, exceptions, measured: {path, state, reason}  (state read / measured / could-not-measure)
+    gates[]   name; baseline, exceptions, measured: {path, state, reason}  (state read / measured / could-not-measure);
+              exceptions.rows: {kind: [{key, added, why, limit}]}, the whole table (a table several gates share is whole in each)
               scanned: {name: N}, the measure's `scanned` rows (its vacuity evidence)
               kinds: {kind: {limit, measured: {rows, total}, past_limit: [{key, value}], frozen: [{key, value}],
                              exceptions: [{key, added, why, limit}]}}
@@ -349,6 +351,12 @@ marked. The page knows no project: everything comes from a local config and from
   The server stops its refresh timer and closes on SIGTERM.
 
 ## Changelog
+### v0.24.1
+
+- BREAKING: none. The results artifact: a gate's kinds are its baseline's only (a shared exception table no longer adds its other kinds
+  to every gate: core's 20 gates each listed ~16 kinds of `exceptions.tsv`); `exceptions.rows` carries the whole table, which the web
+  page reads for its exception counts.
+
 ### v0.24.0
 
 - BREAKING: none (additive). `bin/ratchets-web-install` installs a release (`git archive` of the tag into `~/.local/share/ratchets/web/<tag>`, an atomically repointed `current`

@@ -140,6 +140,7 @@ test("two made-up projects and one off the library render as their tabs, CI-sour
   assert.match(alphaHtml, /<td class="now unmeasured">could not measure: no file target\/coupling\/rows\.tsv<\/td><td class="now">not measured<\/td>/);
   assert.match(alphaHtml, /q\/baseline\.tsv <small>frozen, source: <a [^>]*>CI<\/a>/);
   assert.doesNotMatch(betaHtml, /measured in CI/);
+  assert.match(alphaHtml, /<tr><th>family<\/th><td class="now frozen">0<\/td>.*?<td class="now exceptions"><a [^>]*>1<\/a>/, "the whole exception table: family, a kind no gate counts, is kept");
   assert.match(betaHtml, /<td class="now frozen"><a [^>]*>3<\/a>/);
   assert.match(betaHtml, /CI: no CI run for this commit/);
   assert.match(betaHtml, /committed file/);

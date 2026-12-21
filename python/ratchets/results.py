@@ -9,9 +9,10 @@ exemptions.parse, reasons.table_limits), so the artifact and the gate cannot dis
 
 The schema (`schema` "ratchets-results", `version` 1):
 
-  {"schema": "ratchets-results", "version": 1, "library": "0.23.0", "commit": "<40 hex or null>",
+  {"schema": "ratchets-results", "version": 1, "library": "0.24.1", "commit": "<40 hex or null>",
    "gates": [{"name": ..., "baseline": {"path": ..., "state": "read" | "could-not-measure", "reason": ...},
-              "exceptions": {"path": ... or null, "state": ..., "reason": ...},
+              "exceptions": {"path": ... or null, "state": ..., "reason": ..., "rows": {"<kind>": [exception rows]}},   (rows: the
+                            whole table, every kind, present when it was read; a table several gates share is whole in each)
               "measured": {"path": ... or null, "state": "measured" | "could-not-measure", "reason": ...},
               "scanned": {"<name>": N},
               "kinds": {"<kind>": {"limit": N or null,
@@ -118,11 +119,12 @@ def exception_rows(text: str) -> Dict[str, List[Json]]:
 
 
 def kinds_of(measured: Optional[Rows], baseline: Optional[Rows], kept: Dict[str, List[Json]]) -> List[str]:
-    """The gate's kinds: the baseline's (its `limit` rows and its rows) and the exception table's; the measure's only when there
-    is no baseline to say (one rows file may feed several baselines, each judging its own kinds, as a JVM build's quality rows)."""
+    """The gate's kinds: its baseline's (its `limit` rows and its rows); the measure's and the exception table's only when there is no
+    baseline to say. One rows file may feed several baselines and one exception table may serve several gates (a JVM build's
+    quality rows, a shared `exceptions.tsv`): each gate counts only its own kinds; the whole table is `exceptions.rows`."""
     def named(rows: Rows) -> Set[str]:
         return {key if kind == "limit" else kind for kind, key in rows}
-    names = set(kept) | (named(baseline) if baseline is not None else named(measured or {}))
+    names = named(baseline) if baseline is not None else named(measured or {}) | set(kept)
     return sorted(names.difference(SET_ASIDE))
 
 
@@ -143,7 +145,8 @@ def exceptions_of(files: Files, path: Optional[str]) -> Tuple[Json, Dict[str, Li
         return source(None, READ, None), {}
     if not files.is_file(path):
         return source(path, COULD_NOT, f"no file {path}"), {}
-    return source(path, READ, None), exception_rows(files.read_text(path))
+    kept = exception_rows(files.read_text(path))
+    return {**source(path, READ, None), "rows": kept}, kept
 
 
 def gate_result(gate: Gate, files: Files) -> Json:

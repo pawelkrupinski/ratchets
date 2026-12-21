@@ -50,6 +50,13 @@ class FromJvmRows(unittest.TestCase):
         self.assertEqual([{"key": "src/main/scala/example/Billing.scala:settle", "added": "2026-12-01", "why": WHY, "limit": 14}],
                          cognitive["exceptions"])
 
+    def test_a_shared_exception_table_adds_no_kind_to_a_gate_and_is_whole_in_its_rows(self) -> None:
+        files = jvm_checkout()
+        files.write_text(EXCEPTIONS, files.read_text(EXCEPTIONS) + f"family\texample.Billing\t2026-12-02\t{WHY}\t3\n")
+        gate = results.gate_result(complexity_gate(), files)
+        self.assertEqual(["cognitive"], list(gate["kinds"]))
+        self.assertEqual(["cognitive", "family"], sorted(gate["exceptions"]["rows"]))
+
     def test_a_second_gate_over_the_same_file_counts_its_own_kind(self) -> None:
         gate = results.gate_result(results.Gate("length", LENGTH, "target/quality/rows.tsv", None), jvm_checkout())
         self.assertEqual({"rows": 2, "total": 50}, gate["kinds"]["method-lines"]["measured"])
