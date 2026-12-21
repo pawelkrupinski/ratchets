@@ -16,6 +16,8 @@ measure writes them): it never reaches the baseline and is held to its row's lim
 a pass: no tracked script, fewer scripts than the baseline's `floor` row (`floor<TAB><baseline>:shell-scripts<TAB>N`), no baseline.
 
   python3 -m ratchets.shell_gate check|update [--root DIR] [--range A..B]... [--rows-out FILE]    exit 0 holds, 1 violation, 2 could not measure
+  python3 -m ratchets.shell_gate rows [--root DIR]                                                every measured row, past a limit or not,
+                                                                                                  `kind<TAB>key<TAB>value` on stdout, no judgement
 
 `--rows-out FILE` writes every row past its limit, the excepted ones too, as `kind<TAB>key<TAB>value` (a consumer's own exception-table
 check reads it)."""
@@ -128,6 +130,9 @@ def ratchet_of_gate(git: tool_git.Git, checkout: Checkout, command: str, ranges:
     scripts = shell_scripts(git, checkout)
     if not scripts:
         raise ValueError(f"no tracked shell script under {checkout.registry.setting('shell-roots')}: the scan finds none")
+    if command == "rows":
+        print("".join(f"{kind}\t{key}\t{value}\n" for kind, key, value in measured_rows(scripts)), end="")
+        return 0
     spec = spec_for(checkout.registry)
     if command == "check" and checkout.files.read_text_or(spec.baseline, "").strip() == "":
         raise ValueError(f"{spec.baseline} is missing or empty: freeze today's rows with `{spec.update_command}`")
@@ -143,7 +148,7 @@ def run(git: tool_git.Git, checkout: Checkout, args: argparse.Namespace) -> int:
 
 def main(argv: List[str]) -> int:
     runner: Callable[[tool_git.Git, Checkout, argparse.Namespace], int] = run
-    return gate_run.run_in("shell gate", gate_run.arguments(__doc__, argv, ("check", "update"), False, rows_out=True), runner)
+    return gate_run.run_in("shell gate", gate_run.arguments(__doc__, argv, ("check", "update", "rows"), False, rows_out=True), runner)
 
 
 if __name__ == "__main__":

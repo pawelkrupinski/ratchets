@@ -101,6 +101,19 @@ class Verdicts(ShellGate):
         self.assertNotIn("other/c.sh", self.baseline())
 
 
+class Rows(ShellGate):
+    def test_rows_lists_every_measured_row_within_its_limit_or_not_and_judges_nothing(self) -> None:
+        self.tool({"a.sh": LONG, "b.sh": ":\n"})
+        code, out = self.gate("rows")
+        self.assertEqual(0, code, out)
+        self.assertIn("shell-lines\ta.sh\t151\n", out)
+        self.assertIn("shell-lines\tb.sh\t1\n", out)  # within its limit: listed all the same
+
+    def test_rows_of_a_tree_with_no_shell_is_could_not_measure(self) -> None:
+        self.tool({"a.py": "x = 1\n"})
+        self.assertEqual(2, self.gate("rows")[0])
+
+
 class Limits(ShellGate):
     def test_the_registry_sets_the_limits_and_the_baseline_records_them(self) -> None:
         self.registry = FLOOR + "setting\tshell-limits\tshell-lines=5 shell-decisions=10 shell-function-lines=50 shell-nesting=4\n"

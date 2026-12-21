@@ -39,7 +39,7 @@ read (the repository's own design baseline is empty); see the changelog.
   measure `design_measure`). Both read the tracked `.py` files under the registry's `python-roots` (`py_sources`), freeze
   what is past a limit in `quality-baseline` / `design-baseline`, and refuse a measure that read fewer files than its
   `floor` row (exit 2). A kept key is a dated row of `quality-exceptions` / `design-exemptions` (registered `table` rows).
-- `shell_gate` (`check|update [--root DIR] [--range A..B]... [--rows-out FILE]`): bash is measured, not ratcheted like the rest. Every
+- `shell_gate` (`check|update [--root DIR] [--range A..B]... [--rows-out FILE]`, and `rows`: every measured row on stdout, nothing judged): bash is measured, not ratcheted like the rest. Every
   tracked shell script under `shell-roots` (a `.sh` / `.bash`, or an extension-less file with a shell shebang; a path matching the
   `shell-skip` regex, by default self-tests and `fixtures/`, is left out) is measured by `shell_measure`; a script past a limit
   (`shell-limits`: lines 150, decisions 10, function lines 50, nesting 4) is frozen in `shell-baseline` and only falls, no trailer admits a
@@ -265,7 +265,7 @@ run (exit 2), so no consumer is silently left behind.
 
 - BREAKING: signatures only, every caller still works: `gate_run.arguments` gains the optional trailing `rows_out`.
   Addition: `shell_gate`, the shell gate as a CLI (`python3 -m ratchets.shell_gate check|update [--root DIR] [--range A..B]...
-  [--rows-out FILE]`), the behaviour core's `bin/shell_gate.py` and movies' `shell_gate.py` had, generic: settings `shell-baseline`
+  [--rows-out FILE]`, and `rows [--root DIR]`: every measured row, nothing judged), the behaviour core's `bin/shell_gate.py` and movies' `shell_gate.py` had, generic: settings `shell-baseline`
   (default `quality/shell-baseline.tsv`), `shell-roots` (`.`), `shell-skip` (a regex over a path; default self-tests and fixtures),
   `shell-limits` (`kind=N` words; defaults 150 / 10 / 50 / 4) and `shell-exceptions` (a dated table, none by default); the baseline's
   `floor<TAB><baseline>:shell-scripts<TAB>N`. Rows past a limit are frozen and only fall, a row added or raised or a limit raised is
