@@ -186,7 +186,7 @@ disposable consumer checkout with the candidate as its `vendor/ratchets`) compar
 with the library (after):
 
     bin/parity rows     --before DIR --after DIR [--expected FILE] [--ignore-scanned]
-    bin/parity verdicts --before CMD --after CMD [--branch origin/main] [--count 200] [--fixtures FILE] [--min-ranges N] [--jobs N]
+    bin/parity verdicts --before CMD --after CMD [--branch origin/main] [--count 200] [--fixtures FILE] [--min-ranges N] [--jobs N] [--expected FILE]
     bin/parity updates  --before CMD --after CMD --file BASELINE...
 
 - `rows`: every measured TSV equal as a multiset of lines; a file only one side wrote is a difference. `--ignore-scanned`
@@ -197,6 +197,13 @@ with the library (after):
   calls at a time (default 1): a judge that measures the whole tree on every call takes tens of seconds, times ~400 calls.
   The judges run with `$RATCHETS_MEASURE_CACHE` set to a directory of the run (see `measure_cache.py`): the library's own measures
   keep each file's answer there, so the tree is measured once per library side, not once per call.
+- `verdicts --expected FILE` (the same file `rows` takes, no second list): a verdict difference is accepted only when EVERY
+  differing line names a key that a declared row difference covers. A declared row `file<TAB>-|+<TAB>kind<TAB>key<TAB>value<TAB>why`
+  declares the key `kind key`; a line names it when it says `kind key` as whole words (`effect a.py:f` in `- effect a.py:f new at 3`,
+  `effect a.py:f: 3, past its baseline 2`, `limit fanout raised 9 -> 10`; not `effect a.py:f2`, `effect a.py`, `xa.py:f`).
+  Stays red, each named: a line naming an undeclared key, a line naming no key (a header, another gate's output), and an exit-code
+  change with no differing line to explain it. A release that changes the measure thus declares its row differences once and both
+  `rows` and `verdicts` accept them (the consumer's old tables make the old judge and the new one differ on exactly those keys).
 - `updates`: each command runs in its own copy of the checkout; the named baselines must be byte-identical, and the commands
   must exit alike.
 - An intended difference is a row of the consumer's expected-diff TSV (kept in the consumer repository, passed as `--expected`) (`file<TAB>-|+<TAB>line<TAB>why`; the why is
@@ -410,6 +417,10 @@ marked. The page knows no project: everything comes from a local config and from
 ## Changelog
 ### Next (unreleased)
 
+- `ratchets.parity_run verdicts` takes `--expected FILE`, the expected-diff table `rows` takes, so a measure-changing release
+  declares its row differences once and both steps accept them (before, `verdicts` had no equivalent and went red on every such
+  release). A verdict difference is accepted only when every differing line names a declared key (`kind key` as whole words); an
+  undeclared key, a line naming no key and an exit change no line explains stay red and are printed as `UNEXPLAINED`.
 - Measure change (no BREAKING; rows move): a Swift statement header's own block is no closure call. v0.36.0 read
   `while let change = pending.first {` (likewise `if let`, `switch`, `for ... in xs.filter {` and every other higher-order name) as
   `.first { closure }` and added its loop and condition when the function reaches an effect (a function went 6 to 8 with no code

@@ -4,11 +4,15 @@ consumer's checkout (a disposable one: `updates` copies it, `verdicts` judges ra
   rows      --before DIR --after DIR [--expected expected-diff.tsv] [--ignore-scanned]
             the measured TSVs a consumer's code wrote into DIR and the library wrote into the other
   verdicts  --before CMD --after CMD [--branch REF] [--count N] [--fixtures FILE] [--min-ranges N] [--jobs N]
+            [--expected expected-diff.tsv]
             each command run, with `{range}` replaced by `SHA^..SHA`, over the newest N first-parent commits of REF (default
             origin/main, 200) and over each fixture row (`name<TAB>range<TAB>refused|held`); `--jobs` calls at a time (default
             1), for a judge that measures the whole tree on every call. The judges run with $RATCHETS_MEASURE_CACHE set to a
             directory of this run (unless the caller set one): the library's measures keep each file's answer there, so the
-            tree is measured once per side, not once per call (measure_cache.py)
+            tree is measured once per side, not once per call (measure_cache.py). A release that changes the measure
+            declares its row differences once (`rows --expected FILE`); the same FILE here accepts a verdict difference
+            only when every differing line names a key a declared row covers (an undeclared key, a line naming none, or an
+            exit change no such line explains stays red and is named)
   updates   --before CMD --after CMD --file BASELINE...
             each command run in its own copy of the checkout; the named baseline files must come out byte-identical
 
@@ -84,7 +88,9 @@ def verdicts(judges: Judges, repo: tool_git.GitRepo, args: argparse.Namespace, f
         print("\n".join(vacuous))
         return 2
     after = judged(judges, args.after, named, args.jobs)
-    return report([str(m) for m in parity.mismatches(before, after)], f"{len(landed)} ranges, {len(fixtures)} fixtures")
+    found = parity.mismatches(before, after)
+    problems = parity.unexplained_mismatches(found, args.allowed)
+    return report(problems, f"{len(landed)} ranges, {len(fixtures)} fixtures" + (f", {len(found)} explained differences" if found else ""))
 
 
 def judged(judges: Judges, template: str, named: Mapping[str, str], jobs: int) -> Dict[str, Verdict]:
@@ -143,6 +149,7 @@ def parser() -> argparse.ArgumentParser:
     v.add_argument("--count", type=int, default=DEFAULT_COUNT)
     v.add_argument("--min-ranges", type=int, default=DEFAULT_MIN_RANGES)
     v.add_argument("--fixtures")
+    v.add_argument("--expected")
     v.add_argument("--jobs", type=positive, default=1)
     sub.choices["updates"].add_argument("--file", action="append", required=True)
     return top
@@ -159,6 +166,7 @@ def main(argv: Sequence[str]) -> int:
         if args.mode == "updates":
             return updates(files, Judges(runner, env, root), args)
         fixtures = parity.parse_fixtures(files.read_text(args.fixtures)) if args.fixtures else []
+        args.allowed = read_allowed(files, args.expected)  # the declared row differences that explain a verdict difference
         with files.scratch("parity-measure-cache-") as kept:
             judging = {**env, measure_cache.ENVIRONMENT: env.get(measure_cache.ENVIRONMENT, kept)}
             return verdicts(Judges(runner, judging, root), tool_git.SubprocessGitRepo(tool_git.Git(runner, env, root)), args, fixtures)

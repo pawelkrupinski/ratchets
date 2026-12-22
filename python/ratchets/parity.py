@@ -4,7 +4,10 @@ process is touched here; parity_run.py reads them and hands the values in.
 
   rows      the measured TSVs of the consumer's code (before) and of the library (after): the same lines in every file,
             order apart. A file only one side wrote, and a line only one side has, is each a difference.
-  verdicts  the judge run both ways over the same commit range: the same exit code and the same lines it said.
+  verdicts  the judge run both ways over the same commit range: the same exit code and the same lines it said. A release
+            that changes the measure declares its row differences; a verdict difference is then accepted only when every
+            differing line names a key (`kind key`, the first two cells of a declared measured row) that a declared row
+            difference covers (explained_mismatches).
   updates   `--update` both ways over the same checkout: byte-identical baseline files, the same exit code.
 
 An intended difference is a row of expected-diff.tsv (`<file>TAB<side>TAB<line>TAB<why>`, side `-` = only before, `+` = only
@@ -16,6 +19,7 @@ from __future__ import annotations
 
 import collections
 import dataclasses
+import re
 from typing import Callable, Dict, List, Mapping, Optional, Sequence, Set, Tuple
 
 from ratchets import reasons
@@ -165,6 +169,40 @@ def vacuous_fixtures(fixtures: Sequence[Fixture], before: Mapping[str, Verdict])
 
 def mismatches(before: Mapping[str, Verdict], after: Mapping[str, Verdict]) -> List[Mismatch]:
     return [Mismatch(name, before[name], after[name]) for name in before if before[name] != after[name]]
+
+
+def declared_keys(allowed: Sequence[Allowed]) -> Set[Tuple[str, str]]:
+    """The (kind, key) of every declared row difference whose line is a measured row `kind<TAB>key<TAB>...`."""
+    cells = [a.line.split("\t") for a in allowed]
+    return {(c[0], c[1]) for c in cells if len(c) >= 2}
+
+
+def names_key(line: str, key: Tuple[str, str]) -> bool:
+    """Whether a verdict line names the key as the gate says it: `kind key` as whole words, so `effect a.py` is not named by
+    `effect a.py:files` or `effect ba.py`; a `:` after the key only ends it before a space (`kind key: 5, past ...`)."""
+    kind, name = key
+    return re.search(rf"(?<![\w./:-]){re.escape(kind)} {re.escape(name)}(?![\w./-])(?!:\S)", line) is not None
+
+
+def unexplained(mismatch: Mismatch, keys: Set[Tuple[str, str]]) -> List[str]:
+    """What keeps a verdict difference red given the declared keys (empty = it is explained): every differing line must name
+    a declared key, and an exit-code change needs at least one such line to come from (a code change alone is unexplained)."""
+    changes = line_changes(mismatch.before.lines, mismatch.after.lines)
+    out = [f"{c}  (names no declared key)" for c in changes if not any(names_key(c, k) for k in keys)]
+    if mismatch.before.code != mismatch.after.code and not changes:
+        out.append(f"exit {mismatch.before.code} -> {mismatch.after.code} with no differing line to explain it")
+    return out
+
+
+def unexplained_mismatches(found: Sequence[Mismatch], allowed: Sequence[Allowed]) -> List[str]:
+    """The mismatches no declared row difference explains, each printed with the lines that stay unexplained."""
+    keys = declared_keys(allowed)
+    out: List[str] = []
+    for m in found:
+        left = unexplained(m, keys)
+        if left:
+            out.append(str(m) + "".join(f"\n  UNEXPLAINED {u}" for u in left))
+    return out
 
 
 def unmeasured(verdicts: Mapping[str, Verdict]) -> Set[str]:

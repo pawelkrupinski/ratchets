@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import unittest
+from typing import List
 
 from ratchets import parity
 from ratchets.parity import Difference, Verdict
@@ -80,6 +81,54 @@ class VerdictTest(unittest.TestCase):
         self.assertEqual({"aaaaaaaa": "aaaaaaaa1^..aaaaaaaa1"}, parity.replay_names(1, ["aaaaaaaa1", "bbbbbbbb2"]))
 
 
+DECLARED = parity.parse_allowed(
+    f"design-baseline.tsv\t+\teffect\ta.py:f\t3\t{WHY}\ndesign-baseline.tsv\t-\tlimit\tfanout\t9\t{WHY}\n")
+
+
+def said(code: int, *lines: str) -> Verdict:
+    return Verdict.of(code, "".join(f"{line}\n" for line in lines), "")
+
+
+class DeclaredKeyTest(unittest.TestCase):
+    def left(self, before: Verdict, after: Verdict) -> List[str]:
+        return parity.unexplained_mismatches(parity.mismatches({"r": before}, {"r": after}), DECLARED)
+
+    def test_the_key_of_a_declared_row_is_its_kind_and_key_cells(self) -> None:
+        self.assertEqual({("effect", "a.py:f"), ("limit", "fanout")}, parity.declared_keys(DECLARED))
+
+    def test_a_file_absent_difference_declares_no_key(self) -> None:
+        absent = parity.parse_allowed(f"a.tsv\t+\t{parity.ABSENT}\t{WHY}\n")
+        self.assertEqual(set(), parity.declared_keys(absent))
+
+    def test_a_key_is_named_as_whole_words_in_every_shape_the_gate_prints(self) -> None:
+        key = ("effect", "a.py:f")
+        for line in ("+   - effect a.py:f: 3, past its baseline 2", "+   - effect a.py:f new at 3", "+   - effect a.py:f 3 -> gone",
+                     "+   - effect a.py:f raised 2 -> 3", "+ effect a.py:f"):
+            self.assertTrue(parity.names_key(line, key), line)
+        for line in ("+   - effect a.py:f2 new at 3", "+   - effect a.py:fx: 3", "+   - effect a.py new at 3",
+                     "+   - effect xa.py:f new at 3", "+   - mixed a.py:f new at 3", "+   - effect a.py:f.g new at 3"):
+            self.assertFalse(parity.names_key(line, key), line)
+
+    def test_only_declared_keys_differing_is_explained_even_with_an_exit_change(self) -> None:
+        self.assertEqual([], self.left(said(0), said(1, "  - effect a.py:f new at 3", "  - limit fanout raised 9 -> 10")))
+
+    def test_an_undeclared_key_stays_red_and_is_named(self) -> None:
+        left = self.left(said(0), said(1, "  - effect a.py:f new at 3", "  - effect b.py:g new at 3"))
+        self.assertEqual(1, len(left))
+        self.assertIn("+   - effect b.py:g new at 3  (names no declared key)", left[0])
+
+    def test_a_line_naming_no_key_stays_red(self) -> None:
+        left = self.left(said(0), said(1, "THE DESIGN BASELINE GREW in x", "  - effect a.py:f new at 3"))
+        self.assertIn("+ THE DESIGN BASELINE GREW in x  (names no declared key)", left[0])
+
+    def test_an_unrelated_gates_changed_output_stays_red(self) -> None:
+        left = self.left(said(1, "naming: ok", "  - effect a.py:f 3 -> gone"), said(1, "naming: 2 findings", "  - effect a.py:f new at 3"))
+        self.assertEqual(2, left[0].count("names no declared key"))
+
+    def test_an_exit_change_with_no_differing_line_stays_red(self) -> None:
+        self.assertIn("exit 0 -> 1 with no differing line", self.left(said(0, "x"), said(1, "x"))[0])
+
+
 class UpdateDifferenceTest(unittest.TestCase):
     def test_equal_bytes_agree_and_each_kind_of_difference_is_named(self) -> None:
         self.assertEqual([], parity.update_differences({"a": b"1"}, {"a": b"1"}))
@@ -146,6 +195,31 @@ class RunTest(ScratchRepositoryCase):
         done = self.verdicts("words.py")
         self.assertEqual(1, done.returncode, done.stdout)
         self.assertIn("+ REFUSED: bad two", done.stdout)
+
+    def keyed(self, *lines: str, expected: bool = True):
+        """The candidate prints `lines` (and exits 1) on the `bad` commit; the declared row difference is `effect a.py:f`."""
+        self.write("keyed.py", "import subprocess, sys\nhead = sys.argv[1].split('..')[1]\n"
+                   "subject = subprocess.run(['git', 'log', '-1', '--format=%s', head], capture_output=True, text=True).stdout\n"
+                   f"lines = {list(lines)!r}\n"
+                   "if subject.startswith('bad'):\n    print(*lines, sep='\\n')\n    sys.exit(1 if lines else 0)\n")
+        self.write("expected-diff.tsv", f"design-baseline.tsv\t+\teffect\ta.py:f\t3\t{WHY}\n")
+        judge, table = os.path.join(self.repo, "keyed.py"), os.path.join(self.repo, "expected-diff.tsv")
+        before = "python3 -B -c pass {range}"
+        return self.run_python("-m", "ratchets.parity_run", "verdicts", "--before", before, "--after", f"python3 -B {judge} {{range}}",
+                               "--branch", "main", *(["--expected", table] if expected else []))
+
+    def test_a_difference_only_declared_keys_explain_is_accepted(self) -> None:
+        done = self.keyed("  - effect a.py:f new at 3")
+        self.assertEqual((0, True), (done.returncode, "1 explained differences" in done.stdout), done.stdout)
+        self.assertEqual(1, self.keyed("  - effect a.py:f new at 3", expected=False).returncode)
+
+    def test_a_difference_with_an_undeclared_key_a_keyless_line_or_an_unrelated_gate_is_refused_naming_the_line(self) -> None:
+        for lines, named in ((("  - effect a.py:f new at 3", "  - effect b.py:g new at 3"), "effect b.py:g new at 3"),
+                             (("  - effect a.py:f new at 3", "THE DESIGN BASELINE GREW"), "THE DESIGN BASELINE GREW"),
+                             (("  - effect a.py:f new at 3", "naming: 2 findings"), "naming: 2 findings")):
+            done = self.keyed(*lines)
+            self.assertEqual(1, done.returncode, done.stdout)
+            self.assertRegex(done.stdout, f"UNEXPLAINED \\+ .*{named}.*names no declared key")
 
     def test_a_fixture_the_old_judge_holds_cannot_be_compared(self) -> None:
         with open(self.fixtures, "w", encoding="utf-8") as f:

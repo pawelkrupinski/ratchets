@@ -1677,15 +1677,19 @@ py parity.Fixture()
 py parity.Mismatch()
 py parity.Verdict()
 py parity.Verdict.of(cls, code: 'int', stdout: 'str', stderr: 'str') -> "'Verdict'"
+py parity.declared_keys(allowed: 'Sequence[Allowed]') -> 'Set[Tuple[str, str]]'
 py parity.line_changes(before: 'Sequence[str]', after: 'Sequence[str]') -> 'List[str]'
 py parity.lines_of(text: 'str', ignore_scanned: 'bool') -> 'List[str]'
 py parity.mismatches(before: 'Mapping[str, Verdict]', after: 'Mapping[str, Verdict]') -> 'List[Mismatch]'
+py parity.names_key(line: 'str', key: 'Tuple[str, str]') -> 'bool'
 py parity.parse_allowed(text: 'str') -> 'List[Allowed]'
 py parity.parse_fixtures(text: 'str') -> 'List[Fixture]'
 py parity.replay_names(count: 'int', shas: 'Sequence[str]') -> 'Dict[str, str]'
 py parity.row_differences(before: 'Mapping[str, str]', after: 'Mapping[str, str]', ignore_scanned: 'bool' = False) -> 'List[Difference]'
 py parity.table_rows(text: 'str', name: 'str', width: 'int', shape: 'str', valid: 'Callable[[List[str]], bool]', or_more: 'bool' = False) -> 'List[Tuple[int, List[str]]]'
 py parity.unexpected(found: 'Sequence[Difference]', allowed: 'Sequence[Allowed]') -> 'Tuple[List[Difference], List[Allowed]]'
+py parity.unexplained(mismatch: 'Mismatch', keys: 'Set[Tuple[str, str]]') -> 'List[str]'
+py parity.unexplained_mismatches(found: 'Sequence[Mismatch]', allowed: 'Sequence[Allowed]') -> 'List[str]'
 py parity.unmeasured(verdicts: 'Mapping[str, Verdict]') -> 'Set[str]'
 py parity.update_differences(before: 'Mapping[str, Optional[bytes]]', after: 'Mapping[str, Optional[bytes]]') -> 'List[str]'
 py parity.vacuous_fixtures(fixtures: 'Sequence[Fixture]', before: 'Mapping[str, Verdict]') -> 'List[str]'
