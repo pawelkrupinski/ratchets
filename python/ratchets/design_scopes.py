@@ -2,8 +2,8 @@
 did not read before -- a language newly enabled, a directory newly held -- today's findings there are frozen once, as
 baseline rows that only fall. The push doing so adds a `scope <path prefix>` row to the introductions table (its date, a
 specific why, its limit: how many rows it freezes; the commit carries `Design:`), and in that push alone the baseline takes
-the rows the measure finds under the prefix AT THE COMMIT ADDING THE ROW, at most their value there, while they number at
-most the limit (`fresh_introduced`). A row first found in a later commit of the same push is judged like any new row: the
+the rows the measure finds under the prefix AT THE COMMIT ADDING THE ROW (less the keys that commit's exemptions table
+keeps: never baseline rows), at most their value there, while they number at most the limit (`fresh_introduced`). A row first found in a later commit of the same push is judged like any new row: the
 introduction freezes the state it introduces, not whatever the push brings after it. A scope's row stays, so no later
 push re-freezes it.
 
@@ -22,7 +22,7 @@ from ratchets.checkout import Checkout
 
 SCOPE = "scope"
 Fresh = Callable[[str, str, baseline_ratchet.Rows, baseline_ratchet.Rows, baseline_ratchet.Follows], bool]
-Measure = Callable[[str], baseline_ratchet.Rows]  # a commit -> the design measure's rows at that commit
+Measure = Callable[[str], baseline_ratchet.Rows]  # a commit -> the rows its baseline holds there (measured, kept keys left out)
 
 
 @dataclasses.dataclass(frozen=True)

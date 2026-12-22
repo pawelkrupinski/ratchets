@@ -37,6 +37,7 @@ MUTANTS: Dict[str, Tuple[str, str, str]] = {
     'no databag rule': ('collaborators.py', 'out += [("databag",', 'out += [] and [("databag",'),
     'abstractness over every module (V1)': ('packages.py', 'members = inside & collaborating', 'members = inside'),
     'an introduction freezes what its push brings later': ('design_scopes.py', 'new if introduction.measured is None else introduction.measured', 'new'),
+    'an introduction counts the keys the exemptions table keeps': ('design_check.py', 'kept_rows(table, text, design_measure.rows_of(found, run.rules))', 'design_measure.rows_of(found, run.rules)'),
     'no layer rule': ('packages.py', 'if there is not None and there.rank > here.rank:', 'if False:'),
     'no unplaced rule': ('packages.py', 'out.append(("unplaced", source, 1))\n            continue', 'continue'),
     'adapters ignored': ('design_lint.py', 'kind not in allowed', 'True'),

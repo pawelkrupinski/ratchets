@@ -103,7 +103,7 @@ language reads a `scanned` row (`python-files`, `scala-files`, ...) for the vacu
 Two more behaviours, both off by default. `design-introductions <path>` (a registered `table` row with `trailers=Design:scope`)
 is THE INTRODUCTION: a push adding a `scope <path prefix>` row (date, a specific why, its limit) may freeze up to that many NEW
 findings under the prefix in the baseline, once: those the measure finds at the commit adding the row, at most at their value
-there; a finding a later commit of the same push brings is growth like any other (`design_scopes.py`). `design-split-credit yes` lets a commit whose final trailer
+there, less the keys that commit's design exemptions table keeps (they are never baseline rows, so the limit does not count them); a finding a later commit of the same push brings is growth like any other (`design_scopes.py`). `design-split-credit yes` lets a commit whose final trailer
 block says `Coupling: split of <X> into <A>[, <B>]` raise its importers' fan-out where `splits.py` proves the use moved, measuring
 both sides of the commit in detached worktrees (`design_split.py`); with it on, no other `Coupling:` trailer raises a Coupling kind.
 
@@ -433,6 +433,13 @@ marked. The page knows no project: everything comes from a local config and from
 
 ## Changelog
 ### Next (unreleased)
+
+- AN INTRODUCTION'S LIMIT COUNTS ONLY THE ROWS ITS BASELINE WRITES (regression in v0.37.2, reported 2026-12-22 by a consumer, shown
+  by a test): `design_check.measured_at` counted every finding under the scope at the introducing commit, the keys the design
+  exemptions table keeps too, so a valid introduction whose frozen rows were within its limit was refused once its kept keys
+  pushed the count past it. The measure at the introducing commit now drops the keys that commit's exemptions table keeps
+  (`design_check.kept_rows`, the rule `update` writes the baseline by); a key kept in a later commit of the push is judged by the
+  exemptions table as before. A design mutant pins the exclusion. No API change.
 
 ### v0.37.2
 

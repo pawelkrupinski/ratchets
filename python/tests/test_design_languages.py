@@ -272,6 +272,43 @@ class IntroductionTest(DesignGateCase):
         code, said = self.checked_from(before)
         self.assertEqual(0, code, said)
 
+    def kept(self, *indices: int) -> Dict[str, str]:
+        """Design exemption rows keeping the legacy modules' suffix keys (the commit adding them needs `Naming:`)."""
+        rows = [f"suffix\tpkg/legacy/m{i}.py:Thing{i}Manager\t2026-12-20\t{WHY}\t1\n" for i in indices]
+        return {"design-exemptions.tsv": "".join(rows)}
+
+    def kept_before_the_push(self) -> str:
+        """Two legacy modules whose keys the exemption table keeps, committed before the push (with `Naming:`); the push's base."""
+        self.assertEqual(0, self.staged({**self.legacy(2), **self.kept(0, 1)}, "keep two\n\nNaming: kept on purpose"))
+        return scratch_git(self.repo, "rev-parse", "HEAD")
+
+    def test_kept_keys_under_an_introduced_scope_do_not_count_against_its_limit(self) -> None:
+        # four findings under the scope at the introducing commit, two of them kept: its baseline writes two, the limit is two
+        before = self.kept_before_the_push()
+        self.staged({**self.legacy(2, start=2), **self.scope(2)}, "introduce legacy\n\nDesign: the naming rules now read pkg/legacy")
+        code, said = self.checked_from(before)
+        self.assertEqual(0, code, said)
+        self.assertEqual([("suffix", "pkg/legacy/m2.py:Thing2Manager"), ("suffix", "pkg/legacy/m3.py:Thing3Manager")],
+                         sorted(baseline_keys(self.baseline())))
+
+    def test_frozen_rows_past_the_limit_beside_kept_keys_are_growth(self) -> None:
+        before = self.kept_before_the_push()
+        self.staged({**self.legacy(3, start=2), **self.scope(2)}, "introduce legacy\n\nDesign: the naming rules now read pkg/legacy")
+        code, said = self.checked_from(before)
+        self.assertEqual(1, code, said)
+        self.assertIn("pkg/legacy/m4.py", said)
+
+    def test_a_key_kept_in_a_later_commit_of_the_introducing_push_is_judged_by_the_exemption_table(self) -> None:
+        before = scratch_git(self.repo, "rev-parse", "HEAD")
+        self.introduce(limit=2)
+        self.staged({**self.legacy(1, start=2), **self.kept(2)}, "one more, kept with no trailer")
+        code, said = self.checked_from(before)
+        self.assertEqual(1, code, said)  # the exemption row lacks its `Naming:` trailer: the introduction does not admit it
+        self.assertIn("pkg/legacy/m2.py", said)
+        scratch_git(self.repo, "commit", "--amend", "-q", "-m", "one more, kept\n\nNaming: kept on purpose")
+        code, said = self.checked_from(before)
+        self.assertEqual(0, code, said)
+
     def test_a_row_that_is_no_scope_is_refused(self) -> None:
         self.assertEqual(0, self.gate("update")[0])
         row = {"design-introductions.tsv": f"suffix\tpkg/legacy/\t2026-12-20\t{WHY}\t2\n"}

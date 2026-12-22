@@ -100,11 +100,14 @@ def judged_spec(registry: config.Config, run: "Run") -> baseline_ratchet.Spec:
 
 
 def measured_at(run: "Run") -> design_scopes.Measure:
-    """The asked languages' design rows at a commit, measured in a detached worktree of it (an introduction's own state)."""
+    """The asked languages' design rows the baseline at a commit holds (an introduction's own state): measured in a detached
+    worktree of it, less the keys that commit's exemptions table keeps (`kept_rows`, as `update` writes it there)."""
+    table = table_for(run.checkout.registry)
     def measure(sha: str) -> baseline_ratchet.Rows:
         with design_split.revision_tree(run.git, sha) as tree:
             found = design_languages.read(tree, run.checkout.files, run.checkout.registry, run.asked, [])
-        return {(kind, key): value for kind, key, value in design_measure.rows_of(found, run.rules)}
+        text = run.checkout.repo.show(sha, table.path) or ""
+        return {(kind, key): value for kind, key, value in kept_rows(table, text, design_measure.rows_of(found, run.rules))}
     return measure
 
 
