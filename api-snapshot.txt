@@ -1,5 +1,6 @@
 jvm ratchets.ApiSurface object
-jvm ratchets.ApiSurface.SourcesHeader: _
+jvm ratchets.ApiSurface.SourcesHeader: String
+jvm ratchets.ApiSurface.inferred(path: String, text: String): Either[String, Seq[String]]
 jvm ratchets.ApiSurface.main --out --root
 jvm ratchets.ApiSurface.main(args: Array[String]): Unit
 jvm ratchets.ApiSurface.of(path: String, text: String): Either[String, Seq[String]]
@@ -83,10 +84,10 @@ jvm ratchets.bytecode.Coupling.Collaborators.ownReason(c: ClassReferences.Compil
 jvm ratchets.bytecode.Coupling.Collaborators.unitOf(binary: String, name: String): String
 jvm ratchets.bytecode.Coupling.Cycle case class
 jvm ratchets.bytecode.Coupling.Cycle.<init>(packages: Seq[String], edges: Seq[((String, String), Seq[(String, String)])])
-jvm ratchets.bytecode.Coupling.DefaultDistanceLimit: _
-jvm ratchets.bytecode.Coupling.DefaultDistanceMinTypes: _
-jvm ratchets.bytecode.Coupling.DefaultFanOutLimit: _
-jvm ratchets.bytecode.Coupling.DefaultNewPackageCeLimit: _
+jvm ratchets.bytecode.Coupling.DefaultDistanceLimit: Int
+jvm ratchets.bytecode.Coupling.DefaultDistanceMinTypes: Int
+jvm ratchets.bytecode.Coupling.DefaultFanOutLimit: Int
+jvm ratchets.bytecode.Coupling.DefaultNewPackageCeLimit: Int
 jvm ratchets.bytecode.Coupling.Exemption case class
 jvm ratchets.bytecode.Coupling.Exemption.<init>(kind: String, pattern: String, value: String, owner: String, why: String, added: String = _)
 jvm ratchets.bytecode.Coupling.Exemption.matches(name: String): Boolean
@@ -94,15 +95,15 @@ jvm ratchets.bytecode.Coupling.Exemptions case class
 jvm ratchets.bytecode.Coupling.Exemptions object
 jvm ratchets.bytecode.Coupling.Exemptions.<init>(rows: Seq[Exemption])
 jvm ratchets.bytecode.Coupling.Exemptions.AllKinds: Set[String]
-jvm ratchets.bytecode.Coupling.Exemptions.CeFoundationKind: _
-jvm ratchets.bytecode.Coupling.Exemptions.CeKind: _
+jvm ratchets.bytecode.Coupling.Exemptions.CeFoundationKind: String
+jvm ratchets.bytecode.Coupling.Exemptions.CeKind: String
 jvm ratchets.bytecode.Coupling.Exemptions.ContractKinds: Set[String]
-jvm ratchets.bytecode.Coupling.Exemptions.ContractSizeKind: _
+jvm ratchets.bytecode.Coupling.Exemptions.ContractSizeKind: String
 jvm ratchets.bytecode.Coupling.Exemptions.DataKinds: Set[String]
 jvm ratchets.bytecode.Coupling.Exemptions.DistanceKinds: Set[String]
 jvm ratchets.bytecode.Coupling.Exemptions.FanOutKinds: Set[String]
-jvm ratchets.bytecode.Coupling.Exemptions.ModuleFoundationKind: _
-jvm ratchets.bytecode.Coupling.Exemptions.ModulePairKind: _
+jvm ratchets.bytecode.Coupling.Exemptions.ModuleFoundationKind: String
+jvm ratchets.bytecode.Coupling.Exemptions.ModulePairKind: String
 jvm ratchets.bytecode.Coupling.Exemptions.SingleKinds: Set[String]
 jvm ratchets.bytecode.Coupling.Exemptions.ceFoundations: Set[String]
 jvm ratchets.bytecode.Coupling.Exemptions.contracts: Seq[(String, Seq[String], Seq[String])]
@@ -115,7 +116,7 @@ jvm ratchets.bytecode.Coupling.Exemptions.isRoot(cls: String): Boolean
 jvm ratchets.bytecode.Coupling.Exemptions.matches(pattern: String, name: String): Boolean
 jvm ratchets.bytecode.Coupling.Exemptions.moduleFoundations: Set[String]
 jvm ratchets.bytecode.Coupling.Exemptions.parse(lines: Seq[String]): Exemptions
-jvm ratchets.bytecode.Coupling.FanOutMeasure: _
+jvm ratchets.bytecode.Coupling.FanOutMeasure: Int
 jvm ratchets.bytecode.Coupling.Graph case class
 jvm ratchets.bytecode.Coupling.Graph.<init>(types: Seq[Type], edges: Set[(String, String)], data: Set[String] = _, collaboratorWhy: Map[String, String] = _, coupledEdges: Option[Set[(String, String)]] = _, supertypes: Map[String, Set[String]] = _, units: Set[String] = _, rootPackage: String = _, abstractness: AbstractnessBase = _)
 jvm ratchets.bytecode.Coupling.Graph.byName: Map[String, Type]
@@ -130,7 +131,7 @@ jvm ratchets.bytecode.Coupling.Layers.ordered(layer: Int): Boolean
 jvm ratchets.bytecode.Coupling.Layers.parse(lines: Seq[String], rootPackage: String = _): Layers
 jvm ratchets.bytecode.Coupling.Layers.rankOf(pkg: String): Option[Int]
 jvm ratchets.bytecode.Coupling.Layers.units: Set[String]
-jvm ratchets.bytecode.Coupling.PackageMeasure: _
+jvm ratchets.bytecode.Coupling.PackageMeasure: Int
 jvm ratchets.bytecode.Coupling.PackageStats case class
 jvm ratchets.bytecode.Coupling.PackageStats.<init>(name: String, types: Int, abstracts: Int, ca: Int, ce: Int, cePackages: Int, modules: Seq[String], abstractnessBase: Int)
 jvm ratchets.bytecode.Coupling.PackageStats.abstractness: Double
@@ -180,7 +181,7 @@ jvm ratchets.bytecode.CouplingBaseline.baselineRows(g: Graph, limits: Limits = _
 jvm ratchets.bytecode.CouplingBaseline.f2(d: Double): String
 jvm ratchets.bytecode.CouplingBaseline.report(g: Graph, declared: Map[String, Set[String]], top: Int = _, layers: Option[Layers] = _, exemptions: Exemptions = _): String
 jvm ratchets.bytecode.CouplingLimits object
-jvm ratchets.bytecode.CouplingLimits.FileName: _
+jvm ratchets.bytecode.CouplingLimits.FileName: String
 jvm ratchets.bytecode.CouplingLimits.kinds: Seq[String]
 jvm ratchets.bytecode.CouplingLimits.rows(limits: Limits = _): Seq[String]
 jvm ratchets.bytecode.CouplingLimits.target(rows: Path, fanOuts: Option[Path]): Path
@@ -207,15 +208,15 @@ jvm ratchets.bytecode.CouplingSimulation.report(g: Graph, table: Seq[String], e:
 jvm ratchets.bytecode.CouplingSimulation.simulate(g: Graph, table: Seq[String], e: Coupling.Exemptions, moves: Moves): Simulated
 jvm ratchets.bytecode.CouplingSimulation.topOf(moves: Moves)(name: String): String
 jvm ratchets.bytecode.DataCoupling object
-jvm ratchets.bytecode.DataCoupling.CollaboratorDistanceLimit: _
-jvm ratchets.bytecode.DataCoupling.DataBagLimit: _
-jvm ratchets.bytecode.DataCoupling.DataFanOutLimit: _
-jvm ratchets.bytecode.DataCoupling.DataMeasure: _
-jvm ratchets.bytecode.DataCoupling.DecisionCut: _
-jvm ratchets.bytecode.DataCoupling.LogicFanOutLimit: _
+jvm ratchets.bytecode.DataCoupling.CollaboratorDistanceLimit: Int
+jvm ratchets.bytecode.DataCoupling.DataBagLimit: Int
+jvm ratchets.bytecode.DataCoupling.DataFanOutLimit: Int
+jvm ratchets.bytecode.DataCoupling.DataMeasure: Int
+jvm ratchets.bytecode.DataCoupling.DecisionCut: Int
+jvm ratchets.bytecode.DataCoupling.LogicFanOutLimit: Int
 jvm ratchets.bytecode.DataCoupling.Measured case class
 jvm ratchets.bytecode.DataCoupling.Measured.<init>(graph: Graph, collaborators: Set[String], uses: Set[(String, String)])
-jvm ratchets.bytecode.DataCoupling.MethodCut: _
+jvm ratchets.bytecode.DataCoupling.MethodCut: Int
 jvm ratchets.bytecode.DataCoupling.Row case class
 jvm ratchets.bytecode.DataCoupling.Row.<init>(kind: String, key: String, value: Int, behind: String)
 jvm ratchets.bytecode.DataCoupling.SourceShape case class
@@ -305,7 +306,7 @@ jvm ratchets.bytecode.ExemptionSlack.Frozen object extends Source
 jvm ratchets.bytecode.ExemptionSlack.Frozen.label: String
 jvm ratchets.bytecode.ExemptionSlack.Live case class
 jvm ratchets.bytecode.ExemptionSlack.Live.<init>(target: String => Option[String], handsOut: (String, String) => Boolean, returns: (String, String) => Boolean, held: Map[String, Set[String]])
-jvm ratchets.bytecode.ExemptionSlack.MinimumCoUsingMethods: _
+jvm ratchets.bytecode.ExemptionSlack.MinimumCoUsingMethods: Int
 jvm ratchets.bytecode.ExemptionSlack.Slack case class
 jvm ratchets.bytecode.ExemptionSlack.Slack.<init>(cls: String, source: Source, fanOut: Int, uses: Seq[Use], coUsed: Seq[Seq[String]], through: Seq[(String, String)], beside: Seq[(String, String)], cuts: Seq[Cut] = _, fold: Option[Cut] = _)
 jvm ratchets.bytecode.ExemptionSlack.Slack.after: Int
@@ -369,7 +370,7 @@ jvm ratchets.bytecode.ExemptionStatus.statuses(measure: Measure, exemptions: Exe
 jvm ratchets.bytecode.ExportedModule case class
 jvm ratchets.bytecode.ExportedModule object
 jvm ratchets.bytecode.ExportedModule.<init>(module: String, classDirectories: Seq[String], classes: Seq[(String, String)], products: Seq[(String, String)], binaries: Seq[(String, String)], internalDependencies: Seq[(String, String)], externalDependencies: Seq[(String, String)], abstractClasses: Set[String], usedNames: Seq[(String, String)])
-jvm ratchets.bytecode.ExportedModule.Format: _
+jvm ratchets.bytecode.ExportedModule.Format: String
 jvm ratchets.bytecode.ExportedModule.binariesOf: Map[String, Seq[String]]
 jvm ratchets.bytecode.ExportedModule.classesBySource: Seq[(String, Seq[String])]
 jvm ratchets.bytecode.ExportedModule.productsBySource: Map[String, Seq[String]]
@@ -388,7 +389,7 @@ jvm ratchets.bytecode.MixedEffects.EntryRole.<init>
 jvm ratchets.bytecode.MixedEffects.EntryRole.Plain case
 jvm ratchets.bytecode.MixedEffects.EntryRole.Stamping case
 jvm ratchets.bytecode.MixedEffects.LifecycleMethods: Set[String]
-jvm ratchets.bytecode.MixedEffects.RequestPrefix: _
+jvm ratchets.bytecode.MixedEffects.RequestPrefix: String
 jvm ratchets.bytecode.MixedEffects.Rules case class
 jvm ratchets.bytecode.MixedEffects.Rules object
 jvm ratchets.bytecode.MixedEffects.Rules.<init>(adapters: Seq[String], roots: Seq[String], taskArmers: Set[String] = _, routeBuilderPrefixes: Seq[String] = _, knowledge: Knowledge = _, adapterShapes: Set[AdapterShape] = _, siteRules: Set[SiteRule] = _)
@@ -397,7 +398,7 @@ jvm ratchets.bytecode.MixedEffects.Rules.isRoot(path: String): Boolean
 jvm ratchets.bytecode.MixedEffects.Rules.judge: Judge
 jvm ratchets.bytecode.MixedEffects.Rules.parse(lines: Seq[String]): Rules
 jvm ratchets.bytecode.MixedEffects.Rules.routeBuilders: Seq[String]
-jvm ratchets.bytecode.MixedEffects.Serving: _
+jvm ratchets.bytecode.MixedEffects.Serving: String
 jvm ratchets.bytecode.MixedEffects.Site case class
 jvm ratchets.bytecode.MixedEffects.Site.<init>(path: String, line: Int, method: String, reaches: String, entry: String = _, entryRole: EntryRole = _, task: String = _, operands: String = _)
 jvm ratchets.bytecode.MixedEffects.Site.row: String
@@ -460,7 +461,7 @@ jvm ratchets.config.Knowledge case class
 jvm ratchets.config.Knowledge object
 jvm ratchets.config.Knowledge.++(other: Knowledge): Knowledge
 jvm ratchets.config.Knowledge.<init>(profiles: Seq[String], statefulTypes: Seq[String], collaboratorParents: Seq[String], effectCalls: Seq[String], logCalls: Seq[String], clientCalls: Seq[String], driverRuns: Seq[Knowledge.DriverRun], dynamicRuns: Seq[String], routeBuilders: Seq[String], environmentTouches: Seq[String], sql: Knowledge.SqlNames, endpoints: Knowledge.EndpointNames, requestBuilders: Set[String], higherOrder: Set[String], json: Knowledge.JsonNames = _)
-jvm ratchets.config.Knowledge.AlwaysOn: _
+jvm ratchets.config.Knowledge.AlwaysOn: String
 jvm ratchets.config.Knowledge.Base: Knowledge
 jvm ratchets.config.Knowledge.DriverRun case class
 jvm ratchets.config.Knowledge.DriverRun.<init>(owner: String, methods: Seq[String])
@@ -503,7 +504,7 @@ jvm ratchets.quality.Clones.Copy.<init>(path: String, startLine: Int, endLine: I
 jvm ratchets.quality.Clones.Group case class
 jvm ratchets.quality.Clones.Group.<init>(tokens: Int, lines: Int, copies: Seq[Copy])
 jvm ratchets.quality.Clones.Group.files: Seq[String]
-jvm ratchets.quality.Clones.MinimumTokens: _
+jvm ratchets.quality.Clones.MinimumTokens: Int
 jvm ratchets.quality.Clones.of(sources: Seq[(String, String)], minimumTokens: Int = _): Seq[Group]
 jvm ratchets.quality.Clones.rows(groups: Seq[Group]): Seq[(String, Int)]
 jvm ratchets.quality.Clones.withoutImports(text: String): String
@@ -533,7 +534,7 @@ jvm ratchets.quality.DataTables.offence(rhs: Tree): Option[Int]
 jvm ratchets.quality.EffectMeasures case class
 jvm ratchets.quality.EffectMeasures object
 jvm ratchets.quality.EffectMeasures.<init>(rows: Seq[String], explained: Seq[String], report: Seq[String])
-jvm ratchets.quality.EffectMeasures.RulesTable: _
+jvm ratchets.quality.EffectMeasures.RulesTable: String
 jvm ratchets.quality.EffectMeasures.of(root: Path, sources: Seq[QualityReport.SourceFile], measured: Map[String, Seq[QualityReport.Measured]], effects: Path, touchesFile: Path): EffectMeasures
 jvm ratchets.quality.EffectTouches object
 jvm ratchets.quality.EffectTouches.Touch case class
@@ -542,13 +543,13 @@ jvm ratchets.quality.EffectTouches.explained(touches: Seq[Touch]): Seq[String]
 jvm ratchets.quality.EffectTouches.parse(lines: Seq[String]): Seq[Touch]
 jvm ratchets.quality.EffectTouches.rows(touches: Seq[Touch]): Seq[String]
 jvm ratchets.quality.Families object
-jvm ratchets.quality.Families.BypassWeight: _
-jvm ratchets.quality.Families.CloneTokens: _
+jvm ratchets.quality.Families.BypassWeight: Double
+jvm ratchets.quality.Families.CloneTokens: Int
 jvm ratchets.quality.Families.ComponentKinds: Seq[String]
 jvm ratchets.quality.Families.Concept case class
 jvm ratchets.quality.Families.Concept.<init>(name: String, copies: Seq[(TypeDef, Helper)])
 jvm ratchets.quality.Families.Concept.members: Seq[TypeDef]
-jvm ratchets.quality.Families.DensityFloor: _
+jvm ratchets.quality.Families.DensityFloor: Int
 jvm ratchets.quality.Families.Drift case class
 jvm ratchets.quality.Families.Drift.<init>(shape: String, fakes: Seq[TypeDef], production: Seq[TypeDef])
 jvm ratchets.quality.Families.Family case class
@@ -571,7 +572,7 @@ jvm ratchets.quality.Families.Health.score: Int
 jvm ratchets.quality.Families.Health.smell: Int
 jvm ratchets.quality.Families.Helper case class
 jvm ratchets.quality.Families.Helper.<init>(name: String, line: Int, endLine: Int, tokens: Seq[String])
-jvm ratchets.quality.Families.HelperTokens: _
+jvm ratchets.quality.Families.HelperTokens: Int
 jvm ratchets.quality.Families.Limits case class
 jvm ratchets.quality.Families.Limits object
 jvm ratchets.quality.Families.Limits.<init>(minimum: Int, minimumCloned: Int, score: Int)
@@ -591,16 +592,16 @@ jvm ratchets.quality.Families.Origin.Production case
 jvm ratchets.quality.Families.Origin.Test case
 jvm ratchets.quality.Families.OverLimit case class
 jvm ratchets.quality.Families.OverLimit.<init>(name: String, line: Int, what: String)
-jvm ratchets.quality.Families.PerMembers: _
+jvm ratchets.quality.Families.PerMembers: Int
 jvm ratchets.quality.Families.Place case class
 jvm ratchets.quality.Families.Place.<init>(line: Int, column: Int)
 jvm ratchets.quality.Families.Place.isBefore(other: Place): Boolean
-jvm ratchets.quality.Families.PointMarker: _
-jvm ratchets.quality.Families.RegistryShare: _
+jvm ratchets.quality.Families.PointMarker: String
+jvm ratchets.quality.Families.RegistryShare: Double
 jvm ratchets.quality.Families.Resolver class
 jvm ratchets.quality.Families.Resolver.<init>(types: Seq[TypeDef])
 jvm ratchets.quality.Families.Resolver.resolve(written: String, from: TypeDef): Option[TypeDef]
-jvm ratchets.quality.Families.SameMembers: _
+jvm ratchets.quality.Families.SameMembers: Double
 jvm ratchets.quality.Families.Shape enum
 jvm ratchets.quality.Families.Shape.<init>
 jvm ratchets.quality.Families.Shape.AbstractClass case
@@ -613,7 +614,7 @@ jvm ratchets.quality.Families.SharedClone case class
 jvm ratchets.quality.Families.SharedClone.<init>(tokens: Int, copies: Seq[MemberCopy])
 jvm ratchets.quality.Families.SharedClone.holdsLogic: Boolean
 jvm ratchets.quality.Families.SharedClone.members: Seq[TypeDef]
-jvm ratchets.quality.Families.Similar: _
+jvm ratchets.quality.Families.Similar: Double
 jvm ratchets.quality.Families.Source case class
 jvm ratchets.quality.Families.Source.<init>(path: String, text: String, production: Boolean)
 jvm ratchets.quality.Families.TypeDef case class
@@ -651,8 +652,8 @@ jvm ratchets.quality.FamiliesRun object
 jvm ratchets.quality.FamiliesRun.main --explain --report --root --rows --top
 jvm ratchets.quality.FamiliesRun.main(args: Array[String]): Unit
 jvm ratchets.quality.FamilyReport object
-jvm ratchets.quality.FamilyReport.Contributors: _
-jvm ratchets.quality.FamilyReport.Shown: _
+jvm ratchets.quality.FamilyReport.Contributors: Int
+jvm ratchets.quality.FamilyReport.Shown: Int
 jvm ratchets.quality.FamilyReport.breakdown(h: Health, minimum: Int): Seq[Health]
 jvm ratchets.quality.FamilyReport.contributors(h: Health): Seq[(TypeDef, Int)]
 jvm ratchets.quality.FamilyReport.explained(healths: Seq[Health], limits: Limits): Seq[String]
@@ -689,7 +690,7 @@ jvm ratchets.quality.ListEmpties.rows(sources: Int, hits: Seq[Hit]): Seq[String]
 jvm ratchets.quality.MethodMeasures object
 jvm ratchets.quality.MethodMeasures.Decision case class
 jvm ratchets.quality.MethodMeasures.Decision.<init>(line: Int, what: String)
-jvm ratchets.quality.MethodMeasures.DestructuringCase: _
+jvm ratchets.quality.MethodMeasures.DestructuringCase: String
 jvm ratchets.quality.MethodMeasures.Method case class
 jvm ratchets.quality.MethodMeasures.Method.<init>(owner: String, name: String, startLine: Int, endLine: Int, cognitive: Int, cyclomatic: Int, innerDefs: Int, swallowed: Seq[Safety.Finding] = _, signature: Safety.Signature = _, dispatch: Seq[ThinDispatch.Head] = _, decisions: Seq[Decision] = _, operators: Seq[ThinDispatch.Head] = _)
 jvm ratchets.quality.MethodMeasures.Method.lines: Int
@@ -710,7 +711,7 @@ jvm ratchets.quality.MixedChains.ChainRoot.<init>(key: String, weight: Int, read
 jvm ratchets.quality.MixedChains.ChainRoot.row: (String, Int)
 jvm ratchets.quality.MixedChains.ChainRule case class
 jvm ratchets.quality.MixedChains.ChainRule.<init>(picked: MixedSite => Boolean, source: MixedSite => String, perLine: MixedSite => Any, weight: Set[Leaf] => Int, byLine: Boolean, tasks: Boolean)
-jvm ratchets.quality.MixedChains.Serving: _
+jvm ratchets.quality.MixedChains.Serving: String
 jvm ratchets.quality.MixedChains.chainRoots(measured: Map[String, Seq[QualityReport.Measured]], sites: Seq[MixedSite], rule: ChainRule): Seq[ChainRoot]
 jvm ratchets.quality.MixedChains.holding(measured: Map[String, Seq[QualityReport.Measured]], site: MixedSite): Option[QualityReport.Measured]
 jvm ratchets.quality.MixedDecisions object
@@ -720,15 +721,15 @@ jvm ratchets.quality.MixedDecisions.Declared object
 jvm ratchets.quality.MixedDecisions.Declared.<init>(optionDefs: Set[String], owners: Set[String])
 jvm ratchets.quality.MixedDecisions.Declared.Nothing: Declared
 jvm ratchets.quality.MixedDecisions.Declared.in(tree: Tree): Declared
-jvm ratchets.quality.MixedDecisions.OptionalFor: _
+jvm ratchets.quality.MixedDecisions.OptionalFor: String
 jvm ratchets.quality.MixedDecisions.Reading class
 jvm ratchets.quality.MixedDecisions.Reading.<init>(typed: Map[String, Type], bound: Map[String, Term], declared: Declared)
 jvm ratchets.quality.MixedDecisions.Reading.sequences(f: Term.ForYield): Boolean
 jvm ratchets.quality.MixedDecisions.Reading.single(f: Term.For): Boolean
-jvm ratchets.quality.MixedDecisions.SequencingFor: _
-jvm ratchets.quality.MixedDecisions.SqlPredicatePrefix: _
-jvm ratchets.quality.MixedDecisions.TwoArmCase: _
-jvm ratchets.quality.MixedDecisions.TypeTestCase: _
+jvm ratchets.quality.MixedDecisions.SequencingFor: String
+jvm ratchets.quality.MixedDecisions.SqlPredicatePrefix: String
+jvm ratchets.quality.MixedDecisions.TwoArmCase: String
+jvm ratchets.quality.MixedDecisions.TypeTestCase: String
 jvm ratchets.quality.MixedDecisions.in(definition: Tree, declared: Declared = _): Reading
 jvm ratchets.quality.MixedDecisions.isSqlPredicate(what: String): Boolean
 jvm ratchets.quality.MixedDecisions.twoArms(cases: Seq[Case]): Boolean
@@ -856,7 +857,7 @@ jvm ratchets.quality.SafetyRows object
 jvm ratchets.quality.SafetyRows.Counted case class
 jvm ratchets.quality.SafetyRows.Counted.<init>(kind: String, key: String, path: String, found: Seq[Safety.Finding], value: Int)
 jvm ratchets.quality.SafetyRows.Limits: Seq[(String, Int)]
-jvm ratchets.quality.SafetyRows.ParameterLimit: _
+jvm ratchets.quality.SafetyRows.ParameterLimit: Int
 jvm ratchets.quality.SafetyRows.counted(m: QualityReport.Measurement): Seq[Counted]
 jvm ratchets.quality.SafetyRows.explained(m: QualityReport.Measurement): Seq[String]
 jvm ratchets.quality.SafetyRows.perSource(kind: String, found: Map[String, Seq[Safety.Finding]]): Seq[String]

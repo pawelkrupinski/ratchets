@@ -238,7 +238,7 @@ next one. CI backs it: the `release-tag` job fails any pushed `vX.Y.Z` tag whose
 ## The JVM measures (`jvm/`)
 
 PUBLIC API: every public member of the Scala under `jvm/src/main/scala` is the library's API, held in `api-snapshot.txt` by `api_guard` (a
-change needs a `BREAKING:` line naming it). Mark an internal member `private` or `private[ratchets]` and it is not on the surface.
+change needs a `BREAKING:` line naming it). Mark an internal member `private` or `private[ratchets]` and it is not on the surface. Every public `val` and `def` states its type (`ApiSurfaceTest` refuses one that does not, naming file:line), so the snapshot compares every type.
 
 Scala 3, packages `ratchets.quality` (the source-level rules: sizes, complexity, clones, list rules, families, the quality
 report), `ratchets.bytecode` (the class-file measures: coupling, data coupling, written code, mixed effects, class cycles,
@@ -408,6 +408,19 @@ marked. The page knows no project: everything comes from a local config and from
   The server stops its refresh timer and closes on SIGTERM.
 
 ## Changelog
+### v0.37.0
+
+- BREAKING: snapshot lines only, no compiled type changes: 46 public Scala vals whose type the source left to inference now state it
+  (`Int`, `String` or `Double`, the type the compiler inferred), so their snapshot lines change from `: _` to the written type:
+  AlwaysOn, BypassWeight, CeFoundationKind, CeKind, CloneTokens, CollaboratorDistanceLimit, ContractSizeKind, Contributors,
+  DataBagLimit, DataFanOutLimit, DataMeasure, DecisionCut, DefaultDistanceLimit, DefaultDistanceMinTypes, DefaultFanOutLimit,
+  DefaultNewPackageCeLimit, DensityFloor, DestructuringCase, FanOutMeasure, FileName, Format, HelperTokens, LogicFanOutLimit,
+  MethodCut, MinimumCoUsingMethods, MinimumTokens, ModuleFoundationKind, ModulePairKind, OptionalFor, PackageMeasure, ParameterLimit,
+  PerMembers, PointMarker, RegistryShare, RequestPrefix, RulesTable, SameMembers, SequencingFor, Serving, Shown, Similar,
+  SourcesHeader, SqlPredicatePrefix, TwoArmCase, TypeTestCase. `ApiSurface.inferred` is new, and `ApiSurfaceTest` refuses a public val
+  or def without an explicit type, naming file:line, so the API guard now compares every public member's type (the owner, 2026-12-22:
+  "yes").
+
 ### v0.36.0
 
 - Measure change (no BREAKING; rows move): the `mixed` rule reads a function's CHOICES (`model.Choice`, a new `Function.choices`;
@@ -527,7 +540,7 @@ marked. The page knows no project: everything comes from a local config and from
   leaves the result to inference, a default value shown as `= _`); `api_guard` reads that file and refuses it (exit 2) when its
   `# sources <sha256>` first line is not the fingerprint of the sources now on disk, or when it holds fewer than 600 lines (it holds 892).
   A member marked `private` or `private[x]` is not public: that is how to mark an internal one, and everything inside a private
-  type is internal. A result type the source leaves to inference is not guarded. The announcement rule is stricter too: the
+  type is internal. (Since v0.37.0 no public member leaves its type to inference: `ApiSurfaceTest` refuses one.) The announcement rule is stricter too: the
   newest section must mention the name (the last dotted part: `BaselineHeader`, `judge`) of every lost line, so an unrelated `BREAKING:`
   line no longer announces a different break (v0.30.0's only one named the Families main). Python signatures only: `api_guard.announced`
   takes the lost lines (defaulted). The snapshot grows by the Scala surface; nothing else changes.
