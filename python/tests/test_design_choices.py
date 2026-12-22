@@ -20,6 +20,7 @@ import unittest
 from typing import Dict, Tuple
 
 from ratchets import design_lint
+from ratchets.mobile_choices import HIGHER_ORDER_METHODS
 from test_design_rules import EXTRA, kinds, py
 from test_mobile_facts import RULES as MOBILE_RULES
 from test_mobile_facts import kotlin, swift
@@ -369,6 +370,45 @@ class MobileChoicesTest(unittest.TestCase):
         self.assertNotIn(("mixed", "app/Sync.kt:Sync.pureForEach"), rows)
         self.assertEqual(3, rows.get(("mixed", "app/Sync.kt:Sync.ioFilter")))
         self.assertEqual(3, kinds(design_lint.rows(swift(Sync=SWIFT).values(), MOBILE_RULES)).get(("mixed", "app/Sync.swift:Sync.ioFilter")))
+
+
+def swift_function(statement: str) -> dict:
+    """The `mixed` rows of one Swift function whose statement is `statement` (an effect inside its block, so a closure would count)."""
+    source = ("final class Sync {\n  func run(pending: [String], items: [String]) {\n    " + statement
+              + "\n      _ = FileManager.default.contents(atPath: \"x\")\n    }\n  }\n}\n")
+    return kinds(design_lint.rows(swift(Sync=source).values(), MOBILE_RULES))
+
+
+class MobileHeaderBlockTest(unittest.TestCase):
+    """A trailing `{` that opens the statement's own block is no closure call (v0.36.0 read `while let x = xs.first {` as
+    `.first { closure }` and added its two decisions); `xs.first { $0.ok }` and `xs.first(where: { ... })` are closure calls."""
+
+    def test_4_a_header_block_is_no_closure_call_for_every_higher_order_name(self) -> None:
+        for method in sorted(HIGHER_ORDER_METHODS["swift"]):
+            for header in (f"while let change = pending.{method} {{", f"if let change = items.{method} {{",
+                           f"switch pending.{method} {{", f"for change in items.{method} {{"):
+                with self.subTest(header):
+                    plain = swift_function(header.replace(f".{method} {{", ".last {"))
+                    self.assertEqual(plain, swift_function(header))
+
+    def test_5_a_closure_call_on_io_still_counts_in_every_spelling(self) -> None:
+        for call in ("let hit = pending.first { FileManager.default.fileExists(atPath: $0) }",
+                     "let hit = pending.first(where: { FileManager.default.fileExists(atPath: $0) })",
+                     "if let hit = pending.first(where: { FileManager.default.fileExists(atPath: $0) }) {",
+                     "while let hit = pending.first(where: { FileManager.default.fileExists(atPath: $0) }) {"):
+            with self.subTest(call):
+                block = "    {" if call.endswith("{") else "    if true {"
+                self.assertGreater(sum(swift_function(call + ("" if call.endswith("{") else "\n" + block)).values()),
+                                   sum(swift_function("if true {").values()))
+
+    def test_6_kotlin_conditions_keep_their_parentheses_so_a_block_is_no_closure(self) -> None:
+        def rows(statement: str) -> dict:
+            source = ("class Sync {\n  fun run(pending: MutableList<String>) {\n    " + statement
+                      + "\n      File(\"x\").readText()\n    }\n  }\n}\n")
+            return kinds(design_lint.rows(kotlin(Sync=source).values(), MOBILE_RULES))
+        self.assertEqual(rows("while (pending.isNotEmpty()) {"), rows("while (pending.size > 0) {"))
+        self.assertGreater(sum(rows("pending.first { File(it).exists() }\n    while (true) {").values()),
+                           sum(rows("while (true) {").values()))
 
 
 if __name__ == "__main__":

@@ -21,7 +21,7 @@ from typing import Dict, List, Sequence, Tuple
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 DESIGN_TESTS = ("tests.test_design_rules", "tests.test_design_mixed", "tests.test_design_languages", "tests.test_mobile_facts",
-                "tests.test_design_choices.PythonChoicesTest", "tests.test_design_choices.MobileChoicesTest",
+                "tests.test_design_choices.PythonChoicesTest", "tests.test_design_choices.MobileChoicesTest", "tests.test_design_choices.MobileHeaderBlockTest",
                 "tests.test_js_facts.JsFactsTest.test_each_pure_twin_is_no_row_and_each_io_twin_is")
 WIDTH = 3  # each run is ~15 s of git-heavy tests: three at a time keep the laptop usable
 # name -> (file under python/ratchets, exact text in it, what replaces it)
@@ -107,7 +107,8 @@ MUTANTS: Dict[str, Tuple[str, str, str]] = {
     "a choice's local calls reach nothing": ('python_choices.py', ', *sorted(f"local:{n}" for n in local if n))', ', *())'),
     'python choices not read': ('python_facts.py', 'choices=python_choices.Reader(names, candidates, plain_value).choices(own)),', '),'),
     'mobile value choices not read': ('mobile_choices.py', '        if operators:\n', '        if False:\n'),
-    'mobile closures not read': ('mobile_choices.py', '        if m.group(1) in methods:\n', '        if False:\n'),
+    'mobile closures not read': ('mobile_choices.py', '        if m.group(1) in methods and not (', '        if False and not ('),
+    'swift header block read as a closure': ('mobile_choices.py', ' and not ("(" not in m.group(0) and _opens_statement_block(language, body, m.end() - 1))', ''),
     'js choices not read': ('design_js.py', 'tuple(choice_of(c) for c in f.get("choices") or ())', '()'),
     'python references not read': ('python_facts.py', 'out.update((".".join(parts[:i]), parts[i]) for i in range(1, len(parts)))', 'pass'),
 }

@@ -410,6 +410,14 @@ marked. The page knows no project: everything comes from a local config and from
 ## Changelog
 ### Next (unreleased)
 
+- Measure change (no BREAKING; rows move): a Swift statement header's own block is no closure call. v0.36.0 read
+  `while let change = pending.first {` (likewise `if let`, `switch`, `for ... in xs.filter {` and every other higher-order name) as
+  `.first { closure }` and added its loop and condition when the function reaches an effect (a function went 6 to 8 with no code
+  change). A bare `.name {` ending a line that starts `if` / `while` / `guard` / `switch` / `for` (or continues such a condition after
+  a `,`) is the statement's block: Swift allows no trailing closure there. Still closure calls: `xs.first { $0.ok }` and
+  `xs.first(where: { ... })`, also inside a header. Kotlin conditions are parenthesised, so none read wrongly (pinned). Consumer-visible:
+  Swift `mixed` rows FALL (by 2 per such header in a function reaching an effect); nothing rises.
+
 - Measure change (no BREAKING; rows move): the same loop counts the same in every spelling (a consistency fix within v0.36.0's item 2,
   the owner's "c" choice). v0.36.0 freed `for x in xs: f(x)` and `list(map(f, xs))` over a value reaching no effect, but still counted
   `[f(x) for x in xs]` as a decision. A list, set, dict or generator comprehension of ONE generator, no `if`, whose element is ONE call
