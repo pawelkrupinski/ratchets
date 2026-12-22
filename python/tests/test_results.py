@@ -149,6 +149,9 @@ class Schema(unittest.TestCase):
 
 LONG = "#!/bin/bash\n" + ":\n" * 151
 SHELL_BASELINE = "quality/shell-baseline.tsv"
+DESIGN_REGISTRY = "\n".join([
+    "setting\tpython-roots\tpkg", "setting\tdesign-rules\tdesign-rules.tsv", "setting\tdesign-exemptions\tdesign-exemptions.tsv",
+    "setting\tdesign-baseline\tdesign-baseline.tsv", "table\tdesign-exemptions.tsv\ttrailers=Naming:suffix,abbreviation", ""])
 
 
 class RecordedByTheGate(ScratchRepositoryCase):
@@ -171,6 +174,25 @@ class RecordedByTheGate(ScratchRepositoryCase):
         self.assertEqual(("shell gate", SHELL_BASELINE, "measured"), (gate["name"], gate["baseline"]["path"], gate["measured"]["state"]))
         self.assertEqual([{"key": "bin/long.sh", "value": 151}], gate["kinds"]["shell-lines"]["past_limit"])
         self.assertEqual(40, len(document["commit"]))
+
+    def test_the_design_gate_records_the_keys_its_exemptions_table_keeps(self) -> None:
+        kept = "suffix\tpkg/cache.py:CacheHandler\t2026-12-20\tfirst-read tree: the naming rules now read it, kept so it only falls\t1\n"
+        self.commit({"ratchets.tsv": DESIGN_REGISTRY, "design-rules.tsv": "", "design-exemptions.tsv": kept,
+                     "pkg/cache.py": "class CacheHandler:\n    pass\n", "pkg/store.py": "class StoreHandler:\n    pass\n"}, "two")
+        recorded = os.path.join(self.dir, "recorded")
+        os.environ[results.measured_rows.ENVIRONMENT] = recorded
+        self.addCleanup(os.environ.pop, results.measured_rows.ENVIRONMENT, None)
+        update = self.run_python("-m", "ratchets.design_check", "update")
+        self.assertEqual(0, update.returncode, update.stdout + update.stderr)
+        out = os.path.join(self.dir, "ratchets-results.json")
+        done = self.run_python("-m", "ratchets.results", "--out", out, "--from-dir", recorded)
+        self.assertEqual(0, done.returncode, done.stdout + done.stderr)
+        with open(out, encoding="utf-8") as handle:
+            [gate] = results.load(handle.read())["gates"]
+        suffix = gate["kinds"]["suffix"]
+        self.assertEqual(["pkg/cache.py:CacheHandler", "pkg/store.py:StoreHandler"], sorted(r["key"] for r in suffix["past_limit"]))
+        self.assertEqual(["pkg/store.py:StoreHandler"], [r["key"] for r in suffix["frozen"]])
+        self.assertEqual(["pkg/cache.py:CacheHandler"], [r["key"] for r in suffix["exceptions"]])
 
     def test_nothing_recorded_or_named_is_exit_2(self) -> None:
         self.commit({"ratchets.tsv": ""}, "empty")

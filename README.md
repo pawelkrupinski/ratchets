@@ -339,7 +339,9 @@ to make it, and nothing is counted twice:
 
 - A gate run with `RATCHETS_RESULTS_DIR=<dir>` in its environment records the rows it just judged at `<dir>/<its baseline's path>`
   (`measured_rows.py`: one `# ratchets-rows` header naming the gate, its baseline and exception table, then the rows), for every gate
-  on the baseline engine (`py_quality`, `design_check`, `shell_gate`, `js_quality`, `file_quality`, `py_types`, ...).
+  on the baseline engine (`py_quality`, `design_check`, `shell_gate`, `js_quality`, `file_quality`, `py_types`, ...). `design_check`
+  records every row it measured, the keys its design exemptions table keeps too, and names that table in the header
+  (`exceptions=`), as the gates whose engine reads the table do: its engine judges only the rows the table does not keep.
 - A JVM build hands in the row files it already exported (sbt `qualityRows` / `couplingRows`) by name, one `--gate` per baseline
   judging them: one rows file may feed several baselines and one exception table several gates; each gate counts only its
   baseline's kinds (the measure's and the table's only when it has no baseline).
@@ -433,6 +435,15 @@ marked. The page knows no project: everything comes from a local config and from
 
 ## Changelog
 ### Next (unreleased)
+
+- `design_check` records the keys its exemptions table keeps in the measured rows (`RATCHETS_RESULTS_DIR`), under
+  `exceptions=<the table>`, like every gate whose engine reads its table (found 2026-12-22 by an end-to-end release test).
+  Before, it recorded only the rows its engine judges, so a release that strikes an exemption (the key falls within its rule)
+  could pass no parity run: undeclared, `parity verdicts` and `updates` refused the line `DESIGN EXEMPTION REFUSED: <kind> <key>:
+  within its rule now (or gone): strike its exemption`; declared, `parity rows` called the declared `-` row stale, since no
+  recorded row changed. Consumer-visible: a consumer comparing design rows recorded by an older release sees a `+` row per kept
+  design key once (results artifact: the design gate's `exceptions` and `past_limit` now list the kept keys, as `results.py` says
+  they should). Additive (no BREAKING): `design_check.record_measured`.
 
 ### v0.37.3
 
