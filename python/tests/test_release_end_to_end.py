@@ -90,15 +90,15 @@ def module_command(library: str, *argv: str) -> str:
     return shlex.join(["env", f"PYTHONPATH={library}", sys.executable, "-B", "-m", *argv])
 
 
-def write_files(repo: str, files: Dict[str, Optional[str]]) -> None:
+def write_files(repo: str, files: Dict[str, str]) -> None:
     for path, text in files.items():
-        full = os.path.join(repo, path)
-        if text is None:
-            os.remove(full)
-            continue
-        os.makedirs(os.path.dirname(full), exist_ok=True)
-        with open(full, "w", encoding="utf-8") as handle:
+        os.makedirs(os.path.dirname(os.path.join(repo, path)), exist_ok=True)
+        with open(os.path.join(repo, path), "w", encoding="utf-8") as handle:
             handle.write(text)
+
+
+def suffix_rows(baseline: str) -> List[str]:
+    return [line for line in baseline.splitlines() if line.startswith("suffix\t")]
 
 
 class ReleaseCase(unittest.TestCase):
@@ -109,6 +109,7 @@ class ReleaseCase(unittest.TestCase):
     rows_before: str
     rows_after: str
     perturb: str
+    recorded: Tuple[Tuple[int, str], Tuple[int, str]]  # the before library's updates writing the consumer's main
 
     @classmethod
     def setUpClass(cls) -> None:
@@ -117,26 +118,25 @@ class ReleaseCase(unittest.TestCase):
         cls.perturb = os.path.join(cls.work, "perturb.py")
         write_files(cls.work, {"perturb.py": PERTURB})
         cls.main = scratch_repo(os.path.join(cls.work, "consumer"))
-        started = cls.updated_commit(cls.main, LIBRARY, {
+        cls.recorded = (cls.updated_commit(cls.main, LIBRARY, {
             "ratchets.tsv": REGISTRY, "design-rules.tsv": "", "design-introductions.tsv": "",
             "design-exemptions.tsv": exemption(CACHE), "pkg/ok.py": "def fine(x):\n    return x\n",
             "pkg/store.py": "class StoreHandler:\n    pass\n", "pkg/cache.py": "class CacheHandler:\n    pass\n",
             **{f"pkg/legacy/{n}.py": f"class {n.upper()}Keeper:\n    pass\n" for n in "abc"}},
-            "start\n\nNaming: CacheHandler is kept on purpose")
-        later = cls.updated_commit(cls.main, LIBRARY, {"pkg/two.py": "def two():\n    return 2\n"}, "two")
-        if started[0] or later[0]:
-            raise AssertionError(f"the consumer's main could not be recorded by the before library: {started} {later}")
+            "start\n\nNaming: CacheHandler is kept on purpose"
+        ), cls.updated_commit(cls.main, LIBRARY, {"pkg/two.py": "def two():\n    return 2\n"}, "two"))
         cls.rows_before, cls.rows_after = (os.path.join(cls.work, "rows", side) for side in ("before", "after"))
-        for library, rows in ((LIBRARY, cls.rows_before), (cls.after, cls.rows_after)):
-            run_module(library, cls.main, "ratchets.design_check", "check", "--range", "HEAD^..HEAD",
-                       extra={measured_rows.ENVIRONMENT: rows})
+        run_module(LIBRARY, cls.main, "ratchets.design_check", "check", "--range", "HEAD^..HEAD",
+                   extra={measured_rows.ENVIRONMENT: cls.rows_before})
+        run_module(cls.after, cls.main, "ratchets.design_check", "check", "--range", "HEAD^..HEAD",
+                   extra={measured_rows.ENVIRONMENT: cls.rows_after})
 
     @classmethod
     def tearDownClass(cls) -> None:
         shutil.rmtree(cls.work, True)
 
     @staticmethod
-    def updated_commit(repo: str, library: str, files: Dict[str, Optional[str]], message: str) -> Tuple[int, str]:
+    def updated_commit(repo: str, library: str, files: Dict[str, str], message: str) -> Tuple[int, str]:
         """The files written and staged (the gate reads tracked files), the design baseline updated by `library`, all
         committed (whatever the update wrote, as a push would carry it): the update's exit and words."""
         write_files(repo, files)
@@ -206,6 +206,9 @@ class ReleaseCase(unittest.TestCase):
 
 
 class DeclaredReleaseTest(ReleaseCase):
+    def test_the_before_library_records_the_consumers_main(self) -> None:
+        self.assertEqual([0, 0], [code for code, _ in self.recorded], self.recorded)
+
     def test_every_difference_declared_is_green_in_rows_verdicts_and_updates(self) -> None:
         expected = self.expected(EVERY_DIFFERENCE)
         for name, (code, said) in (("rows", self.rows(expected)), ("verdicts", self.verdicts(expected)),
@@ -219,8 +222,8 @@ class DeclaredReleaseTest(ReleaseCase):
         code, said = self.introduction_gate(repo, base)
         self.assertEqual(0, code, said)
         with open(os.path.join(repo, BASELINE), encoding="utf-8") as handle:
-            frozen = [line for line in handle.read().splitlines() if line.startswith("suffix\t")]
-        self.assertEqual([A, B], frozen)  # the fall recorded, the kept key and the struck exemption's key in no row
+            baseline = handle.read()
+        self.assertEqual([A, B], suffix_rows(baseline))  # the fall recorded, the kept key and the struck exemption's key in no row
 
 
     def test_the_after_update_refusing_declared_rows_under_an_introduced_scope_is_explained(self) -> None:

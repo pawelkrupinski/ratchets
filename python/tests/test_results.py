@@ -6,6 +6,7 @@ from __future__ import annotations
 import json
 import os
 import unittest
+from typing import List
 
 from scratch_git import ScratchRepositoryCase, ROOT
 from ratchets import api_guard, config
@@ -157,19 +158,23 @@ DESIGN_REGISTRY = "\n".join([
 class RecordedByTheGate(ScratchRepositoryCase):
     """A gate run with RATCHETS_RESULTS_DIR records the rows it judged; `results --from-dir` turns them into the artifact."""
 
-    def test_the_shell_gate_records_and_results_reads(self) -> None:
-        self.commit({"ratchets.tsv": "", "bin/long.sh": LONG}, "a long script")
+    def recorded_by(self, gate: str) -> results.Json:
+        """`gate`'s update run with RATCHETS_RESULTS_DIR set (it must exit 0), then `results --from-dir`: the document."""
         recorded = os.path.join(self.dir, "recorded")
         os.environ[results.measured_rows.ENVIRONMENT] = recorded
         self.addCleanup(os.environ.pop, results.measured_rows.ENVIRONMENT, None)
-        update = self.run_python("-m", "ratchets.shell_gate", "update")
+        update = self.run_python("-m", gate, "update")
         self.assertEqual(0, update.returncode, update.stdout + update.stderr)
-        self.assertTrue(os.path.isfile(os.path.join(recorded, SHELL_BASELINE)))
         out = os.path.join(self.dir, "ratchets-results.json")
         done = self.run_python("-m", "ratchets.results", "--out", out, "--from-dir", recorded)
         self.assertEqual(0, done.returncode, done.stdout + done.stderr)
         with open(out, encoding="utf-8") as handle:
-            document = results.load(handle.read())
+            return results.load(handle.read())
+
+    def test_the_shell_gate_records_and_results_reads(self) -> None:
+        self.commit({"ratchets.tsv": "", "bin/long.sh": LONG}, "a long script")
+        document = self.recorded_by("ratchets.shell_gate")
+        self.assertTrue(os.path.isfile(os.path.join(self.dir, "recorded", SHELL_BASELINE)))
         [gate] = document["gates"]
         self.assertEqual(("shell gate", SHELL_BASELINE, "measured"), (gate["name"], gate["baseline"]["path"], gate["measured"]["state"]))
         self.assertEqual([{"key": "bin/long.sh", "value": 151}], gate["kinds"]["shell-lines"]["past_limit"])
@@ -179,25 +184,20 @@ class RecordedByTheGate(ScratchRepositoryCase):
         kept = "suffix\tpkg/cache.py:CacheHandler\t2026-12-20\tfirst-read tree: the naming rules now read it, kept so it only falls\t1\n"
         self.commit({"ratchets.tsv": DESIGN_REGISTRY, "design-rules.tsv": "", "design-exemptions.tsv": kept,
                      "pkg/cache.py": "class CacheHandler:\n    pass\n", "pkg/store.py": "class StoreHandler:\n    pass\n"}, "two")
-        recorded = os.path.join(self.dir, "recorded")
-        os.environ[results.measured_rows.ENVIRONMENT] = recorded
-        self.addCleanup(os.environ.pop, results.measured_rows.ENVIRONMENT, None)
-        update = self.run_python("-m", "ratchets.design_check", "update")
-        self.assertEqual(0, update.returncode, update.stdout + update.stderr)
-        out = os.path.join(self.dir, "ratchets-results.json")
-        done = self.run_python("-m", "ratchets.results", "--out", out, "--from-dir", recorded)
-        self.assertEqual(0, done.returncode, done.stdout + done.stderr)
-        with open(out, encoding="utf-8") as handle:
-            [gate] = results.load(handle.read())["gates"]
+        [gate] = self.recorded_by("ratchets.design_check")["gates"]
         suffix = gate["kinds"]["suffix"]
-        self.assertEqual(["pkg/cache.py:CacheHandler", "pkg/store.py:StoreHandler"], sorted(r["key"] for r in suffix["past_limit"]))
-        self.assertEqual(["pkg/store.py:StoreHandler"], [r["key"] for r in suffix["frozen"]])
-        self.assertEqual(["pkg/cache.py:CacheHandler"], [r["key"] for r in suffix["exceptions"]])
+        self.assertEqual(["pkg/cache.py:CacheHandler", "pkg/store.py:StoreHandler"], keys_of(suffix["past_limit"]))
+        self.assertEqual(["pkg/store.py:StoreHandler"], keys_of(suffix["frozen"]))
+        self.assertEqual(["pkg/cache.py:CacheHandler"], keys_of(suffix["exceptions"]))
 
     def test_nothing_recorded_or_named_is_exit_2(self) -> None:
         self.commit({"ratchets.tsv": ""}, "empty")
         done = self.run_python("-m", "ratchets.results", "--out", os.path.join(self.dir, "out.json"))
         self.assertEqual(2, done.returncode, done.stdout + done.stderr)
+
+
+def keys_of(rows: List[results.Json]) -> List[str]:
+    return sorted(str(row["key"]) for row in rows)
 
 
 if __name__ == "__main__":
