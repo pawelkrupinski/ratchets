@@ -410,6 +410,14 @@ marked. The page knows no project: everything comes from a local config and from
 ## Changelog
 ### Next (unreleased)
 
+- Measure change (no BREAKING; rows move): the same loop counts the same in every spelling (a consistency fix within v0.36.0's item 2,
+  the owner's "c" choice). v0.36.0 freed `for x in xs: f(x)` and `list(map(f, xs))` over a value reaching no effect, but still counted
+  `[f(x) for x in xs]` as a decision. A list, set, dict or generator comprehension of ONE generator, no `if`, whose element is ONE call
+  on the loop variable (a dict: the key or the value) over a value reaching no effect is now no decision either. Still decisions: a
+  comprehension with an `if`, one with nested generators, a `filter`, a comprehension handed straight to `any` / `all` / `next` (an
+  early stop), and any of them over a value reaching an effect. JS has no comprehension: unchanged. Consumer-visible: Python `mixed`
+  rows FALL (by 1 per such comprehension in a mixed function; a row below the cut is struck); nothing rises.
+
 - Measure change (no BREAKING; rows move): the `state` rule's module-level `functools.lru_cache` / `cache` now also counts a cached
   function that reaches an effect through a call into ANOTHER measured Python file (`from x import f` / `import x`, then `f()` /
   `x.f()`, `f` reaching a file read, a process or any injected effect): v0.36.0 followed only same-file helpers and adapter modules, so

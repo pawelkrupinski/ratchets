@@ -93,6 +93,92 @@ def loop_over_io(paths, flag):
         subprocess.run(p)
 
 
+def loop_form(paths, flag):
+    if flag:
+        return None
+    for p in paths:
+        subprocess.run(p)
+
+
+def comprehension_form(paths, flag):
+    if flag:
+        return None
+    [subprocess.run(p) for p in paths]
+
+
+def set_form(paths, flag):
+    if flag:
+        return None
+    {subprocess.run(p) for p in paths}
+
+
+def dict_form(paths, flag):
+    if flag:
+        return None
+    {p: subprocess.run(p) for p in paths}
+
+
+def generator_form(paths, flag):
+    if flag:
+        return None
+    list(subprocess.run(p) for p in paths)
+
+
+def map_form(paths, flag):
+    if flag:
+        return None
+    list(map(subprocess.run, paths))
+
+
+def loop_form_over_io(paths, flag):
+    if flag:
+        return None
+    for p in probe(paths):
+        subprocess.run(p)
+
+
+def comprehension_form_over_io(paths, flag):
+    if flag:
+        return None
+    [subprocess.run(p) for p in probe(paths)]
+
+
+def map_form_over_io(paths, flag):
+    if flag:
+        return None
+    list(map(subprocess.run, probe(paths)))
+
+
+def comprehension_with_if(paths, flag):
+    if flag:
+        return None
+    [subprocess.run(p) for p in paths if p]
+
+
+def nested_generators(paths, flag):
+    if flag:
+        return None
+    [subprocess.run(q) for q in paths for p in q]
+
+
+def filtered_map(paths, flag):
+    if flag:
+        return None
+    list(map(lambda p: subprocess.run(p), filter(probe, paths)))
+
+
+def early_stop_any(paths, flag):
+    if flag:
+        return None
+    any(subprocess.run(p) for p in paths)
+
+
+def early_stop_next(paths, flag):
+    if flag:
+        return None
+    next(subprocess.run(p) for p in paths)
+
+
 def pure_higher_order(argv):
     names = list(map(str.upper, argv))
     found = next(filter(str.isdigit, filter(None, argv)), None)
@@ -182,6 +268,21 @@ class PythonChoicesTest(unittest.TestCase):
         self.assertEqual(3, rows.get(("mixed", "tools/c.py:two_call_loop")))
         self.assertEqual(3, rows.get(("mixed", "tools/c.py:other_call_loop")))  # one call, but not on the loop variable
         self.assertEqual(3, rows.get(("mixed", "tools/c.py:loop_over_io")))
+
+    def test_2_the_same_loop_counts_the_same_in_every_spelling(self) -> None:
+        rows = python_rows()
+        for name in ("loop_form", "comprehension_form", "set_form", "dict_form", "generator_form", "map_form"):
+            self.assertNotIn(("mixed", f"tools/c.py:{name}"), rows, name)
+        over_io = {rows.get(("mixed", f"tools/c.py:{n}")) for n in ("loop_form_over_io", "comprehension_form_over_io", "map_form_over_io")}
+        self.assertEqual({3}, over_io)
+
+    def test_2_a_comprehension_with_an_if_nested_generators_a_filter_or_an_early_stop_still_decides(self) -> None:
+        rows = python_rows()
+        self.assertEqual(4, rows.get(("mixed", "tools/c.py:comprehension_with_if")))
+        self.assertEqual(4, rows.get(("mixed", "tools/c.py:nested_generators")))
+        self.assertEqual(5, rows.get(("mixed", "tools/c.py:filtered_map")))
+        self.assertEqual(4, rows.get(("mixed", "tools/c.py:early_stop_any")))
+        self.assertEqual(3, rows.get(("mixed", "tools/c.py:early_stop_next")))
 
     def test_2_the_loop_facts_say_which_loops_are_single_call(self) -> None:
         facts = {f.name: f for f in py("tools/c.py", PYTHON).functions}
