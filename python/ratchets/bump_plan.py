@@ -25,8 +25,39 @@ class Row:
     result: str = ""
 
 
-def fill(text: str, tag: str, run: str, tree: str = "") -> str:
-    return text.replace("{tag}", tag).replace("{run}", run).replace("{library}", f"{run}/library").replace("{tree}", tree)
+PARITY_SAMPLE = 10  # `{sample}`: how many of the consumer's recent ranges a verdicts stage judges in a bump (the CI parity keeps its 200)
+UNEXPLAINED_SHOWN = 30
+
+
+@dataclass(frozen=True)
+class StepOutcome:
+    """One parity step's answer: its command's first line, exit code, the step's own one-line report and its whole output."""
+    label: str
+    code: int
+    report: str = ""
+    text: str = ""
+
+
+def fill(text: str, tag: str, run: str, tree: str = "", expected: str = "") -> str:
+    return (text.replace("{tag}", tag).replace("{run}", run).replace("{library}", f"{run}/library").replace("{tree}", tree)
+            .replace("{expected}", expected).replace("{sample}", str(PARITY_SAMPLE)))
+
+
+def parity_summary(outcomes: List[StepOutcome]) -> Optional[Tuple[str, int]]:
+    """Every parity step ran; (the summary naming each step's verdict and every UNEXPLAINED line, the worst exit code: 1 a difference
+    beats 2 could not tell) or None when all passed. The first line is the one the table shows."""
+    failed = [o for o in outcomes if o.code != 0]
+    if not failed:
+        return None
+    code = EXIT_STOPPED if any(o.code != COULD_NOT_TELL for o in failed) else COULD_NOT_TELL
+    lines = [f"parity: {len(failed)} of {len(outcomes)} steps failed: " + ", ".join(
+        f"{o.label} ({'could not tell' if o.code == COULD_NOT_TELL else f'differs, rc {o.code}'})" for o in failed)]
+    for o in failed:
+        found = [line for line in o.text.splitlines() if "UNEXPLAINED" in line]
+        shown = found[:UNEXPLAINED_SHOWN] or o.text.rstrip().splitlines()[-5:]
+        lines += [f"  {o.report or f'{o.label}: rc {o.code}'}"] + [f"    {line}" for line in shown]
+        lines += [f"    ... and {len(found) - UNEXPLAINED_SHOWN} more UNEXPLAINED"] * (len(found) > UNEXPLAINED_SHOWN)
+    return "\n".join(lines), code
 
 
 def read_pin_command(consumer: Consumer) -> str:

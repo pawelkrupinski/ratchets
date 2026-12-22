@@ -327,7 +327,7 @@ One command moves every repository that pins the library to a release: `bin/ratc
 [--owner TEXT] [--land]`. No TAG is the latest release (the highest `vX.Y.Z` of the library's origin; other tags are ignored; the chosen tag is
 printed), a TAG is that version; every consumer of the table is covered unless `--repo` narrows it. The tag must exist and the
 library's CI for its commit must be green. Per consumer (two at once, each bounded): a worktree from origin/main, the pin moved,
-the consumer's parity steps (any difference stops that consumer with the output), its checks, one commit; only `--land` runs its
+the consumer's parity steps (all of them run; the differences of every step are reported together and stop that consumer), its checks, one commit; only `--land` runs its
 `land` rows. A consumer row's optional `owner` names who moves that pin: it is printed, and the row is refused unless the caller
 passes `--owner` (or RATCHETS_BUMP_OWNER) with it. One bump per consumer at a time: a lock directory per consumer under
 `~/.cache/ratchets-bump/locks/` (pid, host, tag, start, owner) is taken before the worktree and released on every exit; a live one
@@ -455,6 +455,17 @@ marked. The page knows no project: everything comes from a local config and from
 - `bin/test` runs a measure-changing release end to end before any tag (`python/tests/test_release_end_to_end.py`, about 20 s;
   Checks above), the structural answer to v0.37.0 to v0.37.3, where each consumer-side gap showed only once the previous one was
   fixed. Each of those four fixes, put back one at a time as a mutant, turns it red (the commit adding it names the assertion).
+- `bin/ratchets-bump` RUNS EVERY PARITY STEP and reports them together (the owner, 2026-12-22: a measure-changing release took five
+  consumer-CI rounds of about 80 min, each gap showing only after the previous one was fixed). Before, the first failing `parity` row
+  stopped the consumer; now every `parity` row runs (rows, verdicts and updates are one row each), and the stop is one summary:
+  `parity: N of M steps failed: <step> (differs, rc 1 | could not tell), ...`, then each failed step's every `UNEXPLAINED` line (or the
+  tail of its output when it printed none). Exit 1 when any step found a difference, else 2 when one could not run; `before` and the pin
+  still stop at their first failure (nothing to compare without them). New consumer-table row `expected FILE` and placeholders
+  `{expected}` (that path, in every row that uses it, so the one table reaches all three stages; a row using it with no `expected` row is
+  refused) and `{sample}` (10: the verdicts stage's `--count`, a bump judging the newest 10 ranges and the fixtures, the CI keeping its
+  200). Measured 2026-12-22 on a 220-commit fixture with a no-op judge: harness 6 s at `--count 10`, 16 s at 200; a real judge adds
+  its own time twice per range. Additive: `bump_plan.StepOutcome`, `bump_plan.parity_summary`, `bump_plan.PARITY_SAMPLE`,
+  `bump_plan.fill(..., expected)`, `bump_table.Consumer.expected`, `bump_run.Failure.output`. The bump lock is unchanged.
 
 ### v0.37.3
 

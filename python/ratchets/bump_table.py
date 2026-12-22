@@ -14,7 +14,10 @@ One row per fact, `<name><TAB><key><TAB><value>`; blank lines and `#` lines are 
   NAME  worktree   plain ROOT | command CMD       a worktree from origin/main: `git worktree add` under ROOT, or CMD printing its
                                   path as its last line (`{tag}` filled in)
   NAME  before     CMD            run, in order, on the old pin (a measurement the parity compares against)
-  NAME  parity     CMD            run, in order, after the pin moved: a non-zero exit stops that repository (2 = could not tell)
+  NAME  parity     CMD            run, ALL of them, after the pin moved (rows, verdicts and updates are one row each; `{sample}` is the
+                                  verdicts stage's range count): every failure is collected and reported together, and any non-zero
+                                  exit stops that repository (1 = a difference, 2 = could not tell; a 1 anywhere wins)
+  NAME  expected   FILE           the consumer's expected-diff table: `{expected}` in a parity row is this path (a row using it needs this)
   NAME  check      CMD            run, in order, after the move is staged: the repository's own checks
   NAME  land       CMD            run, in order, only with --land
   NAME  subject    TEXT           the commit's subject (`{tag}` filled in; default `Bump the ratchets library to {tag}`)
@@ -32,7 +35,7 @@ from typing import Dict, List, Optional, Tuple
 
 DEFAULT_SUBJECT = "Bump the ratchets library to {tag}"
 DEFAULT_TIMEOUT = 7200
-SINGLE_KEYS = ("repo", "pin", "current", "paths", "worktree", "subject", "trailer", "timeout", "owner")
+SINGLE_KEYS = ("repo", "pin", "current", "paths", "worktree", "subject", "trailer", "timeout", "owner", "expected")
 LIST_KEYS = ("before", "parity", "check", "land")
 SUBMODULE, COMMAND, PLAIN = "submodule", "command", "plain"
 
@@ -55,6 +58,7 @@ class Consumer:
     trailer: str
     timeout: int
     owner: str = ""
+    expected: str = ""
 
 
 @dataclass(frozen=True)
@@ -112,12 +116,15 @@ def consumer_of(name: str, facts: Dict[str, List[str]], home: str) -> Consumer:
     if repo is None or not facts.get("parity"):
         raise ValueError(f"{name}: needs a `repo` row and a `parity` row (a pin moved with nothing judging it)")
     pin_kind, pin_value, current, paths = pin_and_paths(name, facts)
+    expected = one(name, facts, "expected") or ""
+    if not expected and any("{expected}" in row for row in facts["parity"] + facts.get("check", [])):
+        raise ValueError(f"{name}: a row uses `{{expected}}` but there is no `expected` row")
     worktree_kind, worktree_value = kind_and_value(name, "worktree", one(name, facts, "worktree"), (PLAIN, COMMAND))
     return Consumer(name, expand(repo, home), pin_kind, pin_value, current, paths, worktree_kind,
                     expand(worktree_value, home) if worktree_kind == PLAIN else worktree_value, tuple(facts.get("before", [])),
                     tuple(facts["parity"]), tuple(facts.get("check", [])), tuple(facts.get("land", [])),
                     one(name, facts, "subject") or DEFAULT_SUBJECT, one(name, facts, "trailer") or "",
-                    int(one(name, facts, "timeout") or DEFAULT_TIMEOUT), one(name, facts, "owner") or "")
+                    int(one(name, facts, "timeout") or DEFAULT_TIMEOUT), one(name, facts, "owner") or "", expected)
 
 
 def parse_table(text: str, home: str) -> Table:

@@ -11,7 +11,10 @@ alpha	pin	submodule vendor/ratchets
 alpha	worktree	command bin/new-worktree ratchets-{tag}
 alpha	before	bin/measure-rows pinned {run}/before
 alpha	parity	bin/measure-rows candidate {run}/after
-alpha	parity	vendor/ratchets/bin/parity rows --before {run}/before --after {run}/after --expected vendor/ratchets/parity/expected-diff.alpha.tsv
+alpha	expected	parity/expected-diff.alpha.tsv
+alpha	parity	vendor/ratchets/bin/parity rows --before {run}/before --after {run}/after --expected {expected}
+alpha	parity	vendor/ratchets/bin/parity verdicts --before "bin/judge pinned {range}" --after "bin/judge candidate {range}" --count {sample} --expected {expected}
+alpha	parity	vendor/ratchets/bin/parity updates --before "bin/update pinned" --after "bin/update candidate" --file quality/baseline.tsv --expected {expected}
 alpha	check	bin/ci/ratchets
 alpha	land	git fetch --quiet origin && git rebase origin/main && git push origin HEAD:main
 #
