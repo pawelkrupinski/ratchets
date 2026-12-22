@@ -448,24 +448,23 @@ marked. The page knows no project: everything comes from a local config and from
   nothing; a cache over a pure imported function stays free. Consumer-visible: a consumer with such caches sees `state <file>`
   rows rise (a new row, or +1 per cached function) that v0.36.0 did not count. `mixed` follows the same calls: the next entry.
 
-- Measure change (rows move; rises): Python's `mixed` rule follows a call into ANOTHER measured Python file, as JS's already did
-  (the owner, 2026-12-22, applying the 2026-12-19 rule "moved to another file, the IO is still reached"). v0.37.0 followed only
-  same-file helpers and adapter modules, so a decision over `helpers.run(...)` whose `subprocess.run` sat in a measured
-  `helpers.py` was no `mixed` row. Followed, transitively and through measured modules only (a cycle reached once), in five
-  forms: `from a.b import f; f()`, `import a.b; a.b.f()`, `from a import b; b.f()`, and the relative `from .b import f; f()` and
-  `from . import b; b.f()` (one directory up per extra dot; a relative import binds a name now, where v0.37.0 dropped it). A
-  value choice (`x if c else y`, `and` / `or`) over such a call is a decision too. Unchanged: a call into the standard library, a
-  third-party package or an unmeasured file follows nothing; a pure imported function is free; a dispatch head on an imported
-  call is still judged by its module (as in JS); the module graph (fan-out, cycles, packages) still holds no relative edge. The
-  same reach is the `state` cache reading's, which now follows relative imports too. Consumer-visible, measured on each
-  consumer's origin/main of 2026-12-22 against v0.37.0's measure: one consumer +1,020 new `mixed` rows and 108 raised (values
-  +4,688 in all), a second +71 new and 1 raised (+326), a third +1 new (+12); two more none (14 and 30 Python files, no row
-  either side). Nothing falls. Each rise needs its `Design` trailer
-  (or a re-baseline) when the consumer bumps.
-- BREAKING: Python signatures only. `design_lint.reaching` follows imports itself, so `reaching_through_imports` and `reached`
-  (its `follow_imports` flag) are gone; `followed_imports` takes the `measured` paths instead of `follow`; `imported_function`
-  takes an optional `measured` (a relative call's files; `relative_function` resolves one); `through_imports` takes the module
-  first (`through_imports(m, f, reach)`), to resolve a Python choice's imported calls.
+- Measure change (no BREAKING; rows move; rises): Python's `mixed` rule follows a call into ANOTHER measured Python file, as JS's
+  already did (the owner, 2026-12-22, applying the 2026-12-19 rule "moved to another file, the IO is still reached"). v0.36.0
+  followed only same-file helpers and adapter modules, so a decision over `helpers.run(...)` whose `subprocess.run` sat in a
+  measured `helpers.py` was no `mixed` row. Followed, transitively and through measured modules only (a cycle reached once), in
+  five forms: `from a.b import f; f()`, `import a.b; a.b.f()`, `from a import b; b.f()`, and the relative `from .b import f; f()`
+  and `from . import b; b.f()` (one directory up per extra dot; `python_facts.alias_of` binds a relative import's names now, where
+  it dropped them). A value choice (`x if c else y`, `and` / `or`) over such a call is a decision too. Unchanged: a call into the
+  standard library, a third-party package or an unmeasured file follows nothing; a pure imported function is free; a dispatch
+  head on an imported call is still judged by its module (as in JS); the module graph (fan-out, cycles, packages) still holds no
+  relative edge. The `state` cache reading shares this reach, so it follows relative imports too. Consumer-visible, measured
+  2026-12-22 on each consumer's origin/main against the library's main before this change: one consumer
+  +1,020 new `mixed` rows and 108 raised (values +4,688 in all), a second +71 new and 1 raised (+326), a third +1 new (+12), two
+  more none (14 and 30 Python files, no row either side). Nothing falls. A consumer's bump records the rises as its gate allows (a baseline update, or dated exemption rows).
+- Additive (no BREAKING): `design_lint.relative_functions` (the files a relative import's call may name) and
+  `through_python_imports` (a Python choice's imported calls read as `reach:`); `rows` now judges `mixed` by
+  `reaching_through_imports` (`reaching` stays a module's own reach). The library's own tests gained 7 `mixed` rows from the
+  change, kept as dated rows of its design exemptions table.
 
 ### v0.37.0
 

@@ -61,9 +61,13 @@ def alias_of(node: ast.stmt) -> Dict[str, str]:
     if isinstance(node, ast.Import):
         return {(a.asname or a.name).split(".")[0]: a.name if a.asname else a.name.split(".")[0] for a in node.names}
     if isinstance(node, ast.ImportFrom) and (node.module or node.level):
-        source = "." * node.level + (f"{node.module}." if node.module else "")
-        return {a.asname or a.name: f"{source}{a.name}" for a in node.names if a.name != "*"}
+        return {a.asname or a.name: f"{imported_from(node)}{a.name}" for a in node.names}
     return {}
+
+
+def imported_from(node: ast.ImportFrom) -> str:
+    """The dotted prefix of the names a `from` import binds: `a.b.` for `from a.b`, `..b.` for `from ..b`, `.` for `from .`."""
+    return "." * node.level + (f"{node.module}." if node.module else "")
 
 
 def aliases(tree: ast.Module) -> Dict[str, str]:
