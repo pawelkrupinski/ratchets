@@ -92,18 +92,29 @@ def judged(checkout: Checkout, args: argparse.Namespace) -> int:
     pairs = list(dict.fromkeys(registry_pairs(checkout.registry) + named))
     if not pairs:
         raise ValueError("no baseline/table pair to read: the registry names none and no --pair was given")
-    missing = sorted({path for pair in named for path in pair if not checkout.files.is_file(path)})
-    if missing:
-        raise ValueError(f"--pair names a file that is not there: {', '.join(missing)}")
+    refuse_missing(checkout.files, named)
     found = judge(checkout.files, pairs)
-    read, rows = coverage(checkout.files, pairs)
     if found:
         print("\n".join(found))
-    print(f"overlap: {len(found)} keys held both frozen and exempted, {read} of {len(pairs)} named baseline/table pairs read ({rows} rows)")
-    if rows == 0:
-        print("overlap: no row read from any pair (every table missing or empty): not measured", file=sys.stderr)
+    if not said_coverage(checkout.files, pairs, len(found)):
         return 2
     return 1 if found and args.command == "check" else 0
+
+
+def refuse_missing(files: Files, named: Sequence[Tuple[str, str]]) -> None:
+    """ValueError (exit 2) when a `--pair` names a file that is not there: the consumer said it exists."""
+    missing = sorted({path for pair in named for path in pair if not files.is_file(path)})
+    if missing:
+        raise ValueError(f"--pair names a file that is not there: {', '.join(missing)}")
+
+
+def said_coverage(files: Files, pairs: Sequence[Tuple[str, str]], found: int) -> bool:
+    """Says what was read; False (not measured) when no row was read from any pair."""
+    read, rows = coverage(files, pairs)
+    print(f"overlap: {found} keys held both frozen and exempted, {read} of {len(pairs)} named baseline/table pairs read ({rows} rows)")
+    if rows == 0:
+        print("overlap: no row read from any pair (every table missing or empty): not measured", file=sys.stderr)
+    return rows > 0
 
 
 def main(argv: List[str]) -> int:
