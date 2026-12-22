@@ -417,6 +417,8 @@ marked. The page knows no project: everything comes from a local config and from
 ## Changelog
 ### Next (unreleased)
 
+- `bin/ratchets-bump`: taking over a dead holder's lock is one claim (`<lock>.takeover`) that re-reads the holder inside it. Before, two
+  bumps that both read the same dead holder could both proceed: the second removed the first one's fresh lock and took it too.
 - `ratchets.parity_run verdicts` takes `--expected FILE`, the expected-diff table `rows` takes, so a measure-changing release
   declares its row differences once and both steps accept them (before, `verdicts` had no equivalent and went red on every such
   release). A verdict difference is accepted only when every differing line names a declared key (`kind key` as whole words); an
