@@ -11,7 +11,7 @@ from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
 from ratchets import bump_lock, bump_paths, bump_plan
 from ratchets.bump_paths import Judgement, Rule
-from ratchets.bump_plan import COULD_NOT_TELL, Row, StepOutcome, fill, parity_summary, tail
+from ratchets.bump_plan import COULD_NOT_TELL, Row, StepOutcome, fill_row, parity_summary, tail
 from ratchets.bump_ports import Host, Reply
 from ratchets.bump_table import Consumer
 
@@ -96,7 +96,7 @@ class Bump:
 
     def outcome(self, text: str) -> StepOutcome:
         failed = self.step(text)
-        label = fill(text, self.run.tag, self.run.folder, self.tree, self.consumer.expected).splitlines()[0][:80]
+        label = fill_row(text, self.run.tag, self.run.folder, self.tree, self.consumer.expected).splitlines()[0][:80]
         return StepOutcome(label, failed.code, failed.report.splitlines()[0], failed.output or failed.report) if failed else StepOutcome(label, 0)
 
     def judge_diff(self) -> Optional[Judgement]:
@@ -118,7 +118,7 @@ class Bump:
         return judged
 
     def script(self, text: str, cwd: str, seconds: float) -> Reply:
-        filled = fill(text, self.run.tag, self.run.folder, self.tree, self.consumer.expected)
+        filled = fill_row(text, self.run.tag, self.run.folder, self.tree, self.consumer.expected)
         return self.host.script(filled, cwd, seconds, f"{self.run.folder}/tmp")
 
     def read_pin(self) -> "str | Row":
@@ -156,7 +156,7 @@ class Bump:
     def step(self, text: str) -> Optional[Failure]:
         started = self.now()
         left = self.run.deadline - started
-        label = fill(text, self.run.tag, self.run.folder, self.tree, self.consumer.expected).splitlines()[0][:80]
+        label = fill_row(text, self.run.tag, self.run.folder, self.tree, self.consumer.expected).splitlines()[0][:80]
         if left <= 0:
             return Failure(f"{label}: the repository's deadline passed", TIMED_OUT)
         self.say(f"{self.consumer.name}: {label}")

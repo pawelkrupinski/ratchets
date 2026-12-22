@@ -38,9 +38,13 @@ class StepOutcome:
     text: str = ""
 
 
-def fill(text: str, tag: str, run: str, tree: str = "", expected: str = "") -> str:
-    return (text.replace("{tag}", tag).replace("{run}", run).replace("{library}", f"{run}/library").replace("{tree}", tree)
-            .replace("{expected}", expected).replace("{sample}", str(PARITY_SAMPLE)))
+def fill(text: str, tag: str, run: str, tree: str = "") -> str:
+    return text.replace("{tag}", tag).replace("{run}", run).replace("{library}", f"{run}/library").replace("{tree}", tree)
+
+
+def fill_row(text: str, tag: str, run: str, tree: str, expected: str) -> str:
+    """`fill` of a consumer's row, with its `{expected}` path and the verdicts stage's `{sample}` count too."""
+    return fill(text, tag, run, tree).replace("{expected}", expected).replace("{sample}", str(PARITY_SAMPLE))
 
 
 def parity_summary(outcomes: List[StepOutcome]) -> Optional[Tuple[str, int]]:
