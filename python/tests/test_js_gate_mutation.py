@@ -18,7 +18,7 @@ VERDICT_TESTS = ("tests.test_js_gate_verdicts",)
 WIDTH = 3
 # name -> (file under python/ratchets, exact text in it, what replaces it)
 MUTANTS: Dict[str, Tuple[str, str, str]] = {
-    'the gate is gone: no violation fails': ('baseline_ratchet.py', 'say_lines(f"{spec.title} GREW past {spec.baseline}:", violations(spec, current, baseline, renames), spec.hint),', 'False,'),
+    'the gate is gone: no violation fails': ('baseline_ratchet.py', 'say_lines(frame_text.GREW_PAST.format(title=spec.title, baseline=spec.baseline), violations(spec, current, baseline, renames), spec.hint),', 'False,'),
     'a frozen row rising passes': ('baseline_ratchet.py', 'if value > base[key]:', 'if False:'),
     'a new key past the limit passes': ('baseline_ratchet.py', 'elif value > limit and not credited(key, value):', 'elif False and not credited(key, value):'),
     "the measure's limit is not compared": ('baseline_ratchet.py', 'if limit_of(current, kind) > limit:', 'if False:'),

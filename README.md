@@ -201,8 +201,15 @@ with the library (after):
   differing line names a key that a declared row difference covers. A declared row `file<TAB>-|+<TAB>kind<TAB>key<TAB>value<TAB>why`
   declares the key `kind key`; a line names it when it says `kind key` as whole words (`effect a.py:f` in `- effect a.py:f new at 3`,
   `effect a.py:f: 3, past its baseline 2`, `limit fanout raised 9 -> 10`; not `effect a.py:f2`, `effect a.py`, `xa.py:f`).
-  Stays red, each named: a line naming an undeclared key, a line naming no key (a header, another gate's output), and an exit-code
-  change with no differing line to explain it. A release that changes the measure thus declares its row differences once and both
+  A gate the range flips between held and refused also changes its keyless frame: its summary (`design rules: within <baseline>
+  (0 rows past a general rule)`), the header over its rows (`DESIGN RULES GREW past <baseline>:`) and the advice under them. Such a
+  line is accepted only when (a) it is a library gate's frame as `frame_text.py` prints it (`gate_frames.py` builds each gate's from
+  its own `spec_for`; the registry's parts, a baseline path or an admission sentence, are left open), and the advice only where it
+  closes that gate's block; (b) the same difference holds at least one row of THAT gate, an `  - ` item under one of its headers; (c)
+  every such row names a declared key. A row is the gate's by where it is printed, never by its kind (gates share kinds).
+  Stays red, each named: a line naming an undeclared key, a line naming no key that is no gate's frame (another tool's output),
+  a frame line whose gate has no differing row or an undeclared one (a truncation item `  - ... and N more` hides keys, so it
+  is an undeclared row), and an exit-code change with no differing line to explain it. A release that changes the measure thus declares its row differences once and both
   `rows` and `verdicts` accept them (the consumer's old tables make the old judge and the new one differ on exactly those keys).
 - `updates`: each command runs in its own copy of the checkout; the named baselines must be byte-identical, and the commands
   must exit alike.
@@ -425,6 +432,17 @@ marked. The page knows no project: everything comes from a local config and from
   declares its row differences once and both steps accept them (before, `verdicts` had no equivalent and went red on every such
   release). A verdict difference is accepted only when every differing line names a declared key (`kind key` as whole words); an
   undeclared key, a line naming no key and an exit change no line explains stay red and are printed as `UNEXPLAINED`.
+- `parity_run verdicts --expected` accepts the keyless frame of a gate a range flips between held and refused (reported
+  2026-12-22 by a consumer: the summary `design rules: within ...` turning into `DESIGN RULES GREW past ...:` and its advice named
+  no key, so no such range could ever pass, every keyed line declared or not). A frame line is explained only when it is a library
+  gate's summary, row header or advice (`frame_text.py`, the templates the engine prints; `gate_frames.py`, each gate's from its
+  own `spec_for`; advice only where it closes the gate's block), the same difference holds at least one row of THAT gate (an item
+  under its header), and every such row names a declared key. A row's gate is where it is printed, not its kind: gates share kinds
+  (`cognitive` is Python's, JS's and Swift's). Still red: frame lines with no row of their gate, any undeclared row of it
+  (`  - ... and N more` included), another gate's frame, text no gate prints. Additive (no BREAKING): `frame_text`, `gate_frames`,
+  `parity.framed_lines` / `differing_by_role` / `frame_roles` / `line_role` / `names_any` / `unexplained_by` / `side_changes` /
+  `unmatched`, `baseline_ratchet.ADMITS_*`,
+  `file_quality.KEPT_MOBILE`; the engine prints the same bytes.
 - Measure change (no BREAKING; rows move): a Swift statement header's own block is no closure call. v0.36.0 read
   `while let change = pending.first {` (likewise `if let`, `switch`, `for ... in xs.filter {` and every other higher-order name) as
   `.first { closure }` and added its loop and condition when the function reaches an effect (a function went 6 to 8 with no code

@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import os
 import unittest
-from typing import List
+from typing import List, Tuple
 
-from ratchets import parity
+from ratchets import config, design_check, parity, py_quality
 from ratchets.parity import Difference, Verdict
 from scratch_git import ScratchRepositoryCase
 
@@ -129,6 +129,69 @@ class DeclaredKeyTest(unittest.TestCase):
         self.assertIn("exit 0 -> 1 with no differing line", self.left(said(0, "x"), said(1, "x"))[0])
 
 
+DESIGN_SUMMARY = "design rules: within quality/design-baseline.tsv (0 rows past a general rule)"
+DESIGN_HEADER = "DESIGN RULES GREW past quality/design-baseline.tsv:"
+DESIGN_ADVICE = f"  {design_check.spec_for(config.Config()).hint}"
+PY_SUMMARY = "py quality: within quality/py-quality-baseline.tsv (3 held rows past a limit; self-tests not held)"
+PY_HEADER = "PYTHON QUALITY GREW past quality/py-quality-baseline.tsv:"
+PY_ADVICE = f"  {py_quality.spec_for(config.Config()).hint}"
+
+
+class FrameLineTest(unittest.TestCase):
+    """A range that flips a gate from held to refused also changes the gate's keyless frame: its summary turns into a header
+    over the rows and the advice under them, as the library's gates print them. Such a line is explained only by keyed rows
+    of the SAME gate in the same difference, every one of them declared."""
+
+    def left(self, before: Verdict, after: Verdict) -> List[str]:
+        return parity.unexplained_mismatches(parity.mismatches({"r": before}, {"r": after}), DECLARED)
+
+    def red(self, before: Verdict, after: Verdict) -> str:
+        """The one mismatch, which must stay unexplained, with its UNEXPLAINED lines."""
+        left = self.left(before, after)
+        self.assertEqual(1, len(left), "the difference was accepted")
+        return left[0]
+
+    def flip(self, *rows: str) -> Tuple[Verdict, Verdict]:
+        return said(0, DESIGN_SUMMARY), said(1, DESIGN_HEADER, *(f"  - {r}" for r in rows), DESIGN_ADVICE)
+
+    def test_a_flip_whose_every_row_is_declared_is_explained(self) -> None:
+        self.assertEqual([], self.left(*self.flip("effect a.py:f: 3, past its baseline 2", "limit fanout raised 9 -> 10")))
+
+    def test_a_flip_with_one_undeclared_row_leaves_the_row_and_the_frame_red(self) -> None:
+        left = self.red(*self.flip("effect a.py:f: 3, past its baseline 2", "effect b.py:g: 3, past its baseline 2"))
+        for line in (f"- {DESIGN_SUMMARY}", f"+ {DESIGN_HEADER}", "+   - effect b.py:g: 3", f"+ {DESIGN_ADVICE}"):
+            self.assertIn(f"UNEXPLAINED {line}", left)
+
+    def test_frame_lines_with_no_keyed_row_stay_red(self) -> None:
+        left = self.red(said(0, DESIGN_SUMMARY), said(1, DESIGN_HEADER, DESIGN_ADVICE))
+        self.assertEqual(3, left.count("names no declared key"), left)
+
+    def test_a_frame_line_of_another_gate_than_the_declared_rows_stays_red(self) -> None:
+        left = self.red(said(0, PY_SUMMARY, DESIGN_SUMMARY),
+                        said(1, PY_HEADER, PY_ADVICE, DESIGN_HEADER, "  - effect a.py:f: 3, past its baseline 2", DESIGN_ADVICE))
+        self.assertEqual(3, left.count("names no declared key"), left)
+        for line in (f"- {PY_SUMMARY}", f"+ {PY_HEADER}", f"+ {PY_ADVICE}"):
+            self.assertIn(f"UNEXPLAINED {line}", left)
+
+    def test_a_declared_row_under_another_gates_header_explains_no_design_frame(self) -> None:
+        left = self.red(said(0, DESIGN_SUMMARY), said(1, PY_HEADER, "  - effect a.py:f: 3, past its baseline 2", PY_ADVICE,
+                                                    DESIGN_HEADER, DESIGN_ADVICE))
+        self.assertEqual(3, left.count("names no declared key"), left)
+        self.assertNotIn(PY_HEADER, left.split("UNEXPLAINED", 1)[1])
+
+    def test_a_keyless_line_no_gate_prints_stays_red_beside_a_declared_flip(self) -> None:
+        row = "  - effect a.py:f: 3, past its baseline 2"
+        for extra in ("DESIGN RULES: 2 rows past a rule", "  Rename it.", "naming: 2 findings", "design rules: within x (2 rows)"):
+            for after in ((DESIGN_HEADER, row, DESIGN_ADVICE, extra), (DESIGN_HEADER, row, extra)):  # after the block, closing it
+                left = self.red(said(0, DESIGN_SUMMARY), said(1, *after))
+                self.assertEqual(1, left.count("names no declared key"), (after, left))
+                self.assertIn(f"UNEXPLAINED + {extra}", left)
+
+    def test_a_row_printed_after_the_gates_advice_is_not_the_gates(self) -> None:
+        left = self.red(said(0, DESIGN_SUMMARY), said(1, DESIGN_HEADER, DESIGN_ADVICE, "  - effect a.py:f: 3, past its baseline 2"))
+        self.assertEqual(3, left.count("names no declared key"), left)
+
+
 class UpdateDifferenceTest(unittest.TestCase):
     def test_equal_bytes_agree_and_each_kind_of_difference_is_named(self) -> None:
         self.assertEqual([], parity.update_differences({"a": b"1"}, {"a": b"1"}))
@@ -220,6 +283,13 @@ class RunTest(ScratchRepositoryCase):
             done = self.keyed(*lines)
             self.assertEqual(1, done.returncode, done.stdout)
             self.assertRegex(done.stdout, f"UNEXPLAINED \\+ .*{named}.*names no declared key")
+
+    def test_a_gate_flipped_to_refused_by_declared_rows_alone_is_accepted_and_its_frame_alone_is_not(self) -> None:
+        done = self.keyed(DESIGN_HEADER, "  - effect a.py:f: 3, past its baseline 2", DESIGN_ADVICE)
+        self.assertEqual((0, True), (done.returncode, "1 explained differences" in done.stdout), done.stdout)
+        done = self.keyed(DESIGN_HEADER, DESIGN_ADVICE)
+        self.assertEqual(1, done.returncode, done.stdout)
+        self.assertIn(f"UNEXPLAINED + {DESIGN_HEADER}", done.stdout)
 
     def test_a_fixture_the_old_judge_holds_cannot_be_compared(self) -> None:
         with open(self.fixtures, "w", encoding="utf-8") as f:

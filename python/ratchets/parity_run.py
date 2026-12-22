@@ -11,8 +11,9 @@ consumer's checkout (a disposable one: `updates` copies it, `verdicts` judges ra
             directory of this run (unless the caller set one): the library's measures keep each file's answer there, so the
             tree is measured once per side, not once per call (measure_cache.py). A release that changes the measure
             declares its row differences once (`rows --expected FILE`); the same FILE here accepts a verdict difference
-            only when every differing line names a key a declared row covers (an undeclared key, a line naming none, or an
-            exit change no such line explains stays red and is named)
+            only when every differing line names a key a declared row covers, or is the frame (summary, header, advice) of a
+            library gate whose differing rows all name one (an undeclared key, any other line naming none, or an exit
+            change no such line explains stays red and is named)
   updates   --before CMD --after CMD --file BASELINE...
             each command run in its own copy of the checkout; the named baseline files must come out byte-identical
 

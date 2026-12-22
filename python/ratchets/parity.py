@@ -7,7 +7,8 @@ process is touched here; parity_run.py reads them and hands the values in.
   verdicts  the judge run both ways over the same commit range: the same exit code and the same lines it said. A release
             that changes the measure declares its row differences; a verdict difference is then accepted only when every
             differing line names a key (`kind key`, the first two cells of a declared measured row) that a declared row
-            difference covers (explained_mismatches).
+            difference covers (unexplained_mismatches), or is the keyless frame of a gate whose every differing row is
+            declared (framed_lines: a gate flipped from held to refused by declared rows alone).
   updates   `--update` both ways over the same checkout: byte-identical baseline files, the same exit code.
 
 An intended difference is a row of expected-diff.tsv (`<file>TAB<side>TAB<line>TAB<why>`, side `-` = only before, `+` = only
@@ -22,7 +23,7 @@ import dataclasses
 import re
 from typing import Callable, Dict, List, Mapping, Optional, Sequence, Set, Tuple
 
-from ratchets import reasons
+from ratchets import frame_text, gate_frames, reasons
 
 ABSENT = "(file absent)"
 SIDES = ("-", "+")
@@ -82,11 +83,18 @@ class Fixture:
 
 def line_changes(before: Sequence[str], after: Sequence[str]) -> List[str]:
     """The lines only one side said, `- line` / `+ line`, in the order each side said them."""
-    kept = collections.Counter(after)
-    gone = [f"- {line}" for line in before if not _take(kept, line)]
-    kept_before = collections.Counter(before)
-    new = [f"+ {line}" for line in after if not _take(kept_before, line)]
-    return gone + new
+    return [f"{side} {lines[i]}" for side, lines, changed in side_changes(before, after) for i in changed]
+
+
+def side_changes(before: Sequence[str], after: Sequence[str]) -> List[Tuple[str, Sequence[str], List[int]]]:
+    """(`-`, before, the indexes of the lines only before said), then the same for `+` and after."""
+    return [("-", before, unmatched(before, after)), ("+", after, unmatched(after, before))]
+
+
+def unmatched(mine: Sequence[str], theirs: Sequence[str]) -> List[int]:
+    """The indexes of `mine`'s lines `theirs` does not say (a multiset: a line said twice is matched twice)."""
+    kept = collections.Counter(theirs)
+    return [i for i, line in enumerate(mine) if not _take(kept, line)]
 
 
 def _take(counts: "collections.Counter[str]", line: str) -> bool:
@@ -185,21 +193,83 @@ def names_key(line: str, key: Tuple[str, str]) -> bool:
 
 
 def unexplained(mismatch: Mismatch, keys: Set[Tuple[str, str]]) -> List[str]:
+    """`unexplained_by` with the library's gate frames."""
+    return unexplained_by(mismatch, keys, gate_frames.frames())
+
+
+def unexplained_by(mismatch: Mismatch, keys: Set[Tuple[str, str]], frames: Sequence[frame_text.Frame]) -> List[str]:
     """What keeps a verdict difference red given the declared keys (empty = it is explained): every differing line must name
-    a declared key, and an exit-code change needs at least one such line to come from (a code change alone is unexplained)."""
+    a declared key or be a frame line `framed_lines` explains, and an exit-code change needs at least one differing line to
+    come from (a code change alone is unexplained)."""
     changes = line_changes(mismatch.before.lines, mismatch.after.lines)
-    out = [f"{c}  (names no declared key)" for c in changes if not any(names_key(c, k) for k in keys)]
+    framed = framed_lines(mismatch, keys, frames)
+    out = [f"{c}  (names no declared key)" for c in changes if c not in framed and not any(names_key(c, k) for k in keys)]
     if mismatch.before.code != mismatch.after.code and not changes:
         out.append(f"exit {mismatch.before.code} -> {mismatch.after.code} with no differing line to explain it")
     return out
 
 
+def framed_lines(mismatch: Mismatch, keys: Set[Tuple[str, str]], frames: Sequence[frame_text.Frame]) -> Set[str]:
+    """THE FRAME RULE: the differing keyless lines (`- line` / `+ line`) a gate's flip explains. A gate flipped from held to
+    refused (or back) also changes its frame (frame_text.py: the summary, a header over its rows, the advice), which names no key.
+    Such a line is explained only when (a) it is the frame of a library gate, as that gate prints it; (b) the same difference
+    holds at least one row of THAT gate (an item under one of its headers, on either side); (c) every such row names a declared
+    key. A row is the gate's by where it is printed, under the gate's own header, never by its kind: gates share kinds."""
+    rows, framing = differing_by_role(mismatch, frames)
+    return {change for change, gate in framing
+            if not names_any(change, keys) and rows[gate] and all(names_any(row, keys) for row in rows[gate])}
+
+
+def names_any(line: str, keys: Set[Tuple[str, str]]) -> bool:
+    return any(names_key(line, k) for k in keys)
+
+
+ROW, FRAME = "row", "frame"
+
+
+def differing_by_role(mismatch: Mismatch, frames: Sequence[frame_text.Frame]) -> Tuple[Dict[str, List[str]], List[Tuple[str, str]]]:
+    """(gate title -> its differing rows, each differing frame line with its gate's title), both sides' `- ` / `+ ` lines."""
+    rows: Dict[str, List[str]] = collections.defaultdict(list)
+    framing: List[Tuple[str, str]] = []
+    for side, lines, changed in side_changes(mismatch.before.lines, mismatch.after.lines):
+        roles = frame_roles(lines, frames)
+        for i in changed:
+            gate, role = roles[i]
+            if role == ROW:
+                rows[gate].append(f"{side} {lines[i]}")
+            elif role == FRAME:
+                framing.append((f"{side} {lines[i]}", gate))
+    return rows, framing
+
+
+def frame_roles(lines: Sequence[str], frames: Sequence[frame_text.Frame]) -> List[Tuple[str, str]]:
+    """For each line, (its gate's title, ROW | FRAME), or ("", "") for a line of no gate (line_role)."""
+    out: List[Tuple[str, str]] = []
+    block: Optional[frame_text.Frame] = None  # the gate whose block the next line may continue
+    for line in lines:
+        out.append(line_role(line, block, frames))
+        block = next((f for f in frames if f.heads(line)), None) or (block if line.startswith(frame_text.ITEM) else None)
+    return out
+
+
+def line_role(line: str, block: Optional[frame_text.Frame], frames: Sequence[frame_text.Frame]) -> Tuple[str, str]:
+    """An item (`  - ...`) in the run right under a gate's header is the gate's row; the line closing that run is the gate's
+    frame if it is the gate's advice; a gate's header or summary is its frame anywhere."""
+    if block is not None and line.startswith(frame_text.ITEM):
+        return block.title, ROW
+    if block is not None and block.advises(line):
+        return block.title, FRAME
+    gate = next((f for f in frames if f.heads(line) or f.sums(line)), None)
+    return (gate.title, FRAME) if gate is not None else ("", "")
+
+
 def unexplained_mismatches(found: Sequence[Mismatch], allowed: Sequence[Allowed]) -> List[str]:
     """The mismatches no declared row difference explains, each printed with the lines that stay unexplained."""
     keys = declared_keys(allowed)
+    frames = gate_frames.frames()
     out: List[str] = []
     for m in found:
-        left = unexplained(m, keys)
+        left = unexplained_by(m, keys, frames)
         if left:
             out.append(str(m) + "".join(f"\n  UNEXPLAINED {u}" for u in left))
     return out
