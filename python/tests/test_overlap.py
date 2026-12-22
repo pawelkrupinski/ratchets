@@ -253,6 +253,26 @@ class Checker(ScratchRepositoryCase):
         code, out = self.run_checker("check", "--pair", "nonsense")
         self.assertEqual(2, code, out)
 
+    def test_pairs_whose_tables_are_all_missing_are_could_not_measure(self) -> None:
+        self.commit({"ratchets.tsv": "setting\tjvm-coupling-exceptions\tq/ex.tsv\n"}, "no tables")
+        code, out = self.run_checker("check")
+        self.assertEqual(2, code, out)
+        self.assertIn("0 of 3 named baseline/table pairs read (0 rows)", out)
+
+    def test_a_named_pair_whose_file_is_missing_is_could_not_measure(self) -> None:
+        self.commit({"ratchets.tsv": "", "quality/design-baseline.tsv": "state\tk\t1\n", "quality/design-exemptions.tsv": f"state\tj\t2026-12-21\t{WHY}\t1\n",
+                     "c.tsv": "ce\tp.q\t9\n"}, "one table missing")
+        code, out = self.run_checker("list", "--pair", "c.tsv=missing.tsv")
+        self.assertEqual(2, code, out)
+        self.assertIn("missing.tsv", out)
+
+    def test_what_was_read_is_reported(self) -> None:
+        self.commit({"ratchets.tsv": "setting\tdesign-exemptions\tquality/design-exemptions.tsv\n", "quality/design-baseline.tsv": "state\tk\t1\n",
+                     "quality/design-exemptions.tsv": f"state\tj\t2026-12-21\t{WHY}\t1\n"}, "one pair")
+        code, out = self.run_checker("check")
+        self.assertEqual(0, code, out)
+        self.assertIn("0 keys held both frozen and exempted, 1 of 2 named baseline/table pairs read (2 rows)", out)
+
     def test_the_registry_pairs_are_read_without_a_pair_argument(self) -> None:
         self.commit({"ratchets.tsv": "setting\tdesign-exemptions\tquality/design-exemptions.tsv\n", "quality/design-baseline.tsv": "state\tk\t1\n", "quality/design-exemptions.tsv": f"state\tk\t2026-12-21\t{WHY}\t1\n"}, "files")
         code, out = self.run_checker("check")
