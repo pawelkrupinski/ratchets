@@ -416,6 +416,12 @@ marked. The page knows no project: everything comes from a local config and from
   layer-violation, rank-violation, logic-fanout, datafanout, databag, collaborator-distance (`CouplingLimits.kinds`, declared). The
   spec holds the set to the kinds `CouplingBaseline` and `DataCoupling` write and to the header documenting each. A consumer that read
   the `kind` rows sees 13 rows where it saw 33.
+- Fix: `python3 -m ratchets.overlap` read no row and passed when every table was missing (it said "3 baseline/table pairs read",
+  exit 0). It now says what it read (`1 of 2 named baseline/table pairs read (2 rows)`: pairs whose two files are present, and their
+  rows); no row read from any pair is exit 2, as is a `--pair` naming a file that is not there.
+- Fix: the results artifact read a coupling exemptions table (`kind pattern limit|exempt owner why [added]`) as the exception model
+  (`kind key added why limit`), so a `ce` row came out added "28", why "core", limit null. A row whose third cell is a number or
+  `exempt` is now read by its own columns (`exempt` is no limit; no sixth cell is added "").
 
 ### v0.35.0
 
