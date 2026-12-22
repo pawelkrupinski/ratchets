@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
-"""The `mixed` rule (a function performing an effect and deciding), over hand-written Python modules: the same-file helpers, the
-thin dispatches and the effect arms (the rest of the general design rules are in test_design_rules.py)."""
+"""The `mixed` rule (a function performing an effect and deciding), over hand-written Python modules: the same-file helpers, the calls
+into other measured files (five import forms), the thin dispatches and the effect arms (the rest of the general design rules are in test_design_rules.py)."""
 from __future__ import annotations
 
 import unittest
+from typing import Dict
 
 from ratchets import design_lint
 from ratchets import python_facts
+from ratchets.model import Module
 from test_design_rules import EXTRA, kinds, py
 
 MIXED = """import subprocess
@@ -269,3 +271,96 @@ def guarded(paths):
         case _:
             pass
 """)
+
+
+IO_HELPERS = """import subprocess
+
+
+def run(argv):
+    return subprocess.run(argv)
+
+
+def double(n):
+    return 2 * n
+
+
+class Shell:
+    @staticmethod
+    def run(argv):
+        return subprocess.run(argv)
+"""
+
+MIDDLE = """from pkg.io_helpers import run
+
+
+def go(argv):
+    return run(argv)
+"""
+
+
+def deciding(imports: str, call: str) -> str:
+    """A function deciding over a call through an import (a loop holding a branch: cyclomatic 3, the limit)."""
+    return f"{imports}\n\n\ndef deploy(paths):\n    for p in paths:\n        if p:\n            {call}([p])\n"
+
+
+HELPERS = "pkg/io_helpers.py"
+CYCLE_A = "from pkg.b import pong\n\n\ndef ping(n):\n    return pong(n - 1) if n else 0\n"
+CYCLE_B = "from pkg.a import ping\n\n\ndef pong(n):\n    return ping(n)\n"
+
+
+def mixed_of(*modules: Module) -> Dict[str, float]:
+    return {key: n for (kind, key), n in kinds(design_lint.rows(modules, EXTRA)).items() if kind == "mixed"}
+
+
+class MixedThroughPythonImportsTest(unittest.TestCase):
+    """The owner, 2026-12-22: Python's `mixed` follows a call into another measured file, as JS does -- each of the five import
+    forms counts; a pure imported function, an unmeasured import and a cycle of pure modules do not."""
+
+    def test_form_1_from_module_import_function(self) -> None:
+        caller = py("tools/one.py", deciding("from pkg.io_helpers import run", "run"), (HELPERS,))
+        self.assertEqual({"tools/one.py:deploy": 3}, mixed_of(py(HELPERS, IO_HELPERS), caller))
+
+    def test_form_2_import_dotted_module(self) -> None:
+        caller = py("tools/two.py", deciding("import pkg.io_helpers", "pkg.io_helpers.run"), (HELPERS,))
+        self.assertEqual({"tools/two.py:deploy": 3}, mixed_of(py(HELPERS, IO_HELPERS), caller))
+
+    def test_form_3_from_package_import_module(self) -> None:
+        caller = py("tools/three.py", deciding("from pkg import io_helpers", "io_helpers.run"), (HELPERS,))
+        self.assertEqual({"tools/three.py:deploy": 3}, mixed_of(py(HELPERS, IO_HELPERS), caller))
+
+    def test_form_4_relative_from_module_import_function(self) -> None:
+        caller = py("pkg/four.py", deciding("from .io_helpers import run", "run"))  # the import graph holds no relative edge
+        self.assertEqual({"pkg/four.py:deploy": 3}, mixed_of(py(HELPERS, IO_HELPERS), caller))
+
+    def test_form_5_relative_from_package_import_module_one_and_two_dots(self) -> None:
+        here = py("pkg/five.py", deciding("from . import io_helpers", "io_helpers.run"))
+        up = py("pkg/sub/six.py", deciding("from .. import io_helpers", "io_helpers.run"))
+        self.assertEqual({"pkg/five.py:deploy": 3, "pkg/sub/six.py:deploy": 3}, mixed_of(py(HELPERS, IO_HELPERS), here, up))
+
+    def test_a_relative_call_names_the_measured_module_not_an_unmeasured_longer_prefix(self) -> None:
+        caller = py("pkg/seven.py", deciding("from . import io_helpers", "io_helpers.Shell.run"))  # Shell.run of io_helpers.py
+        self.assertEqual({"pkg/seven.py:deploy": 3}, mixed_of(py(HELPERS, IO_HELPERS), caller))
+
+    def test_followed_transitively_through_a_second_measured_module(self) -> None:
+        caller = py("tools/far.py", deciding("from pkg.middle import go", "go"), ("pkg/middle.py",))
+        middle = py("pkg/middle.py", MIDDLE, (HELPERS,))
+        self.assertEqual({"tools/far.py:deploy": 3}, mixed_of(py(HELPERS, IO_HELPERS), middle, caller))
+
+    def test_a_value_choice_over_an_imported_call_reaching_io_is_a_decision(self) -> None:
+        source = ("from pkg.io_helpers import run\n\n\ndef maybe(paths, wanted):\n    for p in paths:\n"
+                  "        found = run(p) if wanted else None\n")
+        self.assertEqual({"tools/maybe.py:maybe": 3}, mixed_of(py(HELPERS, IO_HELPERS), py("tools/maybe.py", source, (HELPERS,))))
+
+    def test_a_pure_imported_function_is_no_row(self) -> None:
+        caller = py("tools/pure.py", deciding("from pkg.io_helpers import double", "double"), (HELPERS,))
+        relative = py("pkg/pure.py", deciding("from . import io_helpers", "io_helpers.double"))
+        self.assertEqual({}, mixed_of(py(HELPERS, IO_HELPERS), caller, relative))
+
+    def test_an_unmeasured_import_stays_opaque(self) -> None:
+        self.assertEqual({}, mixed_of(py("tools/one.py", deciding("from pkg.io_helpers import run", "run"))))
+        self.assertEqual({}, mixed_of(py("pkg/four.py", deciding("from .io_helpers import run", "run"))))
+        self.assertEqual({}, mixed_of(py("tools/lib.py", deciding("import requests_toolbelt", "requests_toolbelt.run"))))
+
+    def test_a_cycle_of_pure_modules_terminates_and_is_no_row(self) -> None:
+        caller = py("tools/loop.py", deciding("from pkg.a import ping", "ping"), ("pkg/a.py",))
+        self.assertEqual({}, mixed_of(py("pkg/a.py", CYCLE_A, ("pkg/b.py",)), py("pkg/b.py", CYCLE_B, ("pkg/a.py",)), caller))
