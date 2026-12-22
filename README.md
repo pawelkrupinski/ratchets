@@ -252,7 +252,15 @@ next one. CI backs it: the `release-tag` job fails any pushed `vX.Y.Z` tag whose
 
 ## Checks
 
-- `bin/test` Python (`unittest`) and JVM suites; fails when any test fails.
+- `bin/test` Python (`unittest`) and JVM suites; fails when any test fails. Among them `test_release_end_to_end.py`, a measure-changing
+  release driven end to end before any tag: a tiny consumer repository built in a temp dir, judged by this checkout's library
+  (`before`) and by a copy of it with a test-only measure switch (`after`: the naming rule reads `Keeper`, no longer `Handler`), so
+  a row rises under a newly introduced scope, one falls, an exemption is struck and a key is kept. Through the entry points a
+  consumer runs (`parity_run rows|verdicts|updates --expected`, `design_check check --range` over the bump introducing the scope)
+  it must be green with every difference declared (the after update refusing declared rows under a scope it introduces, on
+  stderr, included), and red, naming what is left, for each undeclared variant alone: a new row, a
+  fall, a struck exemption, an exit change with no differing line, another gate's frame line, a later commit's finding under
+  the scope, a key the exemptions table does not keep. About 20 s.
 - `bin/secret-scan` gitleaks over the working tree and history (`nix shell nixpkgs#gitleaks` if not installed);
   `bin/secret-scan-self-test` first proves it finds a credential planted at run time (CI runs this one).
 - `bin/check-private-names` refuses the private names of a list that is not in the repository (one regex per line; `code:` limits a
@@ -444,6 +452,9 @@ marked. The page knows no project: everything comes from a local config and from
   recorded row changed. Consumer-visible: a consumer comparing design rows recorded by an older release sees a `+` row per kept
   design key once (results artifact: the design gate's `exceptions` and `past_limit` now list the kept keys, as `results.py` says
   they should). Additive (no BREAKING): `design_check.record_measured`.
+- `bin/test` runs a measure-changing release end to end before any tag (`python/tests/test_release_end_to_end.py`, about 20 s;
+  Checks above), the structural answer to v0.37.0 to v0.37.3, where each consumer-side gap showed only once the previous one was
+  fixed. Each of those four fixes, put back one at a time as a mutant, turns it red (the commit adding it names the assertion).
 
 ### v0.37.3
 
