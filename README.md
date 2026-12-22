@@ -408,6 +408,15 @@ marked. The page knows no project: everything comes from a local config and from
   The server stops its refresh timer and closes on SIGTERM.
 
 ## Changelog
+### v0.35.1
+
+- Fix (no BREAKING): `limits.tsv`'s `kind` rows held words of the baseline header's prose (`an`, `ordered`, `to`, `for`, `quality`,
+  `tsv`, ...: v0.35.0 parsed each header entry's text, and the `layer-violation`/`rank-violation` entries have no two-space gap). They
+  are now exactly the row kinds a coupling baseline holds: limit, module-edge, cycle-edge, ce, fanout, distance, distance-cap,
+  layer-violation, rank-violation, logic-fanout, datafanout, databag, collaborator-distance (`CouplingLimits.kinds`, declared). The
+  spec holds the set to the kinds `CouplingBaseline` and `DataCoupling` write and to the header documenting each. A consumer that read
+  the `kind` rows sees 13 rows where it saw 33.
+
 ### v0.35.0
 
 - Additive (no BREAKING): `CouplingReport` writes `limits.tsv` beside its fan-outs output (beside its rows output when it is given no

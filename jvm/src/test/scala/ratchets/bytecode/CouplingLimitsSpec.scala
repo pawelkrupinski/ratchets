@@ -51,6 +51,22 @@ class CouplingLimitsSpec extends AnyFlatSpec with Matchers {
     names("kind") should contain allOf ("limit", "module-edge", "fanout", "distance", "logic-fanout", "collaborator-distance", "rank-violation")
   }
 
+  it should "name exactly the row kinds the coupling baseline holds, no word of the header's prose" in {
+    // what CouplingBaseline.baselineRows and DataCoupling.baselineRows write, plus distance-cap (bin/coupling_ratchet.py update)
+    names("kind") shouldBe Set("limit", "module-edge", "cycle-edge", "ce", "fanout", "distance", "distance-cap",
+      "layer-violation", "rank-violation", "logic-fanout", "datafanout", "databag", "collaborator-distance")
+  }
+
+  it should "hold every kind the measure's code writes, and the header document each one" in {
+    val source = new String(java.nio.file.Files.readAllBytes(
+      Paths.get("src/main/scala/ratchets/bytecode/CouplingBaseline.scala")), java.nio.charset.StandardCharsets.UTF_8)
+    val written = "s\"([a-z-]+)\\\\t".r.findAllMatchIn(source).map(_.group(1)).toSet ++ Coupling.Exemptions.DataKinds
+    written.size should be >= 10
+    (written -- names("kind")) shouldBe Set.empty
+    val entries = CouplingBaseline.BaselineHeader.filter(_.matches("#   \\S.*")).map(_.drop(4).replaceAll("<[^>]*>", ""))
+    names("kind").filterNot(kind => entries.exists(s"(^|[ ,])\\Q$kind\\E([ ,:]|$$)".r.findFirstIn(_).isDefined)) shouldBe Set.empty
+  }
+
   it should "say setting for a limit the consumer changed and default otherwise" in {
     CouplingLimits.rows(Limits(fanOut = 12)).filter(_.startsWith("limit\tfanout\t")) shouldBe Seq("limit\tfanout\t12\tsetting")
     CouplingLimits.rows().filter(_.startsWith("limit\tfanout\t")) shouldBe Seq("limit\tfanout\t9\tdefault")
