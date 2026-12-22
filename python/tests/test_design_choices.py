@@ -1,0 +1,235 @@
+#!/usr/bin/env python3
+"""THE `mixed` RULE'S CHOICES (model.Choice; the owner, 2026-12-22): a shape that must not count and its twin that must, for each
+reading, in every language that has the shape --
+
+  1  a value choice (`a if c else b`, `c ? a : b`, `and` / `or`) none of whose operands reaches an effect is no decision; one with
+     an effect-call operand (`x is None or not probe(x)`) still is
+  2  (Python and JS only) a `for` whose body is ONE call on the loop variable is no decision, over a value reaching no effect; a
+     guard in its body, a second statement, or a value read from IO keeps it one
+  3  `map` / `filter` / `next(filter(...))` / `any` / `all`, and JS `.map` / `.filter` / `.find` / `.some` / `.every` /
+     `.forEach`, count the loop and condition they stand for when their function reaches an effect; over a pure function, none
+  4  a module-level `functools` cache on a function reaching an effect is module `state`; one on a pure function is not
+
+Each pair is proved red by test_design_mutation.py (the rules, and the Python, Swift and Kotlin readings) and test_js_facts.py's
+choice mutants (the JS reading; its JS pairs are there, beside the extractor's other node runs): take a reading out and its pair fails.
+"""
+from __future__ import annotations
+
+import unittest
+from typing import Dict, Tuple
+
+from ratchets import design_lint
+from test_design_rules import EXTRA, kinds, py
+from test_mobile_facts import RULES as MOBILE_RULES
+from test_mobile_facts import kotlin, swift
+
+PYTHON = """import functools
+import subprocess
+
+
+def probe(x):
+    return subprocess.run(x)
+
+
+def pure_value_choice(argv, d):
+    if d is None or not d.ok:
+        return subprocess.run(argv if argv else ["x"])
+
+
+def io_value_choice(argv, d):
+    if d is None or not probe(d):
+        return subprocess.run(argv)
+
+
+def pure_ternary(argv):
+    mode = "a" if argv else "b"
+    flag = argv and argv[0]
+    return subprocess.run([mode, flag])
+
+
+def io_ternary(argv):
+    mode = "a" if probe(argv) else "b"
+    flag = argv and probe(argv[0])
+    return subprocess.run([mode, flag])
+
+
+def single_call_loops(paths, flag):
+    if flag:
+        return None
+    for p in sorted(paths):
+        subprocess.run(p)
+    for q in paths:
+        q.kill()
+
+
+def guarded_loop(paths, flag):
+    if flag:
+        return None
+    for p in paths:
+        if p:
+            subprocess.run(p)
+
+
+def two_call_loop(paths, flag):
+    if flag:
+        return None
+    for p in paths:
+        subprocess.run(p)
+        subprocess.run(p)
+
+
+def other_call_loop(paths, flag):
+    if flag:
+        return None
+    for p in paths:
+        subprocess.run(flag)
+
+
+def loop_over_io(paths, flag):
+    if flag:
+        return None
+    for p in probe(paths):
+        subprocess.run(p)
+
+
+def pure_higher_order(argv):
+    names = list(map(str.upper, argv))
+    found = next(filter(str.isdigit, filter(None, argv)), None)
+    ok = any(a.endswith("x") for a in argv)
+    each = list(map(probe, argv))
+    return subprocess.run([*names, found, ok, each])
+
+
+def io_filter(argv):
+    binary = next(filter(probe, filter(None, [argv])), None)
+    return subprocess.run(binary)
+
+
+def io_any(argv):
+    if any(probe(a) for a in argv):
+        return subprocess.run(argv)
+
+
+def io_map(argv):
+    found = list(map(lambda a: probe(a) or a, argv))
+    return subprocess.run(found)
+"""
+
+CACHED_IO = """import functools
+import subprocess
+
+
+@functools.lru_cache(maxsize=None)
+def home():
+    return subprocess.run(["x"])
+"""
+
+CACHED_PURE = """from functools import cache
+
+
+@cache
+def twice(n):
+    return 2 * n
+"""
+
+
+def python_rows() -> Dict[Tuple[str, str], float]:
+    return kinds(design_lint.rows([py("tools/c.py", PYTHON)], EXTRA))
+
+
+class PythonChoicesTest(unittest.TestCase):
+    def test_1_a_pure_value_choice_is_no_decision_one_on_io_is(self) -> None:
+        rows = python_rows()
+        self.assertNotIn(("mixed", "tools/c.py:pure_value_choice"), rows)
+        self.assertNotIn(("mixed", "tools/c.py:pure_ternary"), rows)
+        self.assertEqual(3, rows.get(("mixed", "tools/c.py:io_value_choice")))
+        self.assertEqual(3, rows.get(("mixed", "tools/c.py:io_ternary")))
+
+    def test_2_a_single_call_loop_over_a_value_is_no_decision_a_guarded_a_fuller_or_an_io_one_is(self) -> None:
+        rows = python_rows()
+        self.assertNotIn(("mixed", "tools/c.py:single_call_loops"), rows)
+        self.assertEqual(4, rows.get(("mixed", "tools/c.py:guarded_loop")))
+        self.assertEqual(3, rows.get(("mixed", "tools/c.py:two_call_loop")))
+        self.assertEqual(3, rows.get(("mixed", "tools/c.py:other_call_loop")))  # one call, but not on the loop variable
+        self.assertEqual(3, rows.get(("mixed", "tools/c.py:loop_over_io")))
+
+    def test_2_the_loop_facts_say_which_loops_are_single_call(self) -> None:
+        facts = {f.name: f for f in py("tools/c.py", PYTHON).functions}
+        self.assertEqual(["loop", "loop"], [c.kind for c in facts["single_call_loops"].choices])
+        self.assertEqual([], [c.kind for c in facts["guarded_loop"].choices if c.kind == "loop"])
+        self.assertEqual([], [c.kind for c in facts["two_call_loop"].choices if c.kind == "loop"])
+        self.assertEqual(("local:probe",), facts["loop_over_io"].choices[0].candidates)
+
+    def test_3_a_higher_order_call_on_io_counts_its_loop_and_condition_one_over_a_pure_function_does_not(self) -> None:
+        rows = python_rows()
+        self.assertNotIn(("mixed", "tools/c.py:pure_higher_order"), rows)
+        self.assertEqual(3, rows.get(("mixed", "tools/c.py:io_filter")))
+        self.assertEqual(4, rows.get(("mixed", "tools/c.py:io_any")))
+        self.assertEqual(3, rows.get(("mixed", "tools/c.py:io_map")))
+
+    def test_4_a_module_cache_on_io_is_state_one_on_a_pure_function_is_not(self) -> None:
+        io_rows = kinds(design_lint.rows([py("tools/home.py", CACHED_IO)], EXTRA))
+        self.assertEqual(1, io_rows.get(("state", "tools/home.py")))
+        self.assertNotIn(("state", "tools/twice.py"), kinds(design_lint.rows([py("tools/twice.py", CACHED_PURE)], EXTRA)))
+        self.assertEqual(("twice",), py("tools/twice.py", CACHED_PURE).cached)
+
+
+KOTLIN = """class Sync(private val prefs: Prefs) {
+  fun pureChoice(a: Boolean, b: Boolean, c: String?) {
+    val x = c ?: "none"
+    if (a && b) {
+      File(x).readText()
+    }
+  }
+  fun ioChoice(a: Boolean, c: String?) {
+    val x = c ?: File("y").readText()
+    if (a) {
+      File(x).readText()
+    }
+  }
+  fun pureForEach(items: List<String>, names: MutableList<String>) {
+    items.filter { it.isNotEmpty() }.forEach { names.add(it) }
+    File("x").readText()
+  }
+  fun ioFilter(items: List<String>) {
+    items.filter { File(it).readText().isNotEmpty() }
+  }
+}
+"""
+
+SWIFT = """final class Sync {
+  func pureChoice(a: Bool, b: Bool, c: String?) {
+    let x = c ?? "none"
+    if a && b {
+      _ = FileManager.default.contents(atPath: x)
+    }
+  }
+  func ioChoice(a: Bool, c: String?) {
+    let x = c ?? String(contentsOfFile: "y")
+    if a {
+      _ = FileManager.default.contents(atPath: x)
+    }
+  }
+  func ioFilter(items: [String]) {
+    _ = items.first(where: { FileManager.default.fileExists(atPath: $0) })
+  }
+}
+"""
+
+
+class MobileChoicesTest(unittest.TestCase):
+    def test_1_a_pure_value_choice_is_no_decision_one_on_io_is(self) -> None:
+        for path, modules in (("app/Sync.kt", kotlin(Sync=KOTLIN)), ("app/Sync.swift", swift(Sync=SWIFT))):
+            rows = kinds(design_lint.rows(modules.values(), MOBILE_RULES))
+            self.assertNotIn(("mixed", f"{path}:Sync.pureChoice"), rows, path)
+            self.assertEqual(3, rows.get(("mixed", f"{path}:Sync.ioChoice")), path)
+
+    def test_3_a_closure_on_io_counts_its_loop_and_condition_one_over_pure_values_does_not(self) -> None:
+        rows = kinds(design_lint.rows(kotlin(Sync=KOTLIN).values(), MOBILE_RULES))
+        self.assertNotIn(("mixed", "app/Sync.kt:Sync.pureForEach"), rows)
+        self.assertEqual(3, rows.get(("mixed", "app/Sync.kt:Sync.ioFilter")))
+        self.assertEqual(3, kinds(design_lint.rows(swift(Sync=SWIFT).values(), MOBILE_RULES)).get(("mixed", "app/Sync.swift:Sync.ioFilter")))
+
+
+if __name__ == "__main__":
+    unittest.main()

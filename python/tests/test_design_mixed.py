@@ -41,8 +41,9 @@ def outer(paths):
 
 
 def main(argv):
-    if argv and argv[0] == "-h":
-        return subprocess.run(argv)
+    if argv:
+        if argv[0] == "-h":
+            return subprocess.run(argv)
 
 
 class Tool:

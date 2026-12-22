@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """THE DESIGN RULE CORE FAILS CLOSED, proved by mutation (movies' design_check_mutation_test.py, lost when movies moved onto this
 library, restored): each mutant below is python/ratchets with ONE rule taken out, and the library's design tests (test_design_rules,
-test_design_mixed, test_design_languages, test_mobile_facts) must FAIL against every one -- a rule whose removal no test notices could silently stop
+test_design_mixed, test_design_languages, test_mobile_facts, test_design_choices' pairs) must FAIL against every one -- a rule whose removal no test notices could silently stop
 holding a language. A mutant is applied by exact text; a mutant whose text is not in its file exactly once, or whose mutated file
 no longer compiles (a failure that is no test's verdict), fails this test too: the core changed, re-aim the mutant. The mutated
 copy is the whole checkout in a scratch directory, so the real tree is never touched.
@@ -20,7 +20,9 @@ from concurrent.futures import ThreadPoolExecutor
 from typing import Dict, List, Sequence, Tuple
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-DESIGN_TESTS = ("tests.test_design_rules", "tests.test_design_mixed", "tests.test_design_languages", "tests.test_mobile_facts")
+DESIGN_TESTS = ("tests.test_design_rules", "tests.test_design_mixed", "tests.test_design_languages", "tests.test_mobile_facts",
+                "tests.test_design_choices.PythonChoicesTest", "tests.test_design_choices.MobileChoicesTest",
+                "tests.test_js_facts.JsFactsTest.test_each_pure_twin_is_no_row_and_each_io_twin_is")
 WIDTH = 3  # each run is ~15 s of git-heavy tests: three at a time keep the laptop usable
 # name -> (file under python/ratchets, exact text in it, what replaces it)
 MUTANTS: Dict[str, Tuple[str, str, str]] = {
@@ -43,7 +45,7 @@ MUTANTS: Dict[str, Tuple[str, str, str]] = {
     'no use rows': ('design_lint.py', 'out += [("effect", f"{m.path}:{kind}", direct[kind])', 'out += [] and [("effect", f"{m.path}:{kind}", direct[kind])'),
     'use rows count kinds': ('design_lint.py', 'f"{m.path}:{kind}", direct[kind])', 'f"{m.path}:{kind}", 1)'),
     'python storage not read': ('python_facts.py', '    "storage": ("sqlite3.connect", "dbm.open", "shelve.open", "pymongo.MongoClient"),\n', ''),
-    'no state rule': ('design_lint.py', 'out.append(("state", m.path, len(m.state)))', 'pass'),
+    'no state rule': ('design_lint.py', '            out.append(("state", m.path, state))', '            pass'),
     'a reference is an effect': ('python_facts.py', 'kind and (id(node) in called or kind == "env")', 'kind'),
     'the main guard runs at import': ('python_facts.py', 'if isinstance(stmt, DEFINITIONS) or is_main_guard(stmt):', 'if isinstance(stmt, DEFINITIONS):'),
     'a local shadows nothing': ('python_facts.py', 'visible = module - (local_names(fn) - declared)', 'visible = module'),
@@ -86,6 +88,22 @@ MUTANTS: Dict[str, Tuple[str, str, str]] = {
     'split credits names the importer never read from x': ('splits.py', '- (moved & read_from(before, x))', '- moved'),
     'split takes a piece it cannot find': ('splits.py', 'if x is None or None in pieces:', 'if x is None:'),
     'split ignores the rise count': ('splits.py', 'if fanout[1] - fanout[0] > len(gained & set(pieces)):', 'if False:'),
+    # the choices (model.Choice, the owner, 2026-12-22): each reading taken out fails its pair in test_design_choices
+    'a pure value choice decides': ('design_lint.py', 'free = sum(c.branches for c, reaches in zip(f.choices, reaching) if c.kind in (VALUE, LOOP) and not reaches)', 'free = 0'),
+    'a pure single-call loop decides': ('design_lint.py', 'if c.kind in (VALUE, LOOP) and not', 'if c.kind == VALUE and not'),
+    'a value choice on IO is free': ('design_lint.py', 'if c.kind in (VALUE, LOOP) and not reaches)', 'if c.kind in (VALUE, LOOP))'),
+    'a higher-order call hides its IO': ('design_lint.py', 'hidden = sum(c.branches for c, reaches in zip(f.choices, reaching) if c.kind == HIGHER_ORDER and reaches)', 'hidden = 0'),
+    'a higher-order call over a pure function counts': ('design_lint.py', 'if c.kind == HIGHER_ORDER and reaches)', 'if c.kind == HIGHER_ORDER)'),
+    'an IO cache is no state': ('design_lint.py', 'return tuple(name for name in m.cached if (m.path, name) in reach)', 'return ()'),
+    'any cache is state': ('design_lint.py', 'for name in m.cached if (m.path, name) in reach)', 'for name in m.cached)'),
+    'a measured function called in a JS choice reaches nothing': ('design_lint.py', 'return (f"reach:{module}#{name}",) if (module, name) in reach else ()', 'return ()'),
+    'a guarded loop is single-call': ('python_choices.py', '        return self.call_on(node.body[0].value, {n.id', '        return True or self.call_on(node.body[0].value, {n.id'),
+    'a function passed by name is never called': ('python_choices.py', 'return self.operands([*walked([reference]), called(reference)])', 'return self.operands(walked([reference]))'),
+    "a choice's local calls reach nothing": ('python_choices.py', ', *sorted(f"local:{n}" for n in local if n))', ', *())'),
+    'python choices not read': ('python_facts.py', 'choices=python_choices.Reader(names, candidates, plain_value).choices(own)),', '),'),
+    'mobile value choices not read': ('mobile_choices.py', '        if operators:\n', '        if False:\n'),
+    'mobile closures not read': ('mobile_choices.py', '        if m.group(1) in methods:\n', '        if False:\n'),
+    'js choices not read': ('design_js.py', 'tuple(choice_of(c) for c in f.get("choices") or ())', '()'),
     'python references not read': ('python_facts.py', 'out.update((".".join(parts[:i]), parts[i]) for i in range(1, len(parts)))', 'pass'),
 }
 

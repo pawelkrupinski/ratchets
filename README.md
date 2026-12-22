@@ -408,6 +408,39 @@ marked. The page knows no project: everything comes from a local config and from
   The server stops its refresh timer and closes on SIGTERM.
 
 ## Changelog
+### v0.36.0
+
+- Measure change (no BREAKING; rows move): the `mixed` rule reads a function's CHOICES (`model.Choice`, a new `Function.choices`;
+  the owner, 2026-12-22: "stop rewarding gaming, stop punishing plain code").
+  1. A value choice none of whose operands reaches an effect is no decision: `a if c else b`, `c ? a : b`, `and` / `or` (JS `&&`,
+     `||`, `??`; Swift `&&`, `||`, `??`, a ternary; Kotlin `&&`, `||`, `?:`), anywhere, an `if`'s condition too. One with an operand
+     reaching an effect (`x is None or not probe(x)`, `probe` a same-file IO helper) still counts. Swift and Kotlin read it a line
+     at a time (the text extractor has no expression extent): a line's operators are free when the line holds no effect candidate.
+     Rows FALL.
+  2. Python and JS only: a `for` (JS `for ... of` / `for ... in`) whose body is ONE call on the loop variable (an argument or its
+     receiver: `for p in procs: p.kill()`), no guard, no other statement, no `else`, over a value reaching no effect, is no
+     decision. Scala is unchanged: its `for ... do` still counts (the owner's 2026-12-17 "2B" rule; `MixedDecisions` untouched);
+     Swift and Kotlin loops still count. Rows FALL.
+  3. Anti-gaming: `map` / `filter` / `next(filter(...))` / `list(map(...))` / `any` / `all`, and JS `.map` / `.filter` / `.find` /
+     `.some` / `.every` / `.forEach` (Swift and Kotlin collection methods handed a closure alike), whose function reaches an effect
+     count as the loop and condition they replace: `filter` / `.find` / `.some` / `.every` 2, `map` / `.forEach` 1, `any` / `all` 1
+     (the condition over their argument's own loop). `map` / `.forEach` with a function of ONE call on the element (`map(f, xs)`,
+     `xs.forEach((x) => send(x))`) is item 2's loop, judged by the value it runs over. Rows RISE.
+  4. A module-level `functools.lru_cache` / `cache` on a function reaching an effect (the gate's own reach: injected effects,
+     adapters, same-file and imported helpers) is module `state`, one more on the module's `state` row (`Module.cached`); a cache
+     on a pure function stays free. Rows RISE.
+  JS: the library's `node/js-quality/facts.js` writes each function's `choices` (new `facts_choices.js`); a consumer's own extractor
+  that writes none keeps its old counts. Each reading has a must-not-count case and its must-count twin
+  (`python/tests/test_design_choices.py`: Python, Swift, Kotlin; `test_js_facts.py`: JS), proved red by `test_design_mutation.py`
+  (15 new mutants) and `test_js_facts.py`'s 5 choice mutants.
+- The library's own Python under the new measure: 8 `mixed` exemption limits fall and 2 rows are struck (pure `and` / `or`);
+  `tool_git.shared_runner` (a functools cache on the process's one subprocess runner) is a new `state` row, kept as a dated
+  exemption.
+- Fix: `python3 -m ratchets.py_types update` wrote the two `limit` rows in the order the registry's trailer setting gave
+  (`pyright-other` first with a `pyright-trailer`), so a baseline written the header's way swapped on every run. It now writes
+  them in the header's order (debt kind, then `pyright-other`) with or without a trailer, byte-identical run to run
+  (`Spec.order`, new and defaulted).
+
 ### v0.35.2
 
 - Fix (no BREAKING): v0.35.1's `CouplingLimitsSpec` read `src/main/scala/.../CouplingBaseline.scala` relative to the working directory, so

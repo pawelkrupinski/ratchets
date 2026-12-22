@@ -168,7 +168,8 @@ class MixedTest(unittest.TestCase):
         def gate(wiring: str, stateful: str) -> str:
             return (f"@Composable\nfun CityGate(onPick: (String) -> Unit) {{\n{wiring}\n}}\n"
                     f"@Composable\nfun CityGate(prefs: Prefs, onPick: (String) -> Unit) {{\n{stateful}\n}}\n")
-        decisions = "  if (a && b || c) { onPick(\"x\") }"
+        # three `if`s, not `a && b || c`: a pure value choice is no decision (the owner, 2026-12-22)
+        decisions = "  if (a) { onPick(\"x\") }\n  if (b) { onPick(\"y\") }\n  if (c) { onPick(\"z\") }"
         effect = "  File(\"x\").readText()"
         self.assertEqual({}, {k: v for k, v in lint(kotlin(Gate=gate(decisions, effect))).items() if k[0] == "mixed"})
         self.assertEqual({("mixed", "app/Gate.kt:CityGate(prefs,onPick)"): 4},
