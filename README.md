@@ -434,6 +434,8 @@ marked. The page knows no project: everything comes from a local config and from
 ## Changelog
 ### Next (unreleased)
 
+### v0.37.2
+
 - `parity_run updates --expected FILE` (reported 2026-12-22 by a consumer: the Baselines step demanded byte-identical baselines
   and one exit code, so a release that adds findings, whose library-side update refuses or records the rise, could never pass it,
   every row difference declared or not). A baseline may now differ only in rows whose `kind key` the table declares (the
