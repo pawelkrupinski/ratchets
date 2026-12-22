@@ -434,6 +434,8 @@ marked. The page knows no project: everything comes from a local config and from
 ## Changelog
 ### Next (unreleased)
 
+### v0.37.3
+
 - AN INTRODUCTION'S LIMIT COUNTS ONLY THE ROWS ITS BASELINE WRITES (regression in v0.37.2, reported 2026-12-22 by a consumer, shown
   by a test): `design_check.measured_at` counted every finding under the scope at the introducing commit, the keys the design
   exemptions table keeps too, so a valid introduction whose frozen rows were within its limit was refused once its kept keys
