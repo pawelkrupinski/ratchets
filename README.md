@@ -444,6 +444,8 @@ marked. The page knows no project: everything comes from a local config and from
 ## Changelog
 ### Next (unreleased)
 
+### v0.37.4
+
 - `design_check` records the keys its exemptions table keeps in the measured rows (`RATCHETS_RESULTS_DIR`), under
   `exceptions=<the table>`, like every gate whose engine reads its table (found 2026-12-22 by an end-to-end release test).
   Before, it recorded only the rows its engine judges, so a release that strikes an exemption (the key falls within its rule)
