@@ -372,7 +372,7 @@ class MobileChoicesTest(unittest.TestCase):
         self.assertEqual(3, kinds(design_lint.rows(swift(Sync=SWIFT).values(), MOBILE_RULES)).get(("mixed", "app/Sync.swift:Sync.ioFilter")))
 
 
-def swift_function(statement: str) -> dict:
+def swift_function(statement: str) -> Dict[Tuple[str, str], float]:
     """The `mixed` rows of one Swift function whose statement is `statement` (an effect inside its block, so a closure would count)."""
     source = ("final class Sync {\n  func run(pending: [String], items: [String]) {\n    " + statement
               + "\n      _ = FileManager.default.contents(atPath: \"x\")\n    }\n  }\n}\n")
@@ -402,7 +402,7 @@ class MobileHeaderBlockTest(unittest.TestCase):
                                    sum(swift_function("if true {").values()))
 
     def test_6_kotlin_conditions_keep_their_parentheses_so_a_block_is_no_closure(self) -> None:
-        def rows(statement: str) -> dict:
+        def rows(statement: str) -> Dict[Tuple[str, str], float]:
             source = ("class Sync {\n  fun run(pending: MutableList<String>) {\n    " + statement
                       + "\n      File(\"x\").readText()\n    }\n  }\n}\n")
             return kinds(design_lint.rows(kotlin(Sync=source).values(), MOBILE_RULES))
