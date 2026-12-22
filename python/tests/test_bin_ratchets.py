@@ -26,20 +26,29 @@ def write_executable(path: str, text: str) -> None:
     os.chmod(path, 0o755)
 
 
-def run_gates(exits: Dict[str, int]) -> Tuple[int, List[str]]:
-    """bin/ratchets' exit code and the gates it ran, each gate answering its `exits` code."""
+def run_script(exits: Dict[str, int], measure_exit: int = 0) -> Tuple[int, List[str], List[str]]:
+    """bin/ratchets' exit code, the gates it ran (each answering its `exits` code) and the files it left in the temp folder."""
     with tempfile.TemporaryDirectory() as scratch:
         bin_dir, stubs = os.path.join(scratch, "bin"), os.path.join(scratch, "stubs")
         os.makedirs(bin_dir)
         os.makedirs(stubs)
         shutil.copy(SCRIPT, os.path.join(bin_dir, "ratchets"))
-        write_executable(os.path.join(bin_dir, "measure-self"), "#!/bin/bash\nexit 0\n")
+        write_executable(os.path.join(bin_dir, "measure-self"), f"#!/bin/bash\nexit {measure_exit}\n")
+        # macOS's bare `mktemp` ignores TMPDIR: the stub makes the file where the test counts, whatever arguments it is asked with
+        write_executable(os.path.join(stubs, "mktemp"), 'exec /usr/bin/mktemp "$TMPDIR/tmp.XXXXXX"\n')
+        temp = os.path.join(scratch, "temp")
+        os.makedirs(temp)
         write_executable(os.path.join(stubs, "python3"), STUB_PYTHON)
         log = os.path.join(scratch, "gates.log")
-        env = {"PATH": f"{stubs}:/usr/bin:/bin", "GATES_LOG": log, **{f"EXIT_{gate}": str(code) for gate, code in exits.items()}}
+        env = {"PATH": f"{stubs}:/usr/bin:/bin", "GATES_LOG": log, "TMPDIR": temp, **{f"EXIT_{gate}": str(code) for gate, code in exits.items()}}
         code = subprocess.run(["bash", os.path.join(bin_dir, "ratchets")], env=env, capture_output=True, text=True).returncode
-        with open(log) as handle:
-            return code, handle.read().split()
+        ran = open(log).read().split() if os.path.exists(log) else []
+        return code, ran, os.listdir(temp)
+
+
+def run_gates(exits: Dict[str, int]) -> Tuple[int, List[str]]:
+    code, ran, _ = run_script(exits)
+    return code, ran
 
 
 class BinRatchetsTest(unittest.TestCase):
@@ -58,6 +67,12 @@ class BinRatchetsTest(unittest.TestCase):
         code, ran = run_gates({})
         self.assertGreater(len(ran), 8, ran)
         self.assertEqual(code, 0)
+
+    def test_the_measure_log_is_removed_on_every_exit_path(self):
+        for why, exits, measure_exit, expected in (("clean", {}, 0, 0), ("violation", {"overlap": 1}, 0, 1), ("could not measure", {}, 1, 2)):
+            with self.subTest(why):
+                code, _, left = run_script(exits, measure_exit)
+                self.assertEqual((code, left), (expected, []))
 
 
 if __name__ == "__main__":

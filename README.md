@@ -417,6 +417,8 @@ marked. The page knows no project: everything comes from a local config and from
 ## Changelog
 ### Next (unreleased)
 
+- `bin/ratchets` removes its measure log on every exit path (an `EXIT` trap); before, each run left a `tmp.*` file behind, on a
+  clean run, a violation and a failed measure alike.
 - `bin/ratchets-bump`: taking over a dead holder's lock is one claim (`<lock>.takeover`) that re-reads the holder inside it. Before, two
   bumps that both read the same dead holder could both proceed: the second removed the first one's fresh lock and took it too.
 - `ratchets.parity_run verdicts` takes `--expected FILE`, the expected-diff table `rows` takes, so a measure-changing release

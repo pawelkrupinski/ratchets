@@ -6,6 +6,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 export PYTHONPATH=python
 log=$(mktemp)
+trap 'rm -f "$log"' EXIT
 "$(dirname "$0")/measure-self" > "$log" 2>&1 || { tail -40 "$log" >&2; echo "bin/ratchets: the JVM measures did not run (bin/measure-self): not measured" >&2; exit 2; }
 range=()
 base=()
