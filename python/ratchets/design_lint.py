@@ -55,10 +55,11 @@ def rows(modules: Iterable[Module], rules: Rules) -> List[Row]:
     found = list(modules)
     shared = global_adapters(found, rules)
     reach = reaching(found, rules, shared)
+    cache_reach = reaching_through_imports(found, rules, shared)
     reaching_globals = frozenset(name for m in found for name in m.globals if (m.path, name) in reach)
     for m in found:
         out += effect_rows(m, rules)
-        state = len(m.state) + len(cached_io(m, reach))
+        state = len(m.state) + len(cached_io(m, cache_reach))
         if state:
             out.append(("state", m.path, state))
         loaded = m.import_io + sum(n for name, n in m.global_calls_at_load.items() if name in shared)
@@ -154,7 +155,18 @@ def reaching(modules: Sequence[Module], rules: Rules, shared: Optional[Mapping[s
     """The functions performing an effect themselves or through the functions they call, transitively (a cycle reached
     once): those of their own module (a decision over a same-file IO helper still reaches its IO: the owner, 2026-12-11; the
     Scala measure follows calls alike), another classic script's globals they call bare, and the functions they call
-    through an import (the owner, 2026-12-19: moved to another file, the IO is still reached)."""
+    through an import (the owner, 2026-12-19: moved to another file, the IO is still reached). A Python call through an import
+    of a measured module is followed only by `reaching_through_imports`, the cache's `state` reading (the owner, 2026-12-22): following it
+    for `mixed` too would raise a consumer's rows by the hundreds, a change nobody asked for."""
+    return reached(modules, rules, shared, False)
+
+
+def reaching_through_imports(modules: Sequence[Module], rules: Rules, shared: Optional[Mapping[str, str]] = None) -> Reach:
+    """`reaching`, a Python call through an import of a measured file followed too (the cache's `state` reading)."""
+    return reached(modules, rules, shared, True)
+
+
+def reached(modules: Sequence[Module], rules: Rules, shared: Optional[Mapping[str, str]], follow_imports: bool) -> Reach:
     owner = global_owners(modules)
     callers: Dict[Tuple[str, str], List[Tuple[str, str]]] = {}
     found: Set[Tuple[str, str]] = set()
@@ -163,7 +175,7 @@ def reaching(modules: Sequence[Module], rules: Rules, shared: Optional[Mapping[s
         for f in m.functions:
             if effectful(through_globals(f, shared or {}), adapters):
                 found.add((m.path, f.name))
-            for callee in callees(m.path, f, owner):
+            for callee in callees(m.path, f, owner) + followed_imports(m, f, follow_imports):
                 callers.setdefault(callee, []).append((m.path, f.name))
     return closure(found, callers)
 
@@ -178,9 +190,29 @@ def global_owners(modules: Iterable[Module]) -> Dict[str, str]:
 
 
 def callees(path: str, f: Function, owner: Mapping[str, str]) -> List[Tuple[str, str]]:
-    """The functions `f` (of the module at `path`) calls: its own module's, other files' globals, those named by its imports."""
+    """The functions `f` (of the module `m`) calls: its own module's, other files' globals, those named by its imports (a JS
+    `import_calls` row)."""
     return ([(path, c) for c in f.local_calls] + [(owner[n], n) for n in f.global_calls if n in owner]
             + [(c.rsplit("#", 1)[0], c.rsplit("#", 1)[1]) for c in f.import_calls])
+
+
+def followed_imports(m: Module, f: Function, follow: bool) -> List[Tuple[str, str]]:
+    """The measured functions the Python calls of `f` go through an import to (none unless `follow`)."""
+    return [found for call in f.calls for found in imported_function(m, call)] if follow else []
+
+
+def imported_function(m: Module, call: str) -> List[Tuple[str, str]]:
+    """The measured function a Python call through an import names, among the files `m` imports: `a.b.f` is `f` of the one
+    imported file `a/b.py` (`a.b.C.m`: `C.m` of it); none for a call into the standard library or anything unmeasured."""
+    if m.language != "py":
+        return []
+    parts = call.split(".")
+    for cut in range(len(parts) - 1, 0, -1):
+        wanted = ".".join(parts[:cut])
+        found = [p for p in m.imports if dotted_module(p) == wanted or dotted_module(p).endswith("." + wanted)]
+        if len(found) == 1:
+            return [(found[0], ".".join(parts[cut:]))]
+    return []
 
 
 def closure(found: Set[Tuple[str, str]], callers: Mapping[Tuple[str, str], List[Tuple[str, str]]]) -> Reach:

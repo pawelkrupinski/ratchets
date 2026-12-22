@@ -8,7 +8,8 @@ reading, in every language that has the shape --
      guard in its body, a second statement, or a value read from IO keeps it one
   3  `map` / `filter` / `next(filter(...))` / `any` / `all`, and JS `.map` / `.filter` / `.find` / `.some` / `.every` /
      `.forEach`, count the loop and condition they stand for when their function reaches an effect; over a pure function, none
-  4  a module-level `functools` cache on a function reaching an effect is module `state`; one on a pure function is not
+  4  a module-level `functools` cache on a function reaching an effect (its own body's, a same-file helper's or a measured file's it calls through an import) is module `state`;
+     one on a pure function is not
 
 Each pair is proved red by test_design_mutation.py (the rules, and the Python, Swift and Kotlin readings) and test_js_facts.py's
 choice mutants (the JS reading; its JS pairs are there, beside the extractor's other node runs): take a reading out and its pair fails.
@@ -132,6 +133,35 @@ def twice(n):
     return 2 * n
 """
 
+CACHE_READER = """def read(path):
+    with open(path) as f:
+        return f.read()
+
+
+def double(n):
+    return 2 * n
+"""
+
+CACHED_THROUGH_IMPORT = """import functools
+import math
+from lib.reader import read
+
+
+@functools.lru_cache(maxsize=8)
+def first_line(path, mtime):
+    return read(path).splitlines()[0]
+"""
+
+CACHED_THROUGH_PURE_IMPORT = """import functools
+import math
+from lib.reader import double
+
+
+@functools.lru_cache(maxsize=8)
+def doubled(n):
+    return math.floor(double(n))
+"""
+
 
 def python_rows() -> Dict[Tuple[str, str], float]:
     return kinds(design_lint.rows([py("tools/c.py", PYTHON)], EXTRA))
@@ -172,6 +202,15 @@ class PythonChoicesTest(unittest.TestCase):
         self.assertEqual(1, io_rows.get(("state", "tools/home.py")))
         self.assertNotIn(("state", "tools/twice.py"), kinds(design_lint.rows([py("tools/twice.py", CACHED_PURE)], EXTRA)))
         self.assertEqual(("twice",), py("tools/twice.py", CACHED_PURE).cached)
+
+    def test_4_a_cache_on_a_function_calling_another_files_io_is_state_one_calling_its_pure_function_is_not(self) -> None:
+        reader = py("lib/reader.py", CACHE_READER)
+        reaching = kinds(design_lint.rows([reader, py("tools/lines.py", CACHED_THROUGH_IMPORT, ("lib/reader.py",))], EXTRA))
+        self.assertEqual(1, reaching.get(("state", "tools/lines.py")))
+        pure = kinds(design_lint.rows([reader, py("tools/twice.py", CACHED_THROUGH_PURE_IMPORT, ("lib/reader.py",))], EXTRA))
+        self.assertNotIn(("state", "tools/twice.py"), pure)
+        unmeasured = kinds(design_lint.rows([py("tools/lines.py", CACHED_THROUGH_IMPORT)], EXTRA))
+        self.assertNotIn(("state", "tools/lines.py"), unmeasured)  # the import names no measured file: nothing to follow
 
 
 KOTLIN = """class Sync(private val prefs: Prefs) {

@@ -97,6 +97,7 @@ MUTANTS: Dict[str, Tuple[str, str, str]] = {
     'an IO cache is no state': ('design_lint.py', 'return tuple(name for name in m.cached if (m.path, name) in reach)', 'return ()'),
     'any cache is state': ('design_lint.py', 'for name in m.cached if (m.path, name) in reach)', 'for name in m.cached)'),
     'a measured function called in a JS choice reaches nothing': ('design_lint.py', 'return (f"reach:{module}#{name}",) if (module, name) in reach else ()', 'return ()'),
+    'python calls through an import not followed': ('design_lint.py', 'callees(m.path, f, owner) + followed_imports(m, f, follow_imports)', 'callees(m.path, f, owner)'),
     'a guarded loop is single-call': ('python_choices.py', '        return self.call_on(node.body[0].value, {n.id', '        return True or self.call_on(node.body[0].value, {n.id'),
     'a function passed by name is never called': ('python_choices.py', 'return self.operands([*walked([reference]), called(reference)])', 'return self.operands(walked([reference]))'),
     "a choice's local calls reach nothing": ('python_choices.py', ', *sorted(f"local:{n}" for n in local if n))', ', *())'),

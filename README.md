@@ -408,6 +408,16 @@ marked. The page knows no project: everything comes from a local config and from
   The server stops its refresh timer and closes on SIGTERM.
 
 ## Changelog
+### Next (unreleased)
+
+- Measure change (no BREAKING; rows move): the `state` rule's module-level `functools.lru_cache` / `cache` now also counts a cached
+  function that reaches an effect through a call into ANOTHER measured Python file (`from x import f` / `import x`, then `f()` /
+  `x.f()`, `f` reaching a file read, a process or any injected effect): v0.36.0 followed only same-file helpers and adapter modules, so
+  a cached `read(path)` over a helper module's `open` was free. A call into the standard library or an unmeasured file follows
+  nothing; a cache over a pure imported function stays free. `mixed` is unchanged: its reach still stops at the file (following
+  imports there raised one consumer's `mixed` rows by about 900, a change nobody asked for). Consumer-visible: a consumer with
+  such caches sees `state <file>` rows rise (a new row, or +1 per cached function) that v0.36.0 did not count.
+
 ### v0.37.0
 
 - BREAKING: snapshot lines only, no compiled type changes: 46 public Scala vals whose type the source left to inference now state it
