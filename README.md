@@ -408,6 +408,13 @@ marked. The page knows no project: everything comes from a local config and from
   The server stops its refresh timer and closes on SIGTERM.
 
 ## Changelog
+### v0.35.2
+
+- Fix (no BREAKING): v0.35.1's `CouplingLimitsSpec` read `src/main/scala/.../CouplingBaseline.scala` relative to the working directory, so
+  it passed in the library (run from `jvm/`) and failed with `NoSuchFileException` in a consumer's quality module (core's unit job). It
+  now finds the file with `LibraryTree`, like every other spec. Guard: the library's own JVM specs run from `jvm/target/consumer-cwd`
+  (`Test / baseDirectory`), a directory holding no source, so a spec that reads a working-directory-relative path goes red here first.
+
 ### v0.35.1
 
 - Fix (no BREAKING): `limits.tsv`'s `kind` rows held words of the baseline header's prose (`an`, `ordered`, `to`, `for`, `quality`,
