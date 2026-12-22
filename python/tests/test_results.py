@@ -50,6 +50,19 @@ class FromJvmRows(unittest.TestCase):
         self.assertEqual([{"key": "src/main/scala/example/Billing.scala:settle", "added": "2026-12-01", "why": WHY, "limit": 14}],
                          cognitive["exceptions"])
 
+    def test_the_coupling_exemption_shape_is_read_by_its_own_columns(self) -> None:
+        # `kind pattern limit|exempt owner why [added]` (a consumer's coupling-exemptions.tsv), beside the exception model's `kind key added why limit`
+        files = Files.in_memory()
+        files.write_text("rows.tsv", "ce\texample.api\t28\n")
+        files.write_text(COMPLEXITY, "# BASELINE\nlimit\tnew-package-ce\t8\n")
+        files.write_text("exemptions.tsv", "# kind<TAB>pattern<TAB>limit|exempt<TAB>owner<TAB>why[<TAB>added]\n"
+                                           "ce\texample.api\t28\tcore\tapi composition: names one endpoint object per area\t2026-12-21\n"
+                                           "class\texample.Main\texempt\tcore\tthe composition root\n")
+        kept = results.gate_result(results.Gate("coupling", COMPLEXITY, "rows.tsv", "exemptions.tsv"), files)["exceptions"]["rows"]
+        self.assertEqual([{"key": "example.api", "added": "2026-12-21", "why": "api composition: names one endpoint object per area", "limit": 28}],
+                         kept["ce"])
+        self.assertEqual([{"key": "example.Main", "added": "", "why": "the composition root", "limit": None}], kept["class"])
+
     def test_a_kind_with_no_limit_is_frozen_and_every_measured_row_is_past_it(self) -> None:
         files = Files.in_memory()
         files.write_text("rows.tsv", "ce\texample.A\t3\nce\texample.B\t1\n")

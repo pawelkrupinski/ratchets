@@ -1890,6 +1890,8 @@ py renames.moved_key(key: 'str', renames: 'Follows') -> 'Optional[str]'
 py renames.new_family_within_limit(kind: 'str', key: 'str', old: 'Rows', new: 'Rows', follows: "'Follows'") -> 'bool'
 py results.Gate()
 py results.arguments(argv: 'Sequence[str]') -> 'argparse.Namespace'
+py results.coupling_rows(text: 'str') -> 'Dict[Tuple[str, str], Json]'
+py results.coupling_shaped(cells: 'Sequence[str]') -> 'bool'
 py results.dumps(document: 'Json') -> 'str'
 py results.exception_rows(text: 'str') -> 'Dict[str, List[Json]]'
 py results.exceptions_of(files: 'Files', path: 'Optional[str]') -> 'Tuple[Json, Dict[str, List[Json]]]'
