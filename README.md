@@ -187,7 +187,7 @@ with the library (after):
 
     bin/parity rows     --before DIR --after DIR [--expected FILE] [--ignore-scanned]
     bin/parity verdicts --before CMD --after CMD [--branch origin/main] [--count 200] [--fixtures FILE] [--min-ranges N] [--jobs N] [--expected FILE]
-    bin/parity updates  --before CMD --after CMD --file BASELINE...
+    bin/parity updates  --before CMD --after CMD --file BASELINE... [--expected FILE]
 
 - `rows`: every measured TSV equal as a multiset of lines; a file only one side wrote is a difference. `--ignore-scanned`
   drops the vacuity floors' `scanned` counts (only when the floor rule changed).
@@ -213,6 +213,15 @@ with the library (after):
   `rows` and `verdicts` accept them (the consumer's old tables make the old judge and the new one differ on exactly those keys).
 - `updates`: each command runs in its own copy of the checkout; the named baselines must be byte-identical, and the commands
   must exit alike.
+- `updates --expected FILE` (the same file again): a release that adds findings makes the library's update write other rows,
+  or refuse (exit 1: `<tool>: refusing to record a rise ...:` or `<tool>: RISES RECORDED IN ...:` over the rows). A baseline
+  difference is accepted only when, with every row `kind<TAB>key<TAB>...` whose `kind key` is declared taken out of both
+  files, the bytes are identical (a changed header, comment, order, line ending or an undeclared row stays red, named
+  `UNEXPLAINED <file>: + <line>`; so does a baseline only one update wrote). An exit difference is accepted only as a success
+  (0) beside a refusal (1) whose differing output the `verdicts` rule above explains (declared keys, and the frame of the gate
+  they flipped: its `wrote` summary and the two update headers, `frame_text.py`) and whose refusing side names at least one
+  declared row. Any other exit pair (a 2, say), an exit change with no differing line, or a refusal naming an undeclared key
+  stays red, each line named `UNEXPLAINED`. Outputs are compared only when the exit codes differ, as without the flag.
 - An intended difference is a row of the consumer's expected-diff TSV (kept in the consumer repository, passed as `--expected`) (`file<TAB>-|+<TAB>line<TAB>why`; the why is
   linted like an exemption's). A row no difference matches is stale and fails.
 - Exit 0 identical, 1 a difference (printed), 2 could not compare.
@@ -423,6 +432,16 @@ marked. The page knows no project: everything comes from a local config and from
 
 ## Changelog
 ### Next (unreleased)
+
+- `parity_run updates --expected FILE` (reported 2026-12-22 by a consumer: the Baselines step demanded byte-identical baselines
+  and one exit code, so a release that adds findings, whose library-side update refuses or records the rise, could never pass it,
+  every row difference declared or not). A baseline may now differ only in rows whose `kind key` the table declares (the
+  remainder byte-identical: header, comments, order and line endings included), and the exit code only as a success beside a
+  refusal of declared rows (its differing output declared keys plus that gate's update frame, the refusing side naming one).
+  Anything else is printed `UNEXPLAINED`. Without the flag nothing changes. The update's frame lines moved into `frame_text`
+  (`WROTE`, `REFUSED_RISE`, `RISES_RECORDED`; the engine prints through them, same text) and every gate's frame recognises
+  them (`test_gate_frames`). Additive (no BREAKING): `parity.unexplained_baselines` / `undeclared_baseline_lines` /
+  `declared_row` / `unexplained_update` / `unexplained_update_by`, `parity_run.Judges.updated` (`Judges.update` kept).
 
 ### v0.37.1
 

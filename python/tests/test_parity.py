@@ -6,7 +6,7 @@ import os
 import unittest
 from typing import List, Tuple
 
-from ratchets import config, design_check, parity, py_quality
+from ratchets import config, design_check, frame_text, parity, py_quality
 from ratchets.parity import Difference, Verdict
 from scratch_git import ScratchRepositoryCase
 
@@ -200,6 +200,71 @@ class UpdateDifferenceTest(unittest.TestCase):
                           "c: only the consumer's update wrote it"], found)
 
 
+DESIGN = design_check.spec_for(config.Config())
+WROTE = frame_text.WROTE.format(tool=DESIGN.tool, baseline=DESIGN.baseline)
+REFUSING = frame_text.REFUSED_RISE.format(tool=DESIGN.tool, kinds="effect, fanout")
+RISES = frame_text.RISES_RECORDED.format(tool=DESIGN.tool, baseline=DESIGN.baseline, rows=1)
+OLD_BASELINE = b"# design baseline\nlimit\teffect\t5\neffect\tc.py:h\t2\n"
+DECLARED_BASELINE = b"# design baseline\nlimit\teffect\t5\neffect\ta.py:f\t3\neffect\tc.py:h\t2\n"
+
+
+class UpdateRuleTest(unittest.TestCase):
+    """`updates --expected`: a measure-changing release may make the two updates write other baseline rows and exit apart,
+    but only through the declared rows (DECLARED: `effect a.py:f`, `limit fanout`)."""
+
+    def left(self, before: Verdict, after: Verdict, mine: bytes = OLD_BASELINE, theirs: bytes = OLD_BASELINE) -> List[str]:
+        keys = parity.declared_keys(DECLARED)
+        return (parity.unexplained_update(parity.Mismatch("the update", before, after), keys)
+                + parity.unexplained_baselines({"b.tsv": mine}, {"b.tsv": theirs}, keys))
+
+    def test_a_declared_rise_the_library_records_passes_with_its_exit_1(self) -> None:
+        self.assertEqual([], self.left(said(0, WROTE), said(1, WROTE, RISES, "  - effect a.py:f new at 3"),
+                                       theirs=DECLARED_BASELINE))
+
+    def test_a_declared_rise_the_library_refuses_to_record_passes_with_its_exit_1(self) -> None:
+        self.assertEqual([], self.left(said(0, WROTE), said(1, REFUSING, "  - effect a.py:f new at 3")))
+
+    def test_an_undeclared_baseline_row_fails_and_is_named(self) -> None:
+        theirs = DECLARED_BASELINE.replace(b"effect\tc.py:h\t2", b"effect\tc.py:h\t4")
+        left = self.left(said(0, WROTE), said(0, WROTE), theirs=theirs)
+        self.assertEqual(["b.tsv: - effect\tc.py:h\t2  (no declared row)", "b.tsv: + effect\tc.py:h\t4  (no declared row)"], left)
+
+    def test_an_exit_change_with_no_row_difference_fails(self) -> None:
+        self.assertIn("exit 0 -> 1 with no differing line", " ".join(self.left(said(0, WROTE), said(1, WROTE))))
+
+    def test_an_exit_change_whose_refusal_names_only_its_frame_fails(self) -> None:
+        left = self.left(said(0, WROTE), said(1, REFUSING))
+        self.assertTrue(any("names no declared key" in line for line in left), left)
+        self.assertTrue(any("names no declared row" in line for line in left), left)
+
+    def test_a_refusal_naming_an_undeclared_key_fails_naming_it(self) -> None:
+        left = self.left(said(0, WROTE), said(1, REFUSING, "  - effect a.py:f new at 3", "  - effect b.py:g new at 3"))
+        self.assertIn("+   - effect b.py:g new at 3  (names no declared key)", left)
+
+    def test_an_exit_other_than_a_refusal_beside_a_success_fails(self) -> None:
+        left = self.left(said(0, WROTE), said(2, "design rules: could not measure: effect a.py:f"))
+        self.assertTrue(any("exit 0 -> 2" in line for line in left), left)
+
+    def test_a_non_row_baseline_difference_fails(self) -> None:
+        for theirs, named in ((DECLARED_BASELINE.replace(b"# design", b"# Design"), "+ # Design baseline"),
+                              (b"limit\teffect\t5\n# design baseline\neffect\tc.py:h\t2\n", "order or line endings"),
+                              (OLD_BASELINE.replace(b"\n", b"\r\n"), "order or line endings"),
+                              (OLD_BASELINE + b"\n", "b.tsv: +   (no declared row)"),
+                              (OLD_BASELINE.replace(b"effect\t5", b"effect  5"), "+ limit\teffect  5"),
+                              (b"\xff" + OLD_BASELINE, "not UTF-8 text")):
+            left = self.left(said(0, WROTE), said(0, WROTE), theirs=theirs)
+            self.assertTrue(left and all(line.startswith("b.tsv: ") for line in left), (theirs, left))
+            self.assertIn(named, " ".join(left), theirs)
+
+    def test_a_baseline_only_one_update_wrote_fails(self) -> None:
+        keys = parity.declared_keys(DECLARED)
+        self.assertEqual(["b.tsv: only the library's update wrote it"],
+                         parity.unexplained_baselines({"b.tsv": None}, {"b.tsv": DECLARED_BASELINE}, keys))
+
+    def test_identical_updates_leave_nothing(self) -> None:
+        self.assertEqual([], self.left(said(1, REFUSING, "  - effect b.py:g new at 3"), said(1, "other words")))
+
+
 OLD_JUDGE = """import subprocess, sys
 head = sys.argv[1].split("..")[1]
 subject = subprocess.run(["git", "log", "-1", "--format=%s", head], capture_output=True, text=True).stdout.strip()
@@ -353,6 +418,46 @@ class RunTest(ScratchRepositoryCase):
                             "baseline.tsv")
         self.assertEqual(1, done.returncode, done.stdout + done.stderr)
         self.assertIn("exited 0 (consumer) and 3 (library)", done.stdout)
+
+    def declared_updates(self, after: str, expected: bool = True):
+        """The consumer's update writes OLD_BASELINE and exits 0; the library's runs `after`. Declared: `effect a.py:f`."""
+        self.write("expected-diff.tsv", f"design-baseline.tsv\t+\teffect\ta.py:f\t3\t{WHY}\n")
+        self.write("old_up.py", f"open('b.tsv', 'wb').write({OLD_BASELINE!r})\nprint({WROTE!r})\n")
+        self.write("new_up.py", after)
+        table = os.path.join(self.repo, "expected-diff.tsv")
+        done = self.run_python("-m", "ratchets.parity_run", "updates", "--before", "python3 -B old_up.py",
+                               "--after", "python3 -B new_up.py", "--file", "b.tsv", *(["--expected", table] if expected else []))
+        return done
+
+    def test_updates_differing_only_by_declared_rows_pass_with_expected_and_fail_without(self) -> None:
+        rises = (f"import sys\nopen('b.tsv', 'wb').write({DECLARED_BASELINE!r})\nprint({WROTE!r})\n"
+                 f"print({RISES!r}, '  - effect a.py:f new at 3', sep='\\n', file=sys.stderr)\nsys.exit(1)\n")
+        done = self.declared_updates(rises)
+        self.assertEqual((0, True), (done.returncode, "2 explained differences" in done.stdout), done.stdout + done.stderr)
+        done = self.declared_updates(rises, expected=False)
+        self.assertEqual(1, done.returncode, done.stdout)
+        self.assertEqual("parity updates: the update exited 0 (consumer) and 1 (library)\nb.tsv: the two updates wrote different bytes",
+                         done.stdout.strip())
+
+    def test_updates_with_an_undeclared_row_an_unexplained_exit_or_an_undeclared_refusal_fail_naming_it(self) -> None:
+        cases = ((f"open('b.tsv', 'wb').write({DECLARED_BASELINE.replace(b'c.py:h', b'd.py:h')!r})\nprint({WROTE!r})\n",
+                  "UNEXPLAINED b.tsv: + effect\td.py:h\t2  (no declared row)"),
+                 (f"import sys\nopen('b.tsv', 'wb').write({OLD_BASELINE!r})\nprint({WROTE!r})\nsys.exit(1)\n",
+                  "UNEXPLAINED exit 0 -> 1 with no differing line"),
+                 (f"import sys\nprint({REFUSING!r}, '  - effect b.py:g new at 3', sep='\\n', file=sys.stderr)\nsys.exit(1)\n",
+                  "UNEXPLAINED +   - effect b.py:g new at 3  (names no declared key)"),
+                 (f"open('b.tsv', 'wb').write({OLD_BASELINE.replace(b'# design', b'# Design')!r})\nprint({WROTE!r})\n",
+                  "UNEXPLAINED b.tsv: + # Design baseline  (no declared row)"))
+        for script, named in cases:
+            done = self.declared_updates(script)
+            self.assertEqual(1, done.returncode, done.stdout + done.stderr)
+            self.assertIn(named, done.stdout)
+
+    def test_updates_with_a_declared_refusal_pass(self) -> None:
+        refusal = f"import sys\nprint({REFUSING!r}, '  - effect a.py:f new at 3', sep='\\n', file=sys.stderr)\nsys.exit(1)\n"
+        self.write("b.tsv", OLD_BASELINE.decode())
+        done = self.declared_updates(refusal)
+        self.assertEqual(0, done.returncode, done.stdout + done.stderr)
 
     def rows(self, before: str, after: str, *extra: str):
         for name, text in (("before/a.tsv", before), ("after/a.tsv", after)):

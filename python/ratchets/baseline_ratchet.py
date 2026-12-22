@@ -407,7 +407,7 @@ def baseline_text(spec: Spec, current: Rows) -> str:
 
 def update(spec: Spec, current: Rows, files: Files) -> None:
     files.write_text(spec.baseline, baseline_text(spec, current))
-    print(f"{spec.tool}: wrote {spec.baseline} -- a rise is committed with its kind's trailer")
+    print(frame_text.WROTE.format(tool=spec.tool, baseline=spec.baseline))
 
 
 def say_rises(tool: str, baseline: str, rises: List[str]) -> bool:
@@ -415,9 +415,8 @@ def say_rises(tool: str, baseline: str, rises: List[str]) -> bool:
     only in a commit carrying its kind's trailer, so it exits non-zero on one: the agent sees it now, not at the push."""
     if not rises:
         return False
-    print(f"{tool}: RISES RECORDED IN {baseline} ({len(rises)}) -- each needs its kind's trailer in the commit's final"
-          " block, or cut the code back and run update again:", file=sys.stderr)
-    print("\n".join(f"  - {r}" for r in rises), file=sys.stderr)
+    print(frame_text.RISES_RECORDED.format(tool=tool, baseline=baseline, rows=len(rises)), file=sys.stderr)
+    print("\n".join(f"{frame_text.ITEM}{r}" for r in rises), file=sys.stderr)
     return True
 
 
@@ -428,9 +427,8 @@ def update_saying_rises(spec: Spec, measured: Rows, files: Files) -> bool:
     old = baseline_rows(spec, files)
     refused = growth(spec, spec.unadmitted, old, current, spec.follows()) if old else []
     if refused:
-        print(f"{spec.tool}: refusing to record a rise -- no trailer admits one of {', '.join(spec.unadmitted)}; cut the code back"
-              " (or keep it as a dated row of its exception table):", file=sys.stderr)
-        print("\n".join(f"  - {r}" for r in refused), file=sys.stderr)
+        print(frame_text.REFUSED_RISE.format(tool=spec.tool, kinds=", ".join(spec.unadmitted)), file=sys.stderr)
+        print("\n".join(f"{frame_text.ITEM}{r}" for r in refused), file=sys.stderr)
         return False
     rises = growth(spec, spec.kinds, old, current, spec.follows()) if old else []
     update(spec, current, files)

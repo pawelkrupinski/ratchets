@@ -14,8 +14,11 @@ consumer's checkout (a disposable one: `updates` copies it, `verdicts` judges ra
             only when every differing line names a key a declared row covers, or is the frame (summary, header, advice) of a
             library gate whose differing rows all name one (an undeclared key, any other line naming none, or an exit
             change no such line explains stays red and is named)
-  updates   --before CMD --after CMD --file BASELINE...
-            each command run in its own copy of the checkout; the named baseline files must come out byte-identical
+  updates   --before CMD --after CMD --file BASELINE... [--expected expected-diff.tsv]
+            each command run in its own copy of the checkout; the named baseline files must come out byte-identical and the
+            commands exit alike. With the release's declared row differences (the same FILE as `rows`), a baseline may differ
+            only in rows naming a declared key, and the exit only as a success beside a refusal of declared rows (its
+            differing output declared keys and their gate's frame alone); anything else is named UNEXPLAINED
 
 Exit 0 identical, 1 a difference (printed), 2 could not compare. A command is split into words, never run through a shell."""
 from __future__ import annotations
@@ -48,7 +51,13 @@ class Judges:
         return tool_process.Command(shlex.split(template.replace("{range}", rng)), self.env, cwd=cwd)
 
     def update(self, template: str, cwd: str) -> int:
-        return self.runner.capture(self.command(template, "", cwd)).code
+        """The update's exit code (kept for callers of the API; the run reads `updated`)."""
+        return self.updated(template, cwd).code
+
+    def updated(self, template: str, cwd: str) -> Verdict:
+        """What the update did in `cwd`: its exit code and the lines it said."""
+        done = self.runner.capture(self.command(template, "", cwd))
+        return Verdict.of(done.code, done.stdout, done.stderr)
 
 
 def read_tree(files: Files, directory: str) -> Dict[str, str]:
@@ -121,12 +130,19 @@ def updates(files: Files, judges: Judges, args: argparse.Namespace) -> int:
         outcomes = []
         for template, copy in ((args.before, one), (args.after, two)):
             files.copy_tree(judges.cwd, copy)
-            outcomes.append((judges.update(template, copy), baseline_bytes(files, copy, args.file)))
-        (before_code, before), (after_code, after) = outcomes
-    problems = parity.update_differences(before, after)
-    if before_code != after_code:
-        problems.insert(0, f"parity updates: the update exited {before_code} (consumer) and {after_code} (library)")
-    return report(problems, f"{len(args.file)} baselines")
+            outcomes.append((judges.updated(template, copy), baseline_bytes(files, copy, args.file)))
+        (before_said, before), (after_said, after) = outcomes
+    exited = [f"parity updates: the update exited {before_said.code} (consumer) and {after_said.code} (library)"]
+    if args.allowed is None:
+        problems = parity.update_differences(before, after)
+        return report((exited if before_said.code != after_said.code else []) + problems, f"{len(args.file)} baselines")
+    keys = parity.declared_keys(args.allowed)
+    code_left = parity.unexplained_update(parity.Mismatch("the update", before_said, after_said), keys)
+    baselines_left = parity.unexplained_baselines(before, after, keys)
+    problems = ([exited[0] + "".join(f"\n  UNEXPLAINED {u}" for u in code_left)] if code_left else []) + [
+        f"parity updates: UNEXPLAINED {u}" for u in baselines_left]
+    explained = len(parity.update_differences(before, after)) + int(before_said.code != after_said.code)
+    return report(problems, f"{len(args.file)} baselines" + (f", {explained} explained differences" if explained else ""))
 
 
 def baseline_bytes(files: Files, root: str, names: Sequence[str]) -> Dict[str, Optional[bytes]]:
@@ -153,6 +169,7 @@ def parser() -> argparse.ArgumentParser:
     v.add_argument("--expected")
     v.add_argument("--jobs", type=positive, default=1)
     sub.choices["updates"].add_argument("--file", action="append", required=True)
+    sub.choices["updates"].add_argument("--expected")
     return top
 
 
@@ -165,6 +182,7 @@ def main(argv: Sequence[str]) -> int:
         if args.mode == "rows":
             return rows(files, args.before, args.after, args.expected, args.ignore_scanned)
         if args.mode == "updates":
+            args.allowed = read_allowed(files, args.expected) if args.expected else None  # read before either update runs
             return updates(files, Judges(runner, env, root), args)
         fixtures = parity.parse_fixtures(files.read_text(args.fixtures)) if args.fixtures else []
         args.allowed = read_allowed(files, args.expected)  # the declared row differences that explain a verdict difference

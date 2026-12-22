@@ -50,6 +50,17 @@ def printed(spec: baseline_ratchet.Spec) -> Tuple[str, List[List[str]]]:
     return summary, blocks + [falls]
 
 
+def update_printed(spec: baseline_ratchet.Spec) -> Tuple[str, List[str]]:
+    """What the engine's update says around rows for the spec: the line it says when it wrote the baseline, and the headers
+    over the rises it recorded (say_rises, as the engine prints it) and refused to record."""
+    out = io.StringIO()
+    with contextlib.redirect_stderr(out):
+        baseline_ratchet.say_rises(spec.tool, spec.baseline, ["effect a.py:f 2 -> 3"])
+    recorded = [line for line in out.getvalue().splitlines() if not line.startswith(frame_text.ITEM)]
+    refused = frame_text.REFUSED_RISE.format(tool=spec.tool, kinds=", ".join(spec.unadmitted or ("effect",)))
+    return frame_text.WROTE.format(tool=spec.tool, baseline=spec.baseline), [*recorded, refused]
+
+
 class GateFramesTest(unittest.TestCase):
     def test_there_is_a_frame_per_gate_in_the_gates_order(self) -> None:
         frames = gate_frames.frames()
@@ -62,6 +73,15 @@ class GateFramesTest(unittest.TestCase):
             summary, blocks = printed(spec)
             self.assertEqual([spec.title], [f.title for f in frames if f.sums(summary)], summary)
             for header in (block[0] for block in blocks):
+                self.assertEqual([spec.title], [f.title for f in frames if f.heads(header)], header)
+
+    def test_only_the_gates_own_frame_sums_or_heads_what_its_update_says(self) -> None:
+        frames = gate_frames.frames()
+        for spec in consumer_specs():
+            wrote, headers = update_printed(spec)
+            self.assertEqual(2, len(headers), headers)
+            self.assertEqual([spec.title], [f.title for f in frames if f.sums(wrote)], wrote)
+            for header in headers:
                 self.assertEqual([spec.title], [f.title for f in frames if f.heads(header)], header)
 
     def test_the_gates_own_frame_advises_each_advice_it_prints(self) -> None:

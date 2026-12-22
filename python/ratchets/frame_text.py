@@ -1,5 +1,5 @@
-"""WHAT A GATE SAYS AROUND ITS ROWS: the frame lines of baseline_ratchet.check, one template each, printed by the engine and
-read back by parity.py. A gate's rows are the `  - <row>` items; the frame is the summary it says when it holds, the header over
+"""WHAT A GATE SAYS AROUND ITS ROWS: the frame lines of baseline_ratchet.check and of its `update`, one template each, printed
+by the engine and read back by parity.py. A gate's rows are the `  - <row>` items; the frame is the summary it says when it holds, the header over
 each block of items and the advice under the block. A frame line names no `kind key`, so parity explains one only through the
 keyed items of the same gate (parity.framed_lines); this module only says whether a line is a gate's summary, header or advice.
 The advice is read where it stands (the line closing one of the gate's blocks): the exception-rows advice is every gate's.
@@ -25,6 +25,14 @@ FELL_BELOW = ("{title} FELL BELOW {baseline}, UNRECORDED ({rows} rows): lock the
 # the headers over a block of measured rows: what a measure change can flip (the overlap and trailer headers judge the
 # checked-in tables and the commits, not the measure, so a release cannot flip them and they stay unexplained)
 ROW_HEADERS = (GREW_PAST, PAST_A_LIMIT, EXCEPTION_ROWS, FELL_BELOW)
+# what `update` says: the line it says when it wrote the baseline (its summary), and the headers over the rises it refused to
+# record or recorded (exit 1 both): what a measure change can make the library's update say where the consumer's did not
+WROTE = "{tool}: wrote {baseline} -- a rise is committed with its kind's trailer"
+REFUSED_RISE = ("{tool}: refusing to record a rise -- no trailer admits one of {kinds}; cut the code back"
+                " (or keep it as a dated row of its exception table):")
+RISES_RECORDED = ("{tool}: RISES RECORDED IN {baseline} ({rows}) -- each needs its kind's trailer in the commit's final block,"
+                  " or cut the code back and run update again:")
+UPDATE_HEADERS = (REFUSED_RISE, RISES_RECORDED)
 ITEM = "  - "  # how say_lines and refused_falls print each row under a header
 ADVICE = "  "  # how say_lines prints the hint under the rows
 # filled by the registry or the run: a path, a count, a list of kinds
@@ -45,7 +53,7 @@ class Frame:
         return any(p.fullmatch(line) for p in self.headers)
 
     def sums(self, line: str) -> bool:
-        """Whether the line is this gate's summary (it held)."""
+        """Whether the line is this gate's summary (it held, or its update wrote the baseline)."""
         return self.summary.fullmatch(line) is not None
 
     def advises(self, line: str) -> bool:
@@ -59,7 +67,8 @@ def frame(title: str, tool: str, held_rows: str, update_command: str, hints: Seq
     patterns `fillers[NAME]` (what the gate's `spec_for` may put there)."""
     fields = {"title": title, "tool": tool, "held_rows": held_rows, "update_command": update_command}
     advice = tuple(re.compile(re.escape(ADVICE) + hint_pattern(h, fillers)) for h in (*hints, EXCEPTION_ROWS_HINT))
-    return Frame(title, tuple(pattern(t, fields) for t in ROW_HEADERS), pattern(SUMMARY, fields), advice)
+    summary = re.compile("|".join(f"(?:{pattern(t, fields).pattern})" for t in (SUMMARY, WROTE)))
+    return Frame(title, tuple(pattern(t, fields) for t in (*ROW_HEADERS, *UPDATE_HEADERS)), summary, advice)
 
 
 def pattern(template: str, fields: Mapping[str, str]) -> Pattern[str]:

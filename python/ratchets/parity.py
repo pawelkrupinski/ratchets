@@ -9,7 +9,10 @@ process is touched here; parity_run.py reads them and hands the values in.
             differing line names a key (`kind key`, the first two cells of a declared measured row) that a declared row
             difference covers (unexplained_mismatches), or is the keyless frame of a gate whose every differing row is
             declared (framed_lines: a gate flipped from held to refused by declared rows alone).
-  updates   `--update` both ways over the same checkout: byte-identical baseline files, the same exit code.
+  updates   `--update` both ways over the same checkout: byte-identical baseline files, the same exit code. Given the declared
+            row differences, a baseline may differ only in rows naming a declared key, and the exit code only as a success
+            beside a refusal whose differing output those keys and their gate's frame explain (THE UPDATE RULE,
+            unexplained_baselines and unexplained_update).
 
 An intended difference is a row of expected-diff.tsv (`<file>TAB<side>TAB<line>TAB<why>`, side `-` = only before, `+` = only
 after; a why is a specific reason, reasons.py): the change that makes it names it and carries the parity diff. A row that no
@@ -288,6 +291,66 @@ def update_differences(before: Mapping[str, Optional[bytes]], after: Mapping[str
             out.append(f"{name}: " + ("only the library's update wrote it" if before.get(name) is None
                                       else "only the consumer's update wrote it" if after.get(name) is None
                                       else "the two updates wrote different bytes"))
+    return out
+
+
+def unexplained_baselines(before: Mapping[str, Optional[bytes]], after: Mapping[str, Optional[bytes]],
+                          keys: Set[Tuple[str, str]]) -> List[str]:
+    """THE UPDATE RULE, its baselines: what keeps each baseline file's difference red (empty = explained), `file: why`. A
+    file's bytes may differ only in rows `kind<TAB>key<TAB>...` whose (kind, key) is declared: with those rows taken out of
+    both, the bytes must be identical, so a header, a comment, an order, a line ending or a cell's format that changed stays
+    red, and so does a file only one update wrote."""
+    out: List[str] = []
+    for name in sorted(set(before) | set(after)):
+        mine, theirs = before.get(name), after.get(name)
+        if mine == theirs:
+            continue
+        if mine is None or theirs is None:
+            out.append(f"{name}: only the {'library' if mine is None else 'consumer'}'s update wrote it")
+            continue
+        out += [f"{name}: {why}" for why in undeclared_baseline_lines(mine, theirs, keys)]
+    return out
+
+
+def undeclared_baseline_lines(before: bytes, after: bytes, keys: Set[Tuple[str, str]]) -> List[str]:
+    """What two different baselines differ in besides declared rows: each such line (`- line` / `+ line`), or what the
+    difference is when no line differs (order or line endings)."""
+    try:
+        mine, theirs = before.decode("utf-8"), after.decode("utf-8")
+    except UnicodeDecodeError:
+        return ["not UTF-8 text, so no row of it can be declared"]
+    kept = [[line for line in text.splitlines(keepends=True) if not declared_row(line, keys)] for text in (mine, theirs)]
+    if kept[0] == kept[1]:
+        return []
+    changes = line_changes(*([line.rstrip("\r\n") for line in lines] for lines in kept))
+    return [f"{c}  (no declared row)" for c in changes] or ["differs outside its declared rows in order or line endings"]
+
+
+def declared_row(line: str, keys: Set[Tuple[str, str]]) -> bool:
+    """Whether a baseline line is a row `kind<TAB>key<TAB>...` whose (kind, key) is declared (a comment's first cell is no kind)."""
+    return tuple(line.rstrip("\r\n").split("\t")[:2]) in keys
+
+
+def unexplained_update(mismatch: Mismatch, keys: Set[Tuple[str, str]]) -> List[str]:
+    """`unexplained_update_by` with the library's gate frames."""
+    return unexplained_update_by(mismatch, keys, gate_frames.frames())
+
+
+def unexplained_update_by(mismatch: Mismatch, keys: Set[Tuple[str, str]], frames: Sequence[frame_text.Frame]) -> List[str]:
+    """THE UPDATE RULE, its exit code: what keeps two updates' exit codes apart unexplained (empty = the same code, or
+    explained). Explained only when one side succeeded (0) and the other refused (1), every line only one of them said names a
+    declared key or is the frame of the gate those rows flipped (unexplained_by: the summary `wrote ...`, the refusal and rise
+    headers of frame_text.py), and the refusing side said at least one declared row: it refused because of declared rows."""
+    before, after = mismatch.before.code, mismatch.after.code
+    if before == after:
+        return []
+    if {before, after} != {0, 1}:
+        return [f"exit {before} -> {after}: only a refusal (1) beside a success (0) can come from declared rows"]
+    out = unexplained_by(mismatch, keys, frames)
+    refusing, said = ("-", "consumer") if before == 1 else ("+", "library")
+    changes = line_changes(mismatch.before.lines, mismatch.after.lines)
+    if changes and not any(c.startswith(f"{refusing} ") and names_any(c, keys) for c in changes):
+        out.append(f"exit {before} -> {after}: the refusing update ({said}) names no declared row it refuses")
     return out
 
 
