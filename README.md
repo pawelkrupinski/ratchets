@@ -424,14 +424,8 @@ marked. The page knows no project: everything comes from a local config and from
 ## Changelog
 ### Next (unreleased)
 
-- `bin/ratchets` removes its measure log on every exit path (an `EXIT` trap); before, each run left a `tmp.*` file behind, on a
-  clean run, a violation and a failed measure alike.
-- `bin/ratchets-bump`: taking over a dead holder's lock is one claim (`<lock>.takeover`) that re-reads the holder inside it. Before, two
-  bumps that both read the same dead holder could both proceed: the second removed the first one's fresh lock and took it too.
-- `ratchets.parity_run verdicts` takes `--expected FILE`, the expected-diff table `rows` takes, so a measure-changing release
-  declares its row differences once and both steps accept them (before, `verdicts` had no equivalent and went red on every such
-  release). A verdict difference is accepted only when every differing line names a declared key (`kind key` as whole words); an
-  undeclared key, a line naming no key and an exit change no line explains stay red and are printed as `UNEXPLAINED`.
+### v0.37.1
+
 - `parity_run verdicts --expected` accepts the keyless frame of a gate a range flips between held and refused (reported
   2026-12-22 by a consumer: the summary `design rules: within ...` turning into `DESIGN RULES GREW past ...:` and its advice named
   no key, so no such range could ever pass, every keyed line declared or not). A frame line is explained only when it is a library
@@ -443,6 +437,17 @@ marked. The page knows no project: everything comes from a local config and from
   `parity.framed_lines` / `differing_by_role` / `frame_roles` / `line_role` / `names_any` / `unexplained_by` / `side_changes` /
   `unmatched`, `baseline_ratchet.ADMITS_*`,
   `file_quality.KEPT_MOBILE`; the engine prints the same bytes.
+
+### v0.37.0
+
+- `bin/ratchets` removes its measure log on every exit path (an `EXIT` trap); before, each run left a `tmp.*` file behind, on a
+  clean run, a violation and a failed measure alike.
+- `bin/ratchets-bump`: taking over a dead holder's lock is one claim (`<lock>.takeover`) that re-reads the holder inside it. Before, two
+  bumps that both read the same dead holder could both proceed: the second removed the first one's fresh lock and took it too.
+- `ratchets.parity_run verdicts` takes `--expected FILE`, the expected-diff table `rows` takes, so a measure-changing release
+  declares its row differences once and both steps accept them (before, `verdicts` had no equivalent and went red on every such
+  release). A verdict difference is accepted only when every differing line names a declared key (`kind key` as whole words); an
+  undeclared key, a line naming no key and an exit change no line explains stay red and are printed as `UNEXPLAINED`.
 - Measure change (no BREAKING; rows move): a Swift statement header's own block is no closure call. v0.36.0 read
   `while let change = pending.first {` (likewise `if let`, `switch`, `for ... in xs.filter {` and every other higher-order name) as
   `.first { closure }` and added its loop and condition when the function reaches an effect (a function went 6 to 8 with no code
@@ -483,9 +488,6 @@ marked. The page knows no project: everything comes from a local config and from
   `through_python_imports` (a Python choice's imported calls read as `reach:`); `rows` now judges `mixed` by
   `reaching_through_imports` (`reaching` stays a module's own reach). The library's own tests gained 7 `mixed` rows from the
   change, kept as dated rows of its design exemptions table.
-
-### v0.37.0
-
 - BREAKING: snapshot lines only, no compiled type changes: 46 public Scala vals whose type the source left to inference now state it
   (`Int`, `String` or `Double`, the type the compiler inferred), so their snapshot lines change from `: _` to the written type:
   AlwaysOn, BypassWeight, CeFoundationKind, CeKind, CloneTokens, CollaboratorDistanceLimit, ContractSizeKind, Contributors,
