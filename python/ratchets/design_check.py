@@ -95,8 +95,17 @@ def judged_spec(registry: config.Config, run: "Run") -> baseline_ratchet.Spec:
         spec, held=lambda part: design_languages.language_of(registry, part) in run.asked,
         split_check=design_split.split_check_for(run.git, run.checkout.files, registry, run.rules, run.asked) if credit else None,
         trailer_prefix=design_split.SPLIT_PREFIX if credit else (),
-        fresh=fresh_of(registry, design_scopes.fresh_under(design_scopes.introduced_scopes(run.checkout, scopes, run.ranges)
-                                                           if scopes else {})))
+        fresh=fresh_of(registry, design_scopes.fresh_introduced(
+            design_scopes.introductions(run.checkout, scopes, run.ranges, measured_at(run)) if scopes else {})))
+
+
+def measured_at(run: "Run") -> design_scopes.Measure:
+    """The asked languages' design rows at a commit, measured in a detached worktree of it (an introduction's own state)."""
+    def measure(sha: str) -> baseline_ratchet.Rows:
+        with design_split.revision_tree(run.git, sha) as tree:
+            found = design_languages.read(tree, run.checkout.files, run.checkout.registry, run.asked, [])
+        return {(kind, key): value for kind, key, value in design_measure.rows_of(found, run.rules)}
+    return measure
 
 
 @dataclasses.dataclass(frozen=True)

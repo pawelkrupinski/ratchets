@@ -102,7 +102,8 @@ language reads a `scanned` row (`python-files`, `scala-files`, ...) for the vacu
 
 Two more behaviours, both off by default. `design-introductions <path>` (a registered `table` row with `trailers=Design:scope`)
 is THE INTRODUCTION: a push adding a `scope <path prefix>` row (date, a specific why, its limit) may freeze up to that many NEW
-findings under the prefix in the baseline, once (`design_scopes.py`). `design-split-credit yes` lets a commit whose final trailer
+findings under the prefix in the baseline, once: those the measure finds at the commit adding the row, at most at their value
+there; a finding a later commit of the same push brings is growth like any other (`design_scopes.py`). `design-split-credit yes` lets a commit whose final trailer
 block says `Coupling: split of <X> into <A>[, <B>]` raise its importers' fan-out where `splits.py` proves the use moved, measuring
 both sides of the commit in detached worktrees (`design_split.py`); with it on, no other `Coupling:` trailer raises a Coupling kind.
 
@@ -442,6 +443,15 @@ marked. The page knows no project: everything comes from a local config and from
   (`WROTE`, `REFUSED_RISE`, `RISES_RECORDED`; the engine prints through them, same text) and every gate's frame recognises
   them (`test_gate_frames`). Additive (no BREAKING): `parity.unexplained_baselines` / `undeclared_baseline_lines` /
   `declared_row` / `unexplained_update` / `unexplained_update_by`, `parity_run.Judges.updated` (`Judges.update` kept).
+- THE INTRODUCTION freezes the state it introduces, not whatever its push brings after it (reported 2026-12-22 by a consumer,
+  shown by a test: a push of the commit adding a `scope` row plus a later commit adding an unrelated finding under the same
+  prefix went green while the scope's limit had room, and the same finding was refused once the introduction was on main). A
+  new row under an introduced scope is admitted only when the design measure finds it at the commit adding the scope row
+  (measured in a detached worktree of that commit), at most at its value there, while that commit's new rows under the scope
+  number at most the limit; with no pushed commit adding it (`update`, a check of uncommitted work) the measure judged is the
+  introduction's, as before (`design_scopes.fresh_under` keeps that meaning for its limits). Additive (no BREAKING): new
+  `design_scopes.Introduction`, `Measure`, `introductions`, `introducing_commit`, `frozen_under`, `fresh_introduced`,
+  `design_check.measured_at`.
 
 ### v0.37.1
 

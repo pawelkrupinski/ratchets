@@ -194,9 +194,8 @@ class IntroductionTest(DesignGateCase):
     def scope(self, limit: int) -> Dict[str, str]:
         return {"design-introductions.tsv": f"scope\tpkg/legacy/\t2026-12-20\t{WHY}\t{limit}\n"}
 
-    def push(self, files: Dict[str, str], message: str) -> Tuple[int, int, str]:
-        """The files written, `update` run, all committed with `message`; the update's exit, the range's check exit and its words."""
-        before = scratch_git(self.repo, "rev-parse", "HEAD")
+    def staged(self, files: Dict[str, str], message: str) -> int:
+        """The files written, `update` run, all committed with `message`: one commit of a push; the update's exit."""
         for path, text in files.items():
             os.makedirs(os.path.dirname(os.path.join(self.repo, path)), exist_ok=True)
             with open(os.path.join(self.repo, path), "w", encoding="utf-8") as handle:
@@ -204,6 +203,12 @@ class IntroductionTest(DesignGateCase):
         scratch_git(self.repo, "add", "-A")  # the gate reads the tracked files
         updated = self.gate("update")[0]
         commit_all(self.repo, message)
+        return updated
+
+    def push(self, files: Dict[str, str], message: str) -> Tuple[int, int, str]:
+        """The files written, `update` run, all committed with `message`; the update's exit, the range's check exit and its words."""
+        before = scratch_git(self.repo, "rev-parse", "HEAD")
+        updated = self.staged(files, message)
         code, said = self.gate("check", "--range", f"{before}..HEAD")
         return updated, code, said
 
@@ -234,6 +239,38 @@ class IntroductionTest(DesignGateCase):
         self.push({**self.legacy(2), **self.scope(2)}, "introduce legacy\n\nDesign: the naming rules now read pkg/legacy")
         _, code, said = self.push(self.legacy(1, start=2), "one more")
         self.assertEqual(1, code, said)
+
+    def introduce(self, limit: int) -> None:
+        """The commit adding the scope row with the two findings it freezes (`update` run first: the push starts recorded)."""
+        self.assertEqual(0, self.gate("update")[0])
+        self.staged({**self.legacy(2), **self.scope(limit)}, "introduce legacy\n\nDesign: the naming rules now read pkg/legacy")
+
+    def checked_from(self, before: str) -> Tuple[int, str]:
+        return self.gate("check", "--range", f"{before}..HEAD")
+
+    def test_a_finding_new_in_a_later_commit_of_the_introducing_push_is_growth(self) -> None:
+        before = scratch_git(self.repo, "rev-parse", "HEAD")
+        self.introduce(limit=3)
+        self.staged(self.legacy(1, start=2), "one more")
+        code, said = self.checked_from(before)
+        self.assertEqual(1, code, said)
+        self.assertIn("pkg/legacy/m2.py", said)
+        self.assertNotIn("pkg/legacy/m0.py", said)  # the introduction's own rows stay frozen
+
+    def test_the_same_later_finding_in_a_push_after_the_introduction_is_growth(self) -> None:
+        self.introduce(limit=3)
+        before = scratch_git(self.repo, "rev-parse", "HEAD")
+        self.staged(self.legacy(1, start=2), "one more")
+        code, said = self.checked_from(before)
+        self.assertEqual(1, code, said)
+        self.assertIn("pkg/legacy/m2.py", said)
+
+    def test_an_introduction_followed_by_a_clean_commit_holds(self) -> None:
+        before = scratch_git(self.repo, "rev-parse", "HEAD")
+        self.introduce(limit=2)
+        self.staged({"pkg/legacy/fine.py": OK_PY}, "a clean module")
+        code, said = self.checked_from(before)
+        self.assertEqual(0, code, said)
 
     def test_a_row_that_is_no_scope_is_refused(self) -> None:
         self.assertEqual(0, self.gate("update")[0])

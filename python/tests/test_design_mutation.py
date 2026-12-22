@@ -36,6 +36,7 @@ MUTANTS: Dict[str, Tuple[str, str, str]] = {
     'fan-out counts data': ('collaborators.py', 'return len(m.imports & collaborating)', 'return len(m.imports)'),
     'no databag rule': ('collaborators.py', 'out += [("databag",', 'out += [] and [("databag",'),
     'abstractness over every module (V1)': ('packages.py', 'members = inside & collaborating', 'members = inside'),
+    'an introduction freezes what its push brings later': ('design_scopes.py', 'new if introduction.measured is None else introduction.measured', 'new'),
     'no layer rule': ('packages.py', 'if there is not None and there.rank > here.rank:', 'if False:'),
     'no unplaced rule': ('packages.py', 'out.append(("unplaced", source, 1))\n            continue', 'continue'),
     'adapters ignored': ('design_lint.py', 'kind not in allowed', 'True'),
