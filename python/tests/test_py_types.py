@@ -312,6 +312,15 @@ class Trailer(TypesGate):
         code, out = self.check(diagnostics_of(*at("src/a.py", 4), analyzed=2), f"{self.base}..{bare}")
         self.assertEqual(1, code, out)
 
+    def test_update_writes_the_limits_in_the_headers_order_and_two_runs_write_the_same_bytes(self) -> None:
+        found = diagnostics_of(*at("src/a.py", 2), analyzed=2)
+        self.assertEqual(0, self.run_gate("update", found)[0])
+        first = self.baseline()
+        self.assertEqual(0, self.run_gate("update", found)[0])
+        self.assertEqual(first, self.baseline())
+        limits = [line for line in first.splitlines() if line.startswith("limit\t")]
+        self.assertEqual(["limit\tpyright-errors\t0", "limit\tpyright-other\t0"], limits)
+
     def test_the_trailer_never_admits_the_other_kind(self) -> None:
         grown = ROWS.replace("pyright\t", "pyright-errors\t") + "pyright-other\tsrc/b.py\t1\n"
         head = self.commit({BASELINE: grown}, "other\n\nTyping: a possibly-None access")
