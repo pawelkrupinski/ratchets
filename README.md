@@ -464,7 +464,7 @@ marked. The page knows no project: everything comes from a local config and from
   `{expected}` (that path, in every row that uses it, so the one table reaches all three stages; a row using it with no `expected` row is
   refused) and `{sample}` (10: the verdicts stage's `--count`, a bump judging the newest 10 ranges and the fixtures, the CI keeping its
   200). Measured 2026-12-22 on a 220-commit fixture with a no-op judge: harness 6 s at `--count 10`, 16 s at 200; a real judge adds
-  its own time twice per range. Additive: `bump_plan.StepOutcome`, `bump_plan.parity_summary`, `bump_plan.PARITY_SAMPLE`,
+  its own time twice per range. Additive: `bump_plan.StepOutcome`, `bump_plan.parity_summary`, `bump_plan.step_lines`, `bump_table.expected_path`, `bump_plan.PARITY_SAMPLE`,
   `bump_plan.fill(..., expected)`, `bump_table.Consumer.expected`, `bump_run.Failure.output`. The bump lock is unchanged.
 
 ### v0.37.3

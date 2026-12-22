@@ -111,14 +111,20 @@ def pin_and_paths(name: str, facts: Dict[str, List[str]]) -> Tuple[str, str, Opt
     return pin_kind, pin_value, current, tuple(paths)
 
 
+def expected_path(name: str, facts: Dict[str, List[str]]) -> str:
+    """The `expected` row's path (empty when none); ValueError when a parity or check row uses `{expected}` without one."""
+    expected = one(name, facts, "expected") or ""
+    if not expected and any("{expected}" in row for row in facts["parity"] + facts.get("check", [])):
+        raise ValueError(f"{name}: a row uses `{{expected}}` but there is no `expected` row")
+    return expected
+
+
 def consumer_of(name: str, facts: Dict[str, List[str]], home: str) -> Consumer:
     repo = one(name, facts, "repo")
     if repo is None or not facts.get("parity"):
         raise ValueError(f"{name}: needs a `repo` row and a `parity` row (a pin moved with nothing judging it)")
     pin_kind, pin_value, current, paths = pin_and_paths(name, facts)
-    expected = one(name, facts, "expected") or ""
-    if not expected and any("{expected}" in row for row in facts["parity"] + facts.get("check", [])):
-        raise ValueError(f"{name}: a row uses `{{expected}}` but there is no `expected` row")
+    expected = expected_path(name, facts)
     worktree_kind, worktree_value = kind_and_value(name, "worktree", one(name, facts, "worktree"), (PLAIN, COMMAND))
     return Consumer(name, expand(repo, home), pin_kind, pin_value, current, paths, worktree_kind,
                     expand(worktree_value, home) if worktree_kind == PLAIN else worktree_value, tuple(facts.get("before", [])),

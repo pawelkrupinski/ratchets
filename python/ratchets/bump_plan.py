@@ -50,14 +50,16 @@ def parity_summary(outcomes: List[StepOutcome]) -> Optional[Tuple[str, int]]:
     if not failed:
         return None
     code = EXIT_STOPPED if any(o.code != COULD_NOT_TELL for o in failed) else COULD_NOT_TELL
-    lines = [f"parity: {len(failed)} of {len(outcomes)} steps failed: " + ", ".join(
-        f"{o.label} ({'could not tell' if o.code == COULD_NOT_TELL else f'differs, rc {o.code}'})" for o in failed)]
-    for o in failed:
-        found = [line for line in o.text.splitlines() if "UNEXPLAINED" in line]
-        shown = found[:UNEXPLAINED_SHOWN] or o.text.rstrip().splitlines()[-5:]
-        lines += [f"  {o.report or f'{o.label}: rc {o.code}'}"] + [f"    {line}" for line in shown]
-        lines += [f"    ... and {len(found) - UNEXPLAINED_SHOWN} more UNEXPLAINED"] * (len(found) > UNEXPLAINED_SHOWN)
-    return "\n".join(lines), code
+    verdicts = ", ".join(f"{o.label} ({'could not tell' if o.code == COULD_NOT_TELL else f'differs, rc {o.code}'})" for o in failed)
+    return "\n".join([f"parity: {len(failed)} of {len(outcomes)} steps failed: {verdicts}"] + [line for o in failed for line in step_lines(o)]), code
+
+
+def step_lines(outcome: StepOutcome) -> List[str]:
+    """A failed step's report line, then every UNEXPLAINED line it printed (the tail of its output when it printed none)."""
+    found = [line for line in outcome.text.splitlines() if "UNEXPLAINED" in line]
+    shown = found[:UNEXPLAINED_SHOWN] or outcome.text.rstrip().splitlines()[-5:]
+    more = [f"    ... and {len(found) - UNEXPLAINED_SHOWN} more UNEXPLAINED"] if len(found) > UNEXPLAINED_SHOWN else []
+    return [f"  {outcome.report or f'{outcome.label}: rc {outcome.code}'}"] + [f"    {line}" for line in shown] + more
 
 
 def read_pin_command(consumer: Consumer) -> str:

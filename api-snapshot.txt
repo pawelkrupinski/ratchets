@@ -1062,6 +1062,7 @@ py bump_plan.parity_summary(outcomes: 'List[StepOutcome]') -> 'Optional[Tuple[st
 py bump_plan.pin_script(consumer: 'Consumer') -> 'str'
 py bump_plan.pins_library(tree_paths: 'str', gitmodules: 'str', library: 'str', submodule_path: 'str' = 'vendor/ratchets') -> 'bool'
 py bump_plan.read_pin_command(consumer: 'Consumer') -> 'str'
+py bump_plan.step_lines(outcome: 'StepOutcome') -> 'List[str]'
 py bump_plan.table(rows: 'List[Row]') -> 'List[str]'
 py bump_plan.tags_from(reply: 'Reply', url: 'str') -> 'Dict[str, str]'
 py bump_plan.tail(text: 'str', lines: 'int' = 15) -> 'str'
@@ -1106,6 +1107,7 @@ py bump_table.Consumer()
 py bump_table.Table()
 py bump_table.consumer_of(name: 'str', facts: 'Dict[str, List[str]]', home: 'str') -> 'Consumer'
 py bump_table.expand(path: 'str', home: 'str') -> 'str'
+py bump_table.expected_path(name: 'str', facts: 'Dict[str, List[str]]') -> 'str'
 py bump_table.kind_and_value(name: 'str', key: 'str', text: 'Optional[str]', kinds: 'Tuple[str, ...]') -> 'Tuple[str, str]'
 py bump_table.one(name: 'str', facts: 'Dict[str, List[str]]', key: 'str') -> 'Optional[str]'
 py bump_table.parse_table(text: 'str', home: 'str') -> 'Table'
