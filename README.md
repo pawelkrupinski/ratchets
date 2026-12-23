@@ -53,6 +53,24 @@ read (the repository's own design baseline is empty); see the changelog.
   (`shell-limits`: lines 150, decisions 10, function lines 50, nesting 4) is frozen in `shell-baseline` and only falls, no trailer admits a
   rise; a case right as it stands is a dated row of the `shell-exceptions` table; `--rows-out` writes every row past a limit for a
   consumer's own exception-table check. Floor row: `floor<TAB><baseline>:shell-scripts<TAB>N`; no tracked script at all is exit 2.
+- `concept_gate` (`check|update [--root DIR] [--range A..B]...`, `rows`, and `groups`: every group ranked by tokens x members,
+  both places and why they match): CONCEPT DUPLICATION, the same concept written twice with other names, other literals or a few
+  tokens more or less, which the `copies` clone groups (50 identical tokens, names as written) cannot see. OPT-IN: no
+  `concept-baseline` setting, no gate. Each function (and a script's own top-level statements, its imports, `sys.path` edits and
+  docstring left out) becomes a SHAPE: its syntax tree in pre-order, bound names as positional placeholders, free and member
+  names as written, literals as their kind, types, decorators and docstrings dropped, keyword order and the operands of a lone
+  `==` / `!=` / `is` canonicalised (`concept_units`, front ends `concept_python` over `ast` and `node/js-quality/concept_units.js`
+  over the pinned `typescript`, Svelte `<script>` blocks included). `concept_groups` pairs two units of one shape (a function
+  of calls alone, holding no decision, loop or computation, is compared with its literals kept: tables of calls match only
+  with the same literals), two whose shapes are 85 % alike or more (difflib, no junk heuristic; candidates through a shared
+  8-token window held by at most 40 units; sizes within 80 %), and (`concept_fragments`) a run of 35+ shape tokens two units
+  share wherever it sits, names blinded, literals kept; a function needs 40 shape tokens and 2 statements; a pair inside an
+  already-found pair is that pair. Rows `concepts <file>|<file>...` (the members of every group spanning exactly those files,
+  limit 0) are frozen in `concept-baseline` and only fall, no trailer admits a rise; a pair kept on purpose is a dated row of the
+  `concept-exceptions` table (its `table` row `trailers=Duplication:concepts`). Settings: `concept-languages` (`py`, `js`;
+  default `py`: the held Python of `python-roots`), `concept-js-roots`, `concept-skip` (a path regex; by default tests,
+  fixtures, `dist` / `build` / `vendor` / `node_modules` / `.yarn`, `.d.ts`, `.min.js`). Floor row
+  `floor<TAB><baseline>:concept-files<TAB>N`. Scala is not read yet (it needs a scalameta front end writing the same units).
 - Seams (the leaves, each an `adapter` row of the design rules; everything else receives them): `tool_git` (+ `GitRepo`, in-memory
   fake), `tool_process`, `tool_http` (+ `FakeHttp`), `seams/tool_files` (`Files`, in-memory), `atomic`, `ps_table`. `checkout.Checkout`
   bundles the three a gate reads of a checkout (`files`, `repo`, `registry`); `gate_run.main` and each CLI's `main` build them once
@@ -442,6 +460,14 @@ marked. The page knows no project: everything comes from a local config and from
   The server stops its refresh timer and closes on SIGTERM.
 
 ## Changelog
+### Next (unreleased)
+
+- concept_gate: a concept duplication measure and its ratchet, opt-in per consumer (`setting concept-baseline`; one commit adds
+  the setting, its floor row and the baseline `update` writes). Python (`ast`) and JS/TS/Svelte (the pinned `typescript`); Scala
+  is not read yet. Same-shape, near (85 %) and fragment (35 shape tokens) matches over normalised syntax trees; rows
+  `concepts <file>|<file>...`, limit 0, only fall, no trailer admits a rise; `groups` names both places of every pair and why.
+  The library holds itself to it (`quality/concept-baseline.tsv`; `bin/ratchets` runs it).
+
 ### v0.38.1
 
 - parity: an exit 2 (could not judge) on either side of a compared run is never explained by a declared row; a judge that crashed and quoted a declared key compared as explained.
