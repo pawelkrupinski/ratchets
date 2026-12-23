@@ -481,6 +481,16 @@ marked. The page knows no project: everything comes from a local config and from
   The server stops its refresh timer and closes on SIGTERM.
 
 ## Changelog
+### v0.40.1
+
+- api_guard: a lost Python line whose function name another module also carries (`spec_for` is in nine) must be named in the
+  BREAKING section with its dotted path (`concept_gate.spec_for`); a bare `spec_for` named all of them, so v0.40.0's change to
+  `concept_gate.spec_for` (it gained `covered`) was announced only by that ambiguous word. A Python function that only gained
+  parameters with a default is no longer a break.
+- The JS readers (`concept_units.js`, `family_typescript.js`) parse with the pinned `typescript` (`pinned_typescript.js`, from
+  `JS_QUALITY_NODE_MODULES`), not the first `typescript` node finds: a library checkout below a consumer's `node_modules` read
+  the consumer's copy, and typescript 7.0.2 there failed "not measured".
+
 ### v0.40.0
 
 - concept_gate reads Scala: `concept-languages` takes `scala`, read from the units file (`concept-scala-units`, default
