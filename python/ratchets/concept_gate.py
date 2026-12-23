@@ -42,6 +42,7 @@ from ratchets import reasons as coupling_reasons
 from ratchets import tool_git
 from ratchets.checkout import Checkout
 from ratchets.concept_units import Unit
+from ratchets.seams.tool_files import Files
 
 SCANNED = "concept-files"
 TOTAL = "concepts-total"
@@ -168,22 +169,39 @@ def groups_text(found: Sequence[Group]) -> str:
 SAYERS: Dict[str, Callable[[Sequence[Group]], str]] = {"rows": rows_text, "groups": groups_text}
 
 
+def follow_up(code: int, command: str) -> str:
+    """What follows the engine's verdict: on a refusal, name the files whose rows rose; after an `update` it allowed, record
+    the file rows; else nothing."""
+    if code == 1:
+        return "rose"
+    return "record" if code == 0 and command == "update" else ""
+
+
+def say_kept(spec: baseline_ratchet.Spec, refused: List[str]) -> int:
+    """1 when a kept file is past its exception row's limit (each said), else 0."""
+    return int(baseline_ratchet.say_lines(frame_text.EXCEPTION_ROWS.format(title=spec.title, exceptions=spec.exceptions),
+                                          refused, frame_text.EXCEPTION_ROWS_HINT))
+
+
+def say_risen(spec: baseline_ratchet.Spec, rows: Dict[str, float], before: str, files: Files) -> None:
+    baseline_ratchet.say_lines(f"{spec.title}: the files whose rows rose (where the duplicate went):", risen_files(rows, before), HINT)
+
+
+def record_files(spec: baseline_ratchet.Spec, rows: Dict[str, float], before: str, files: Files) -> None:
+    files.write_text(spec.baseline, files.read_text(spec.baseline) + "\n".join([FILE_ROWS] + file_lines(rows)) + "\n")
+
+
+FOLLOW_UPS: Dict[str, Callable[[baseline_ratchet.Spec, Dict[str, float], str, Files], None]] = {
+    "rose": say_risen, "record": record_files, "": lambda spec, rows, before, files: None}
+
+
 def judged(spec: baseline_ratchet.Spec, found: Sequence[Group], read: int, args: argparse.Namespace, checkout: Checkout) -> int:
-    """The engine's verdict on the total; then the kept files' limits, and on a refusal the files whose rows rose; `update`
-    the total allows writes the file rows after it."""
+    """The engine's verdict on the total, the kept files' limits, then its follow-up (follow_up)."""
     files = checkout.files
     rows, refused = kept_apart(file_rows(found), baseline_ratchet.exception_text(spec, files))
     before = baseline_ratchet.file_text(spec.baseline, files) or ""
-    code = gate_run.judge(spec, total_rows(rows), {SCANNED: read}, args.command, args.range, checkout)
-    if refused:
-        baseline_ratchet.say_lines(frame_text.EXCEPTION_ROWS.format(title=spec.title, exceptions=spec.exceptions), refused,
-                                   frame_text.EXCEPTION_ROWS_HINT)
-        code = max(code, 1)
-    if code == 1:
-        baseline_ratchet.say_lines(f"{spec.title}: the files whose rows rose (where the duplicate went):",
-                                   risen_files(rows, before), HINT)
-    elif code == 0 and args.command == "update":
-        files.write_text(spec.baseline, files.read_text(spec.baseline) + "\n".join([FILE_ROWS] + file_lines(rows)) + "\n")
+    code = max(gate_run.judge(spec, total_rows(rows), {SCANNED: read}, args.command, args.range, checkout), say_kept(spec, refused))
+    FOLLOW_UPS[follow_up(code, args.command)](spec, rows, before, files)
     return code
 
 

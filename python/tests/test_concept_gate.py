@@ -26,6 +26,7 @@ def total(rows):
     return sum(row.amount for row in kept) / max(len(kept), 1)
 '''
 
+THIRD = CHECK.replace("evaluate(target)", "probe(thing)").replace("target", "thing").replace("out", "res")  # a third copy
 PAD = "\n".join(f"def pad{n}(rows):\n    return len(rows) + {n}\n" for n in range(8))  # what keeps a split file a file
 
 
@@ -47,6 +48,16 @@ class ConceptGate(ScratchRepositoryCase):
         code, out = self.gate("update")
         self.assertEqual(0, code, out)
         self.commit({BASELINE: self.baseline()}, "baseline")
+
+
+    def kept_in_a_and_b(self, b_source: str) -> None:
+        """a.py frozen alone, then b.py committed with a dated exception row for each of the two files (limit 1)."""
+        self.commit({"ratchets.tsv": REGISTRY, "src/a.py": CHECK, "src/c.py": OTHER, BASELINE: ""}, "files")
+        self.assertEqual(0, self.gate("update")[0])
+        why = "two tools on purpose: each is copied alone onto a host with no shared library to import from"
+        self.commit({BASELINE: self.baseline(), "src/b.py": b_source,
+                     EXCEPTIONS: f"concepts\tsrc/a.py\t2026-12-23\t{why}\t1\nconcepts\tsrc/b.py\t2026-12-23\t{why}\t1\n"},
+                    "kept\n\nDuplication: " + why)
 
 
 class Verdicts(ConceptGate):
@@ -110,28 +121,19 @@ class Verdicts(ConceptGate):
         self.assertNotIn("src/b.py", self.baseline())
 
     def test_a_kept_pair_is_a_dated_row_of_the_exceptions_table(self) -> None:
-        self.commit({"ratchets.tsv": REGISTRY, "src/a.py": CHECK, "src/c.py": OTHER, BASELINE: ""}, "files")
-        self.assertEqual(0, self.gate("update")[0])
-        why = "two tools on purpose: each is copied alone onto a host with no shared library to import from"
-        self.commit({BASELINE: self.baseline(), "src/b.py": renamed(CHECK),
-                     EXCEPTIONS: f"concepts\tsrc/a.py\t2026-12-23\t{why}\t1\nconcepts\tsrc/b.py\t2026-12-23\t{why}\t1\n"}, "kept\n\nDuplication: " + why)
+        self.kept_in_a_and_b(b_source=renamed(CHECK))
         code, out = self.gate("check")
         self.assertEqual(0, code, out)
 
     def test_a_kept_file_past_its_limit_is_refused(self) -> None:
-        self.commit({"ratchets.tsv": REGISTRY, "src/a.py": CHECK, "src/c.py": OTHER, BASELINE: ""}, "files")
-        self.assertEqual(0, self.gate("update")[0])
-        why = "two tools on purpose: each is copied alone onto a host with no shared library to import from"
-        self.commit({BASELINE: self.baseline(), "src/b.py": renamed(CHECK) + renamed(CHECK).replace("listing", "names"),
-                     EXCEPTIONS: f"concepts\tsrc/a.py\t2026-12-23\t{why}\t1\nconcepts\tsrc/b.py\t2026-12-23\t{why}\t1\n"}, "kept\n\nDuplication: " + why)
+        self.kept_in_a_and_b(b_source=renamed(CHECK) + renamed(CHECK).replace("listing", "names"))
         code, out = self.gate("check")
         self.assertEqual(1, code, out)
         self.assertIn("concepts src/b.py: ", out)
         self.assertNotIn("concepts src/a.py: ", out)
 
     def test_extracting_one_member_of_three_is_a_fall(self) -> None:
-        third = CHECK.replace("evaluate(target)", "probe(thing)").replace("target", "thing").replace("out", "res")
-        self.frozen({"src/a.py": CHECK, "src/b.py": renamed(CHECK), "src/c.py": third, "src/o.py": OTHER})
+        self.frozen({"src/a.py": CHECK, "src/b.py": renamed(CHECK), "src/c.py": THIRD, "src/o.py": OTHER})
         self.commit({"src/c.py": "def mean(rows):\n    return len(rows)\n"}, "c extracted")
         code, out = self.gate("check")
         self.assertEqual(1, code, out)
@@ -168,8 +170,7 @@ class Verdicts(ConceptGate):
         self.assertIn("concepts\tsrc/a2.py\t1\n", self.baseline())
 
     def test_a_helper_still_matching_the_copy_left_is_a_fall(self) -> None:
-        third = CHECK.replace("evaluate(target)", "probe(thing)").replace("target", "thing").replace("out", "res")
-        self.frozen({"src/a.py": CHECK, "src/b.py": renamed(CHECK), "src/c.py": third, "src/o.py": OTHER})
+        self.frozen({"src/a.py": CHECK, "src/b.py": renamed(CHECK), "src/c.py": THIRD, "src/o.py": OTHER})
         caller = "from helper import run_tool\ndef evaluate(target):\n    return run_tool(['eval', '--json', target], target)\n"
         self.commit({"src/helper.py": CHECK.replace("evaluate(target)", "run_tool(target)"), "src/a.py": caller,
                      "src/b.py": caller.replace("evaluate", "listing")}, "a and b call a helper, c left")
