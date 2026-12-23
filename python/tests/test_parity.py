@@ -128,6 +128,13 @@ class DeclaredKeyTest(unittest.TestCase):
     def test_an_exit_change_with_no_differing_line_stays_red(self) -> None:
         self.assertIn("exit 0 -> 1 with no differing line", self.left(said(0, "x"), said(1, "x"))[0])
 
+    def test_a_judge_that_could_not_judge_is_no_declared_difference(self) -> None:
+        # exit 2 is "could not measure": a line naming a declared key beside it (an error message quoting the row) explains nothing
+        left = self.left(said(0), said(2, "  - effect a.py:f new at 3"))
+        self.assertIn("exit 0 -> 2: a judge that could not judge (2) is no declared difference", " ".join(left))
+        self.assertIn("exit 2 -> 0: a judge that could not judge (2) is no declared difference",
+                      " ".join(self.left(said(2, "  - effect a.py:f 3 -> gone"), said(0))))
+
 
 DESIGN_SUMMARY = "design rules: within quality/design-baseline.tsv (0 rows past a general rule)"
 DESIGN_HEADER = "DESIGN RULES GREW past quality/design-baseline.tsv:"

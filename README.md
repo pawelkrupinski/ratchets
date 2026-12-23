@@ -210,7 +210,7 @@ with the library (after):
   every such row names a declared key. A row is the gate's by where it is printed, never by its kind (gates share kinds).
   Stays red, each named: a line naming an undeclared key, a line naming no key that is no gate's frame (another tool's output),
   a frame line whose gate has no differing row or an undeclared one (a truncation item `  - ... and N more` hides keys, so it
-  is an undeclared row), and an exit-code change with no differing line to explain it. A release that changes the measure thus declares its row differences once and both
+  is an undeclared row), an exit-code change with no differing line to explain it, and an exit 2 (could not judge) on either side, whatever line it printed. A release that changes the measure thus declares its row differences once and both
   `rows` and `verdicts` accept them (the consumer's old tables make the old judge and the new one differ on exactly those keys).
 - `updates`: each command runs in its own copy of the checkout; the named baselines must be byte-identical, and the commands
   must exit alike.
