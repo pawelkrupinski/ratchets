@@ -3,7 +3,6 @@ shapes it must match and must not, rewritten with neutral names from pairs found
 are absent (the reader runs under the pinned toolchain)."""
 from __future__ import annotations
 
-import os
 import shutil
 import unittest
 from typing import Dict, List
@@ -75,8 +74,8 @@ class JsConcepts(unittest.TestCase):
         """A library checkout inside a consumer (a submodule) sits below that consumer's node_modules, which node searches first."""
         made = project(self, {"a/transport.js": QUERY_A, "node_modules/typescript/index.js": "throw new Error('the consumer typescript');\n",
                               "node_modules/typescript/package.json": '{"name": "typescript", "main": "index.js"}\n'})
-        vendored = os.path.join(made.directory, "vendor", "ratchets-js-quality")
-        shutil.copytree(js_tools.SOURCES, vendored, ignore=shutil.ignore_patterns("node_modules"))
+        vendored = f"{made.directory}/vendor/ratchets-js-quality"
+        made.files.copy_tree(js_tools.SOURCES, vendored, None)
         toolchain = js_tools.Toolchain(made.files, js_tools.Toolchain.here().runner, js_tools.Toolchain.here().env, vendored)
         self.assertEqual(["buildQuery"], [unit.name for unit in concept_js.units(toolchain, made.files, made.directory, ["a/transport.js"])])
 
