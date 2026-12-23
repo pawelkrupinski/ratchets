@@ -3,6 +3,7 @@ shapes it must match and must not, rewritten with neutral names from pairs found
 are absent (the reader runs under the pinned toolchain)."""
 from __future__ import annotations
 
+import os
 import shutil
 import unittest
 from typing import Dict, List
@@ -69,6 +70,15 @@ class JsConcepts(unittest.TestCase):
         units = read(self, {"Screen.svelte": SVELTE, "other.js": LOAD.replace("loadAddresses", "loadKeys")})
         [group] = concept_groups.groups(units)
         self.assertEqual([("Screen.svelte", 3), ("other.js", 1)], [(u.file, u.start) for u in group.members])
+
+    def test_the_pinned_typescript_is_read_even_when_the_checkout_holds_one_that_fails(self) -> None:
+        """A library checkout inside a consumer (a submodule) sits below that consumer's node_modules, which node searches first."""
+        made = project(self, {"a/transport.js": QUERY_A, "node_modules/typescript/index.js": "throw new Error('the consumer typescript');\n",
+                              "node_modules/typescript/package.json": '{"name": "typescript", "main": "index.js"}\n'})
+        vendored = os.path.join(made.directory, "vendor", "ratchets-js-quality")
+        shutil.copytree(js_tools.SOURCES, vendored, ignore=shutil.ignore_patterns("node_modules"))
+        toolchain = js_tools.Toolchain(made.files, js_tools.Toolchain.here().runner, js_tools.Toolchain.here().env, vendored)
+        self.assertEqual(["buildQuery"], [unit.name for unit in concept_js.units(toolchain, made.files, made.directory, ["a/transport.js"])])
 
     def test_accessors_are_no_concept(self) -> None:
         self.assertEqual([], concept_groups.groups(read(self, {"account.ts": ACCESSORS})))
