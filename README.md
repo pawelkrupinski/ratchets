@@ -59,23 +59,39 @@ read (the repository's own design baseline is empty); see the changelog.
   `concept-baseline` setting, no gate. Each function (and a script's own top-level statements, its imports, `sys.path` edits and
   docstring left out) becomes a SHAPE: its syntax tree in pre-order, bound names as positional placeholders, free and member
   names as written, literals as their kind, types, decorators and docstrings dropped, keyword order and the operands of a lone
-  `==` / `!=` / `is` canonicalised (`concept_units`, front ends `concept_python` over `ast` and `node/js-quality/concept_units.js`
-  over the pinned `typescript`, Svelte `<script>` blocks included). `concept_groups` pairs two units of one shape (a function
+  `==` / `!=` / `is` canonicalised (`concept_units`, front ends `concept_python` over `ast`, `node/js-quality/concept_units.js`
+  over the pinned `typescript`, Svelte `<script>` blocks included, and `ratchets.quality.ConceptUnits` over scalameta for Scala:
+  every `def` with a body and every `val` / `var` bound to a lambda, implicit and `using` parameters bound like any other, ZIO /
+  Quill DSL calls kept as the global and member names they are, a call's type arguments, a `new`'s class and a type pattern's type
+  kept as names, named arguments sorted, a for-comprehension not desugared into its `flatMap` chain, a class body's own statements
+  and the compiler's case-class members not read; the scaladoc of `ConceptUnits` holds every rule). `concept_groups` pairs two units of one shape (a function
   of calls alone, holding no decision, loop or computation, is compared with its literals kept: tables of calls match only
   with the same literals), two whose shapes are 85 % alike or more (difflib, no junk heuristic; candidates through a shared
   8-token window held by at most 40 units; sizes within 80 %), and (`concept_fragments`) a run of 35+ shape tokens two units
   share wherever it sits, names blinded, literals kept; a function needs 40 shape tokens and 2 statements; a pair inside an
-  already-found pair is that pair. The verdict is one row, `concepts-total all` (every
-  group's member; limit 0), frozen in `concept-baseline`: it only holds or falls, no trailer admits a rise, and a refused
+  already-found pair is that pair. The verdict is one row a language, `concepts-total <language>`
+  (every group's member in it; limit 0), frozen in `concept-baseline`: each only holds or falls, no trailer admits a rise, and a refused
   `check` names the files whose `concepts <file>` rows rose. Those per-file rows say where the members are and are never
   judged: every `update` the total allows re-records them, so moving a member to a new or another file, splitting a file
   or extracting a helper that still matches the copy left passes. Accepted weakness: one commit that removes a duplicate
-  and adds another nets zero and passes. A pair kept on purpose is a dated `concepts <file>` row of the
+  and adds another nets zero and passes. A language joining (named in `concept-languages`, no row of its own yet) is frozen at what
+  it measures, as opting in is: `check` refuses its new row until `update` records it, no trailer needed; a v0.39.0 baseline's one
+  `concepts-total all` row gives way to the languages' rows in the bump commit's `update`, admitted only while the languages it
+  covered (the registry's `concept-languages` at the newest commit holding it) together do not pass it, and a language it did not
+  cover joins frozen; a refused migration says so and names the way out (migrate first, extract after). ACCEPTED WEAKNESS of every
+  opt-in, as of v0.39.0's first freeze: the commit a language joins in may add a duplicate to it, frozen with what was there. A
+  language named that reads no source (an empty or missing units file, roots holding nothing) is exit 2, never a fall to 0. A pair
+  kept on purpose is a dated `concepts <file>` row of the
   `concept-exceptions` table (its `table` row `trailers=Duplication:concepts`): that file's members leave the total and are
-  held to the row's limit. Settings: `concept-languages` (`py`, `js`;
-  default `py`: the held Python of `python-roots`), `concept-js-roots`, `concept-skip` (a path regex; by default tests,
+  held to the row's limit. Settings: `concept-languages` (`py`, `js`, `scala`;
+  default `py`: the held Python of `python-roots`), `concept-js-roots`, `concept-scala-units` (default
+  `target/self/concept-units.json`: the file the consumer's quality task writes with `ratchets.quality.ConceptUnits --root .
+  --out <it>`, as it runs the other JVM mains; the gate works out the production Scala itself, as every JVM measure does: each
+  tracked `.scala` under a top-level module's `src/main/scala`, the `excluded-module` rows of `quality/baselines/measure-rules.tsv`
+  left out; it refuses, exit 2 naming each file, a units file missing, a source unread, one the file lacks or holds beyond that
+  set, or one changed since, by its SHA-256), `concept-skip` (a path regex; by default tests,
   fixtures, `dist` / `build` / `vendor` / `node_modules` / `.yarn`, `.d.ts`, `.min.js`). Floor row
-  `floor<TAB><baseline>:concept-files<TAB>N`. Scala is not read yet (it needs a scalameta front end writing the same units).
+  `floor<TAB><baseline>:concept-files<TAB>N`, and `concept-files-<language>` for one language's files.
 - Seams (the leaves, each an `adapter` row of the design rules; everything else receives them): `tool_git` (+ `GitRepo`, in-memory
   fake), `tool_process`, `tool_http` (+ `FakeHttp`), `seams/tool_files` (`Files`, in-memory), `atomic`, `ps_table`. `checkout.Checkout`
   bundles the three a gate reads of a checkout (`files`, `repo`, `registry`); `gate_run.main` and each CLI's `main` build them once
@@ -465,6 +481,21 @@ marked. The page knows no project: everything comes from a local config and from
   The server stops its refresh timer and closes on SIGTERM.
 
 ## Changelog
+### v0.40.0
+
+- concept_gate reads Scala: `concept-languages` takes `scala`, read from the units file (`concept-scala-units`, default
+  `target/self/concept-units.json`) the new JVM main `ratchets.quality.ConceptUnits` writes over the production Scala with
+  scalameta (the same unit rows as the JS reader, each source's SHA-256 beside them). The gate works out the production Scala
+  itself and refuses, exit 2 naming each file, a units file missing, a source unread, one the file lacks or holds beyond that set,
+  or one changed since; a named language that reads no source is exit 2, never a fall; per-language floors `concept-files-<language>`. A consumer's quality task runs the main beside the other JVM measures.
+- BREAKING: the verdict is one `concepts-total <language>` row a language (was one `concepts-total all`), so a language joining is
+  frozen at what it measures instead of raising a total no trailer could admit. Migration: the bump commit's `concept_gate update`
+  writes the languages' rows in place of `all`, admitted only while the languages it covered (the registry's `concept-languages`
+  at the newest commit holding it) together do not pass it, a language it did not cover joining frozen; then commit the baseline. A consumer adding `scala` (or `js`) later does the same: `check` refuses the new row until `update` records it.
+- BREAKING: `concept_js.unit_of` moved to `concept_units.unit_of(row, reader)`; `concept_gate.total_rows`, `rows_text` and
+  `groups_text` take the named languages; `grouped` and `measured_groups` count the files a language; `spec_for` and `judged`
+  take the languages a v0.39.0 total covered.
+
 ### v0.39.0
 
 - concept_gate: a concept duplication measure and its ratchet, opt-in per consumer (`setting concept-baseline`; one commit adds

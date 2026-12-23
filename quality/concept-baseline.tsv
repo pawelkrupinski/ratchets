@@ -1,14 +1,31 @@
 # THE CONCEPT DUPLICATION BASELINE (python3 -m ratchets.concept_gate update writes it; the gate holds every push to it).
-# Every concept group's member (concept_groups.py: one concept written twice, renamed), frozen as one total:
+# Every concept group's member (concept_groups.py: one concept written twice, renamed), frozen as one total a language:
 #   limit            the limit: 0
-#   concepts-total   all, every member outside the exception table: THE VERDICT, it may only fall (update records it, no
-#                    trailer); a commit raising it is refused whatever it says
+#   concepts-total   <language>, every member of that language outside the exception table: THE VERDICT, it may only fall
+#                    (update records it, no trailer); a commit raising it is refused whatever it says; a language joining
+#                    is frozen at what it measures
 #   concepts         <file>, the members in that file: where they are, re-recorded by every update, never judged
 # A pair right as it stands is a dated row of the concept exceptions table. Self-tests, fixtures and vendored code are not read.
 
 limit	concepts-total	0
-concepts-total	all	20
+concepts-total	js	8
+concepts-total	py	12
+concepts-total	scala	22
 # where the members are (never judged: re-recorded by every update the total allows)
+concepts	jvm/src/main/scala/ratchets/bytecode/ClassReferences.scala	2
+concepts	jvm/src/main/scala/ratchets/bytecode/Coupling.scala	2
+concepts	jvm/src/main/scala/ratchets/bytecode/DirectTouches.scala	1
+concepts	jvm/src/main/scala/ratchets/bytecode/MixedEffects.scala	1
+concepts	jvm/src/main/scala/ratchets/bytecode/WrittenCode.scala	1
+concepts	jvm/src/main/scala/ratchets/quality/ConstructionIo.scala	2
+concepts	jvm/src/main/scala/ratchets/quality/EffectTouches.scala	2
+concepts	jvm/src/main/scala/ratchets/quality/Families.scala	2
+concepts	jvm/src/main/scala/ratchets/quality/ListAppends.scala	1
+concepts	jvm/src/main/scala/ratchets/quality/PortDecorators.scala	1
+concepts	jvm/src/main/scala/ratchets/quality/QualityReport.scala	2
+concepts	jvm/src/main/scala/ratchets/quality/Safety.scala	2
+concepts	jvm/src/main/scala/ratchets/quality/TestCloneText.scala	1
+concepts	jvm/src/main/scala/ratchets/quality/TypedIds.scala	2
 concepts	node/js-quality/facts_syntax.js	1
 concepts	node/js-quality/family_estree.js	1
 concepts	node/js-quality/report.js	2

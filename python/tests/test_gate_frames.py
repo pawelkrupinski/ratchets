@@ -24,7 +24,7 @@ CONSUMER = config.parse("".join(f"setting\t{name}\t{value}\n" for name, value in
 def consumer_specs() -> List[baseline_ratchet.Spec]:
     language = quality_languages.language_row
     return [design_check.spec_for(CONSUMER), py_quality.spec_for(CONSUMER, True, frozenset({"a.py"})), py_types.spec_for(CONSUMER),
-            shell_gate.spec_for(CONSUMER), concept_gate.spec_for(CONSUMER),
+            shell_gate.spec_for(CONSUMER), concept_gate.spec_for(CONSUMER, lambda: concept_gate.V0390_LANGUAGES),
             *(file_quality.spec_for(CONSUMER, language(name, "baseline=tools/x.tsv")) for name in quality_languages.FILE_LANGUAGES),
             js_quality.spec_for(CONSUMER, language("js", "baseline=tools/js.tsv"), ()),
             *(jvm_gate.spec_for(CONSUMER, name, title, ()) for name, title in jvm_gate.MEASURES)]

@@ -69,7 +69,7 @@ class Verdicts(ConceptGate):
 
     def test_a_group_is_frozen_then_held(self) -> None:
         self.frozen({"src/a.py": CHECK, "src/b.py": renamed(CHECK), "src/c.py": OTHER})
-        self.assertIn("concepts-total\tall\t2\n", self.baseline())
+        self.assertIn("concepts-total\tpy\t2\n", self.baseline())
         self.assertIn("concepts\tsrc/a.py\t1\nconcepts\tsrc/b.py\t1\n", self.baseline())
         self.assertEqual(0, self.gate("check")[0])
 
@@ -79,7 +79,7 @@ class Verdicts(ConceptGate):
         self.commit({"src/d.py": renamed(CHECK)}, "the same concept again, renamed")
         code, out = self.gate("check")
         self.assertEqual(1, code, out)
-        self.assertIn("concepts-total all: 2, past its baseline 0", out)
+        self.assertIn("concepts-total py: 2, past its baseline 0", out)
         self.assertIn("concepts src/d.py 0 -> 1", out)  # where the duplicate went
 
     def test_a_new_duplicate_recorded_in_its_own_commit_is_refused(self) -> None:
@@ -87,7 +87,7 @@ class Verdicts(ConceptGate):
         self.commit({"src/d.py": renamed(CHECK)}, "the same concept again, renamed")
         code, out = self.gate("update")
         self.assertEqual(1, code, out)
-        self.assertIn("concepts-total all raised 0 -> 2", out)
+        self.assertIn("concepts-total py raised 0 -> 2", out)
         self.assertNotIn("src/d.py", self.baseline())
 
     def test_no_trailer_admits_a_rise(self) -> None:
@@ -98,11 +98,11 @@ class Verdicts(ConceptGate):
         code, out = self.gate("update", "--range", f"{base}..HEAD")
         self.assertEqual(1, code, out)
         # the rise written into the baseline by hand and committed with the kind's trailer: still no admission
-        raised = self.baseline().replace("concepts-total\tall\t0\n", "concepts-total\tall\t2\n")
+        raised = self.baseline().replace("concepts-total\tpy\t0\n", "concepts-total\tpy\t2\n")
         self.commit({BASELINE: raised + "concepts\tsrc/d.py\t1\n"}, "baseline\n\nDuplication: " + why)
         code, out = self.gate("check", "--range", f"{base}..HEAD")
         self.assertEqual(1, code, out)
-        self.assertIn("concepts-total all raised 0 -> 2", out)
+        self.assertIn("concepts-total py raised 0 -> 2", out)
 
     def test_groups_name_both_places_and_why(self) -> None:
         self.frozen({"src/a.py": CHECK, "src/b.py": renamed(CHECK), "src/c.py": OTHER})
@@ -116,7 +116,7 @@ class Verdicts(ConceptGate):
         self.commit({"src/b.py": "def mean(rows):\n    return len(rows)\n"}, "extracted")
         code, out = self.gate("check")
         self.assertEqual(1, code, out)
-        self.assertIn("concepts-total all 2 -> 0", out)
+        self.assertIn("concepts-total py 2 -> 0", out)
         self.assertEqual(0, self.gate("update")[0])
         self.assertNotIn("src/b.py", self.baseline())
 
@@ -138,9 +138,9 @@ class Verdicts(ConceptGate):
         code, out = self.gate("check")
         self.assertEqual(1, code, out)
         self.assertNotIn("past", out)  # refused only until the fall is recorded
-        self.assertIn("concepts-total all 3 -> 2", out)
+        self.assertIn("concepts-total py 3 -> 2", out)
         self.assertEqual(0, self.gate("update")[0])
-        self.assertIn("concepts-total\tall\t2\n", self.baseline())
+        self.assertIn("concepts-total\tpy\t2\n", self.baseline())
         self.assertNotIn("src/c.py", self.baseline())
 
     def held_then_recorded(self) -> None:
@@ -176,7 +176,7 @@ class Verdicts(ConceptGate):
                      "src/b.py": caller.replace("evaluate", "listing")}, "a and b call a helper, c left")
         code, out = self.gate("check")
         self.assertEqual(1, code, out)
-        self.assertIn("concepts-total all 3 -> 2", out)  # a fall, refused only until recorded
+        self.assertIn("concepts-total py 3 -> 2", out)  # a fall, refused only until recorded
         self.assertEqual(0, self.gate("update")[0])
         self.assertIn("concepts\tsrc/c.py\t1\nconcepts\tsrc/helper.py\t1\n", self.baseline())
 

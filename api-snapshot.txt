@@ -508,6 +508,13 @@ jvm ratchets.quality.Clones.MinimumTokens: Int
 jvm ratchets.quality.Clones.of(sources: Seq[(String, String)], minimumTokens: Int = _): Seq[Group]
 jvm ratchets.quality.Clones.rows(groups: Seq[Group]): Seq[(String, Int)]
 jvm ratchets.quality.Clones.withoutImports(text: String): String
+jvm ratchets.quality.ConceptUnits object
+jvm ratchets.quality.ConceptUnits.ConceptUnit case class
+jvm ratchets.quality.ConceptUnits.ConceptUnit.<init>(file: String, name: String, start: Int, end: Int, shape: Seq[String], lines: Seq[Int], bound: Seq[String], literals: Seq[String], statements: Int, logic: Boolean)
+jvm ratchets.quality.ConceptUnits.main --out --root
+jvm ratchets.quality.ConceptUnits.main(args: Array[String]): Unit
+jvm ratchets.quality.ConceptUnits.sha256(text: String): String
+jvm ratchets.quality.ConceptUnits.unitsOf(path: String, text: String): Either[String, Seq[ConceptUnit]]
 jvm ratchets.quality.ConstructionIo object
 jvm ratchets.quality.ConstructionIo.Site case class
 jvm ratchets.quality.ConstructionIo.Site.<init>(path: String, typeName: String, line: Int, method: String, reaches: String)
@@ -1138,30 +1145,38 @@ py concept_fragments.fragments(units: 'Sequence[Unit]') -> 'List[List[Unit]]'
 py concept_fragments.holder(units: 'Sequence[Unit]', file: 'str', line: 'int') -> 'str'
 py concept_fragments.outer_units(units: 'Sequence[Unit]') -> 'List[Unit]'
 py concept_fragments.streams(units: 'Sequence[Unit]') -> 'Dict[str, List[clone_groups.Token]]'
+py concept_gate.covered_by(history: 'Iterable[Tuple[str, Callable[[], str]]]') -> 'Tuple[str, ...]'
 py concept_gate.file_lines(rows: 'Dict[str, float]') -> 'List[str]'
 py concept_gate.file_rows(found: 'Sequence[Group]') -> 'Dict[str, float]'
 py concept_gate.follow_up(code: 'int', command: 'str') -> 'str'
-py concept_gate.grouped(reads: 'Sequence[Tuple[str, Read]]') -> 'Tuple[List[Group], int]'
-py concept_gate.groups_text(found: 'Sequence[Group]') -> 'str'
+py concept_gate.grouped(reads: 'Sequence[Tuple[str, Read]]') -> 'Tuple[List[Group], Dict[str, int]]'
+py concept_gate.groups_text(found: 'Sequence[Group]', _named: 'Sequence[str]') -> 'str'
 py concept_gate.js_read(git: 'tool_git.Git', checkout: 'Checkout', skip: "'re.Pattern[str]'") -> 'Read'
 py concept_gate.js_roots(registry: 'config.Config') -> 'List[str]'
-py concept_gate.judged(spec: 'baseline_ratchet.Spec', found: 'Sequence[Group]', read: 'int', args: 'argparse.Namespace', checkout: 'Checkout') -> 'int'
+py concept_gate.judged(spec: 'baseline_ratchet.Spec', found: 'Sequence[Group]', read: 'Dict[str, int]', args: 'argparse.Namespace', checkout: 'Checkout', covered: 'Callable[[], Tuple[str, ...]]') -> 'int'
 py concept_gate.kept(paths: 'Sequence[str]', skip: "'re.Pattern[str]'", wanted: 'Callable[[str], bool]' = <function <lambda>>) -> 'List[str]'
 py concept_gate.kept_apart(rows: 'Dict[str, float]', table: 'str') -> 'Tuple[Dict[str, float], List[str]]'
+py concept_gate.language_of(found: 'Sequence[Group]') -> 'Dict[str, str]'
 py concept_gate.languages_of(registry: 'config.Config') -> 'List[str]'
 py concept_gate.main(argv: 'List[str]') -> 'int'
-py concept_gate.measured_groups(git: 'tool_git.Git', checkout: 'Checkout') -> 'Tuple[List[Group], int]'
+py concept_gate.measured_groups(git: 'tool_git.Git', checkout: 'Checkout') -> 'Tuple[List[Group], Dict[str, int]]'
+py concept_gate.new_language(kind: 'str', key: 'str', old: 'baseline_ratchet.Rows', new: 'baseline_ratchet.Rows', covered: 'Callable[[], Tuple[str, ...]]') -> 'bool'
 py concept_gate.opted_in(registry: 'config.Config') -> 'None'
 py concept_gate.python_read(git: 'tool_git.Git', checkout: 'Checkout', skip: "'re.Pattern[str]'") -> 'Read'
 py concept_gate.ratchet_of_gate(git: 'tool_git.Git', checkout: 'Checkout', args: 'argparse.Namespace') -> 'int'
 py concept_gate.record_files(spec: 'baseline_ratchet.Spec', rows: 'Dict[str, float]', before: 'str', files: 'Files') -> 'None'
 py concept_gate.risen_files(rows: 'Dict[str, float]', baseline: 'str') -> 'List[str]'
-py concept_gate.rows_text(found: 'Sequence[Group]') -> 'str'
+py concept_gate.rows_text(found: 'Sequence[Group]', named: 'Sequence[str]') -> 'str'
 py concept_gate.say_kept(spec: 'baseline_ratchet.Spec', refused: 'List[str]') -> 'int'
+py concept_gate.say_migration(before: 'str', totals: 'List[gate_run.Row]', covered: 'Callable[[], Tuple[str, ...]]') -> 'None'
 py concept_gate.say_risen(spec: 'baseline_ratchet.Spec', rows: 'Dict[str, float]', before: 'str', files: 'Files') -> 'None'
-py concept_gate.spec_for(registry: 'config.Config') -> 'baseline_ratchet.Spec'
-py concept_gate.total_rows(rows: 'Dict[str, float]') -> 'List[gate_run.Row]'
+py concept_gate.scala_read(git: 'tool_git.Git', checkout: 'Checkout', skip: "'re.Pattern[str]'") -> 'Read'
+py concept_gate.scanned(read: 'Dict[str, int]') -> 'Dict[str, int]'
+py concept_gate.spec_for(registry: 'config.Config', covered: 'Callable[[], Tuple[str, ...]]') -> 'baseline_ratchet.Spec'
+py concept_gate.total_rows(rows: 'Dict[str, float]', languages: 'Dict[str, str]', named: 'Sequence[str]') -> 'List[gate_run.Row]'
 py concept_gate.units_of_sources(sources: 'Dict[str, str]') -> 'List[Unit]'
+py concept_gate.v0390_held(new: 'baseline_ratchet.Rows', covered: 'Sequence[str]') -> 'float'
+py concept_gate.v0390_languages(git: 'tool_git.Git', checkout: 'Checkout') -> 'Tuple[str, ...]'
 py concept_groups.Group()
 py concept_groups.Pair()
 py concept_groups.alike_sizes(first: 'Unit', second: 'Unit') -> 'bool'
@@ -1182,7 +1197,6 @@ py concept_groups.same_pairs(units: 'Sequence[Unit]') -> 'List[Pair]'
 py concept_groups.same_why(first: 'Unit', second: 'Unit') -> 'str'
 py concept_groups.window_holders(units: 'Sequence[Unit]') -> 'Dict[Tuple[str, ...], Set[int]]'
 py concept_js.is_source(path: 'str') -> 'bool'
-py concept_js.unit_of(row: 'Any') -> 'Unit'
 py concept_js.units(toolchain: 'js_tools.Toolchain', files: 'Files', root: 'str', paths: 'Sequence[str]') -> 'List[Unit]'
 py concept_python.Shaper()
 py concept_python.Shaper.anonymous(self, node: 'ast.AST') -> 'Tuple[str, ...]'
@@ -1204,8 +1218,16 @@ py concept_python.script_unit(path: 'str', tree: 'ast.Module') -> 'Optional[Unit
 py concept_python.span_of(holder: 'ast.AST', body: 'List[ast.stmt]') -> 'Tuple[int, int]'
 py concept_python.unit_of(path: 'str', qualified: 'str', holder: 'ast.AST', body: 'List[ast.stmt]', parameters: 'List[ast.arg]') -> 'Unit'
 py concept_python.units(path: 'str', source: 'str') -> 'List[Unit]'
+py concept_scala.digest(data: 'bytes') -> 'str'
+py concept_scala.digests(found: 'Dict[str, Any]') -> 'Dict[str, str]'
+py concept_scala.excluded_modules(files: 'Files') -> 'Set[str]'
+py concept_scala.loaded(files: 'Files', path: 'str') -> 'Dict[str, Any]'
+py concept_scala.production_sources(tracked: 'List[str]', excluded: 'Set[str]', skip: "'re.Pattern[str]'") -> 'Set[str]'
+py concept_scala.refusals(found: 'Dict[str, Any]', expected: 'Set[str]', files: 'Files', skip: "'re.Pattern[str]'") -> 'List[str]'
+py concept_scala.units(git: 'tool_git.Git', files: 'Files', path: 'str', skip: "'re.Pattern[str]'") -> 'Read'
 py concept_units.Unit()
 py concept_units.Unit.holds(self, other: "'Unit'") -> 'bool'
+py concept_units.unit_of(row: 'Any', reader: 'str') -> 'Unit'
 py config.Collected()
 py config.Collected.add(self, cells: 'List[str]') -> 'None'
 py config.Collected.config(self) -> 'Config'
