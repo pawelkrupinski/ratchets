@@ -3,7 +3,6 @@ registry opts in, a group frozen then held, a NEW concept duplicate refused (the
 a fall recorded, a kept pair, and the reads that are no verdict."""
 from __future__ import annotations
 
-import os
 import unittest
 from typing import Dict, Optional, Tuple
 
@@ -36,12 +35,10 @@ def renamed(text: str) -> str:
 
 class ConceptGate(ScratchRepositoryCase):
     def gate(self, command: str, *argv: str) -> Tuple[int, str]:
-        done = self.run_python("-m", "ratchets.concept_gate", command, *argv)
-        return done.returncode, done.stdout + done.stderr
+        return self.run_module("concept_gate", command, *argv)
 
     def baseline(self) -> str:
-        with open(os.path.join(self.repo, BASELINE), encoding="utf-8") as handle:
-            return handle.read()
+        return self.text(BASELINE)
 
     def frozen(self, files: Dict[str, Optional[str]]) -> None:
         self.commit({"ratchets.tsv": REGISTRY, **files}, "files")

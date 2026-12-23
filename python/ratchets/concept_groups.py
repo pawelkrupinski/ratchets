@@ -114,15 +114,20 @@ def same_pairs(units: Sequence[Unit]) -> List[Pair]:
     return pairs
 
 
-def candidates(units: Sequence[Unit]) -> Set[Tuple[int, int]]:
-    """The index pairs of distinct-shaped units sharing a window that is no boilerplate, sizes within SIZE_RATIO."""
+def window_holders(units: Sequence[Unit]) -> Dict[Tuple[str, ...], Set[int]]:
+    """Each SHINGLE-token window of the compared sequences, with the indexes of the units holding it."""
     holders: Dict[Tuple[str, ...], Set[int]] = {}
     for n, unit in enumerate(units):
         sequence = compared(unit)
         for i in range(len(sequence) - SHINGLE + 1):
             holders.setdefault(sequence[i:i + SHINGLE], set()).add(n)
+    return holders
+
+
+def candidates(units: Sequence[Unit]) -> Set[Tuple[int, int]]:
+    """The index pairs of differently compared units sharing a window that is no boilerplate, alike in size and in holding logic."""
     found: Set[Tuple[int, int]] = set()
-    for held in holders.values():
+    for held in window_holders(units).values():
         if 1 < len(held) <= COMMON:
             ordered = sorted(held)
             found.update((a, b) for i, a in enumerate(ordered) for b in ordered[i + 1:] if alike_sizes(units[a], units[b]))

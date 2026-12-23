@@ -3,15 +3,13 @@ shapes it must match and must not, rewritten with neutral names from pairs found
 are absent (the reader runs under the pinned toolchain)."""
 from __future__ import annotations
 
-import os
 import shutil
-import tempfile
 import unittest
 from typing import Dict, List
 
 from ratchets import concept_groups, concept_js, js_tools
 from ratchets.concept_units import Unit
-from ratchets.seams.tool_files import Files
+from test_family_js import project
 
 # two query-string builders: one in a transport, one in a shared helper, other names and one guard more
 QUERY_A = """export function buildQuery(params) {
@@ -56,13 +54,8 @@ ACCESSORS = """export class Account {
 
 
 def read(case: unittest.TestCase, sources: Dict[str, str]) -> List[Unit]:
-    root = tempfile.mkdtemp(prefix="concept-js-")
-    case.addCleanup(shutil.rmtree, root, True)
-    for path, text in sources.items():
-        os.makedirs(os.path.dirname(os.path.join(root, path)) or root, exist_ok=True)
-        with open(os.path.join(root, path), "w", encoding="utf-8") as handle:
-            handle.write(text)
-    return concept_js.units(js_tools.Toolchain.here(), Files.here(), root, sorted(sources))
+    made = project(case, sources)
+    return concept_js.units(js_tools.Toolchain.here(), made.files, made.directory, sorted(sources))
 
 
 @unittest.skipUnless(shutil.which("node") and shutil.which("npm"), "node and npm are needed to run the reader")

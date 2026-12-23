@@ -23,7 +23,7 @@ from __future__ import annotations
 import argparse
 import re
 import sys
-from typing import Dict, List, Sequence, Tuple
+from typing import Callable, Dict, List, Sequence, Tuple
 
 from ratchets import baseline_ratchet
 from ratchets import concept_groups
@@ -35,6 +35,7 @@ from ratchets import js_tools
 from ratchets import py_sources
 from ratchets import tool_git
 from ratchets.checkout import Checkout
+from ratchets.concept_units import Unit
 
 SCANNED = "concept-files"
 KINDS = ("concepts",)
@@ -48,6 +49,7 @@ HEADER = """# THE CONCEPT DUPLICATION BASELINE (python3 -m ratchets.concept_gate
 """
 HINT = "extract the concept into one function both call (`concept_gate groups` names every pair and why it matches)"
 Group = Tuple[str, concept_groups.Group]
+Read = Tuple[List[Unit], int]  # a language's units and how many files they came from
 
 
 def spec_for(registry: config.Config) -> baseline_ratchet.Spec:
@@ -57,73 +59,92 @@ def spec_for(registry: config.Config) -> baseline_ratchet.Spec:
         held=lambda _: True, unadmitted=KINDS, exceptions=registry.setting("concept-exceptions"))
 
 
-def languages_of(checkout: Checkout) -> List[str]:
-    named = checkout.registry.setting("concept-languages").split()
+def languages_of(registry: config.Config) -> List[str]:
+    named = registry.setting("concept-languages").split()
     unknown = [language for language in named if language not in LANGUAGES]
     if unknown or not named:
         raise ValueError(f"setting concept-languages: {' '.join(unknown) or '(none)'} is no language of {', '.join(LANGUAGES)}")
     return named
 
 
-def python_sources(git: tool_git.Git, checkout: Checkout, skip: "re.Pattern[str]") -> Dict[str, str]:
-    paths = [path for path in py_sources.held_paths(git, checkout.registry) if not skip.search(path)]
-    return py_sources.read_of(git, paths)
+def opted_in(registry: config.Config) -> None:
+    """ValueError unless the registry turned the gate on."""
+    if not registry.setting("concept-baseline"):
+        raise ValueError("no `setting concept-baseline` in the registry: the concept gate is off (opt in with the setting)")
 
 
-def js_paths(git: tool_git.Git, checkout: Checkout, skip: "re.Pattern[str]") -> List[str]:
-    roots = checkout.registry.setting("concept-js-roots").split()
+def js_roots(registry: config.Config) -> List[str]:
+    roots = registry.setting("concept-js-roots").split()
     if not roots:
         raise ValueError("concept-languages names js but no `setting concept-js-roots`: the gate would read no JS")
-    return sorted(p for p in set(git.lines("ls-files", "--", *roots)) if concept_js.is_source(p) and not skip.search(p))
+    return roots
+
+
+def kept(paths: Sequence[str], skip: "re.Pattern[str]", wanted: Callable[[str], bool] = lambda _: True) -> List[str]:
+    """The paths wanted and not skipped, each once, sorted."""
+    return sorted(p for p in set(paths) if wanted(p) and not skip.search(p))
+
+
+def units_of_sources(sources: Dict[str, str]) -> List[Unit]:
+    return [unit for path, text in sorted(sources.items()) for unit in concept_python.units(path, text)]
+
+
+def python_read(git: tool_git.Git, checkout: Checkout, skip: "re.Pattern[str]") -> Read:
+    sources = py_sources.read_of(git, kept(py_sources.held_paths(git, checkout.registry), skip))
+    return units_of_sources(sources), len(sources)
+
+
+def js_read(git: tool_git.Git, checkout: Checkout, skip: "re.Pattern[str]") -> Read:
+    paths = kept(git.lines("ls-files", "--", *js_roots(checkout.registry)), skip, concept_js.is_source)
+    return concept_js.units(js_tools.Toolchain.here(), checkout.files, checkout.files.base, paths), len(paths)
+
+
+READERS: Dict[str, Callable[[tool_git.Git, Checkout, "re.Pattern[str]"], Read]] = {"py": python_read, "js": js_read}
+
+
+def grouped(reads: Sequence[Tuple[str, Read]]) -> Tuple[List[Group], int]:
+    """Every language's groups and how many files were read; ValueError when none was."""
+    total = sum(count for _, (_, count) in reads)
+    if not total:
+        raise ValueError("the concept gate read no source: the roots or concept-skip leave nothing to measure")
+    return [(language, group) for language, (units, _) in reads for group in concept_groups.groups(units)], total
 
 
 def measured_groups(git: tool_git.Git, checkout: Checkout) -> Tuple[List[Group], int]:
-    """Every language's groups and how many files were read."""
     skip = re.compile(checkout.registry.setting("concept-skip"))
-    found: List[Group] = []
-    read = 0
-    for language in languages_of(checkout):
-        if language == "py":
-            sources = python_sources(git, checkout, skip)
-            units = [unit for path, text in sorted(sources.items()) for unit in concept_python.units(path, text)]
-            read += len(sources)
-        else:
-            paths = js_paths(git, checkout, skip)
-            units = concept_js.units(js_tools.Toolchain.here(), checkout.files, checkout.files.base, paths)
-            read += len(paths)
-        found += [(language, group) for group in concept_groups.groups(units)]
-    return found, read
+    return grouped([(language, READERS[language](git, checkout, skip)) for language in languages_of(checkout.registry)])
 
 
 def rows_of(found: Sequence[Group]) -> List[gate_run.Row]:
     return [("limit", "concepts", 0.0)] + concept_groups.rows(group for _, group in found)
 
 
-def group_lines(found: Sequence[Group]) -> List[str]:
+def rows_text(found: Sequence[Group]) -> str:
+    return "".join(f"{kind}\t{key}\t{baseline_ratchet.show(value)}\n" for kind, key, value in rows_of(found))
+
+
+def groups_text(found: Sequence[Group]) -> str:
     """Each group as one line, the biggest (tokens x members) first."""
     ranked = sorted(found, key=lambda lg: (-lg[1].tokens * len(lg[1].members), lg[1].members[0].file, lg[1].members[0].start))
-    return [f"{group.tokens * len(group.members)}\t{len(group.members)}\t{group.tokens}\t{language}\t"
-            f"{' ; '.join(unit.where for unit in group.members)}\t{group.pairs[0].why}" for language, group in ranked]
+    return "".join(f"{group.tokens * len(group.members)}\t{len(group.members)}\t{group.tokens}\t{language}\t"
+                   f"{' ; '.join(unit.where for unit in group.members)}\t{group.pairs[0].why}\n" for language, group in ranked)
+
+
+SAYERS: Dict[str, Callable[[Sequence[Group]], str]] = {"rows": rows_text, "groups": groups_text}
 
 
 def ratchet_of_gate(git: tool_git.Git, checkout: Checkout, args: argparse.Namespace) -> int:
-    if not checkout.registry.setting("concept-baseline"):
-        raise ValueError("no `setting concept-baseline` in the registry: the concept gate is off (opt in with the setting)")
+    opted_in(checkout.registry)
     found, read = measured_groups(git, checkout)
-    if not read:
-        raise ValueError("the concept gate read no source: the roots or concept-skip leave nothing to measure")
-    if args.command == "groups":
-        print("".join(line + "\n" for line in group_lines(found)), end="")
+    if args.command in SAYERS:
+        print(SAYERS[args.command](found), end="")
         return 0
-    rows = rows_of(found)
-    if args.command == "rows":
-        print("".join(f"{kind}\t{key}\t{baseline_ratchet.show(value)}\n" for kind, key, value in rows), end="")
-        return 0
-    return gate_run.judge(spec_for(checkout.registry), rows, {SCANNED: read}, args.command, args.range, checkout)
+    return gate_run.judge(spec_for(checkout.registry), rows_of(found), {SCANNED: read}, args.command, args.range, checkout)
 
 
 def main(argv: List[str]) -> int:
-    return gate_run.run_in("concept gate", gate_run.arguments(__doc__, argv, ("check", "update", "rows", "groups"), False), ratchet_of_gate)
+    commands = ("check", "update", "rows", "groups")
+    return gate_run.run_in("concept gate", gate_run.arguments(__doc__, argv, commands, False), ratchet_of_gate)
 
 
 if __name__ == "__main__":

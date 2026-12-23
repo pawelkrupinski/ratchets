@@ -106,6 +106,16 @@ class ScratchRepositoryCase(unittest.TestCase):
         env = isolated_env(os.environ, {"PYTHONPATH": os.path.join(ROOT, "python")})
         return subprocess.run([sys.executable, "-B", *argv], cwd=self.repo, env=env, capture_output=True, text=True)
 
+    def run_module(self, module: str, *argv: str) -> Tuple[int, str]:
+        """`python3 -m ratchets.<module> <argv>` from the scratch repository: its exit code and what it printed."""
+        done = self.run_python("-m", f"ratchets.{module}", *argv)
+        return done.returncode, done.stdout + done.stderr
+
+    def text(self, relative: str) -> str:
+        """A file of the scratch repository, as text."""
+        with open(os.path.join(self.repo, relative), encoding="utf-8") as handle:
+            return handle.read()
+
 
 def real_files(root: str) -> Files:
     """The real disk, paths taken against `root`."""

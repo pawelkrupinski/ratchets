@@ -284,7 +284,8 @@ class EveryPairIsRead(unittest.TestCase):
     """The drift check: every module of the library that builds a baseline-engine Spec is named here, with the call that wires its table to
     the refusal (its gate is covered above) or the reason it has none, so a new gate cannot read a baseline beside a table unrefused."""
     WITH_TABLE = {"design_check": "overlap.refusals_of_files", "file_quality": "exceptions=", "js_quality": "exceptions=",
-                  "jvm_gate": "overlap.refusals_of_files", "py_quality": "exceptions=", "shell_gate": "exceptions="}
+                  "jvm_gate": "overlap.refusals_of_files", "py_quality": "exceptions=", "shell_gate": "exceptions=",
+                  "concept_gate": "exceptions="}
     NO_TABLE = {"py_types": "strict pyright debt only falls: no exceptions row admits either kind"}
 
     def test_every_spec_module_is_covered_or_has_no_table(self) -> None:

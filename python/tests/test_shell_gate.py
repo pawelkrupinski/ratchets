@@ -3,7 +3,6 @@ read, what is frozen, held, refused and recorded, and the measures that are no v
 measure's own specs are test_shell_measure.py)."""
 from __future__ import annotations
 
-import os
 import unittest
 from typing import Dict, Optional, Tuple
 
@@ -24,12 +23,10 @@ class ShellGate(ScratchRepositoryCase):
         return self.commit({"ratchets.tsv": self.registry, **files}, message)
 
     def gate(self, command: str, *argv: str) -> Tuple[int, str]:
-        done = self.run_python("-m", "ratchets.shell_gate", command, *argv)
-        return done.returncode, done.stdout + done.stderr
+        return self.run_module("shell_gate", command, *argv)
 
     def baseline(self) -> str:
-        with open(os.path.join(self.repo, BASELINE), encoding="utf-8") as handle:
-            return handle.read()
+        return self.text(BASELINE)
 
     def frozen(self, files: Dict[str, Optional[str]]) -> None:
         """`files` committed with a baseline recorded over them."""
@@ -179,14 +176,12 @@ class Exceptions(ShellGate):
         row = f"shell-lines\ta.sh\t2026-12-21\t{WHY}\t151\n"
         self.tool({"a.sh": LONG, "b.sh": ":\n", "c": BUSY, EXCEPTIONS: row})
         self.assertEqual(0, self.gate("update", "--rows-out", "rows.tsv")[0])
-        with open(os.path.join(self.repo, "rows.tsv"), encoding="utf-8") as handle:
-            self.assertEqual(["shell-decisions\tc:<top>\t11", "shell-lines\ta.sh\t151"], sorted(handle.read().splitlines()))
+        self.assertEqual(["shell-decisions\tc:<top>\t11", "shell-lines\ta.sh\t151"], sorted(self.text("rows.tsv").splitlines()))
 
     def test_rows_out_of_a_clean_tree_is_a_comment_not_an_empty_file(self) -> None:
         self.tool({"a.sh": ":\n", "b.sh": ":\n"})
         self.assertEqual(0, self.gate("update", "--rows-out", "rows.tsv")[0])
-        with open(os.path.join(self.repo, "rows.tsv"), encoding="utf-8") as handle:
-            self.assertEqual("# shell gate: no row past a limit\n", handle.read())
+        self.assertEqual("# shell gate: no row past a limit\n", self.text("rows.tsv"))
 
 
 if __name__ == "__main__":

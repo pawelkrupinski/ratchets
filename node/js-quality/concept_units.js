@@ -16,15 +16,13 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const ts = require('typescript');
+const { argumentsOf } = require('./arguments');
 const { scriptsOf } = require('./clones');
+const { isLogic: isFamilyLogic } = require('./family_typescript');
 
 const { SyntaxKind } = ts;
 const Symmetric = new Set([SyntaxKind.EqualsEqualsEqualsToken, SyntaxKind.ExclamationEqualsEqualsToken, SyntaxKind.EqualsEqualsToken,
   SyntaxKind.ExclamationEqualsToken]);
-const Decisions = new Set([SyntaxKind.IfStatement, SyntaxKind.ConditionalExpression, SyntaxKind.SwitchStatement, SyntaxKind.TryStatement,
-  SyntaxKind.ForStatement, SyntaxKind.ForInStatement, SyntaxKind.ForOfStatement, SyntaxKind.WhileStatement, SyntaxKind.DoStatement,
-  SyntaxKind.ElementAccessExpression]);
-const DataOperators = new Set([SyntaxKind.EqualsToken, SyntaxKind.CommaToken]);
 const Literals = new Map([[SyntaxKind.StringLiteral, '<str>'], [SyntaxKind.NoSubstitutionTemplateLiteral, '<str>'],
   [SyntaxKind.TemplateHead, '<str>'], [SyntaxKind.TemplateMiddle, '<str>'], [SyntaxKind.TemplateTail, '<str>'],
   [SyntaxKind.RegularExpressionLiteral, '<str>'], [SyntaxKind.NumericLiteral, '<num>'], [SyntaxKind.BigIntLiteral, '<num>'],
@@ -109,11 +107,9 @@ class Shaper {
   }
 }
 
-function isLogic(node) {
-  if (Decisions.has(node.kind)) return true;
-  if (ts.isBinaryExpression(node)) return !DataOperators.has(node.operatorToken.kind);
-  return ts.isPrefixUnaryExpression(node) && node.operator === SyntaxKind.ExclamationToken;
-}
+// The family reader's logic (a branch, a loop, a computation), and an element access: a lookup is a computation here, as the
+// Python front end counts a subscript.
+const isLogic = (node) => isFamilyLogic(node) || ts.isElementAccessExpression(node);
 
 // The statements of a body (an arrow's expression body is one) and whether it holds logic.
 function counts(body) {
@@ -128,14 +124,20 @@ function counts(body) {
   return { statements, logic };
 }
 
+// The variable or property a function expression is assigned to, else none.
+function assignedName(fn) {
+  const parent = fn.parent;
+  const holder = parent && (ts.isVariableDeclaration(parent) || ts.isPropertyAssignment(parent) || ts.isPropertyDeclaration(parent));
+  return holder && ts.isIdentifier(parent.name) ? parent.name.text : null;
+}
+
+const hasOwnName = (fn) => fn.name && (ts.isIdentifier(fn.name) || ts.isPrivateIdentifier(fn.name) || ts.isStringLiteral(fn.name));
+
 // A function's own name: its declared one, the variable or property an expression is assigned to, else `<anonymous>@<line>`.
 function ownName(fn, source) {
   if (ts.isConstructorDeclaration(fn)) return 'constructor';
-  if (fn.name && (ts.isIdentifier(fn.name) || ts.isPrivateIdentifier(fn.name) || ts.isStringLiteral(fn.name))) return fn.name.text;
-  const parent = fn.parent;
-  if (parent && (ts.isVariableDeclaration(parent) || ts.isPropertyAssignment(parent) || ts.isPropertyDeclaration(parent))
-      && ts.isIdentifier(parent.name)) return parent.name.text;
-  return `<anonymous>@${lineOf(source, fn.getStart(source))}`;
+  if (hasOwnName(fn)) return fn.name.text;
+  return assignedName(fn) || `<anonymous>@${lineOf(source, fn.getStart(source))}`;
 }
 
 function unitOf(file, source, fn, qualified) {
@@ -179,9 +181,8 @@ function unitsOf(file, text) {
 }
 
 function main(argv) {
-  const at = (flag) => argv[argv.indexOf(flag) + 1];
+  const { at, files } = argumentsOf(argv, ['--root', '--out']);
   const root = at('--root');
-  const files = argv.filter((word, n) => !word.startsWith('--') && !['--root', '--out'].includes(argv[n - 1]));
   const units = [];
   for (const file of files) {
     try {

@@ -17,22 +17,24 @@ LOGIC = (ast.If, ast.IfExp, ast.For, ast.AsyncFor, ast.While, ast.Try, ast.Match
 Token = Tuple[str, int]
 
 
+def bound_name(node: ast.AST, holder: ast.AST) -> Optional[str]:
+    """The name one node binds: a parameter, a stored name, an inner def or class, an `except` or `import` name; else none."""
+    if isinstance(node, ast.arg):
+        return node.arg
+    if isinstance(node, ast.Name) and isinstance(node.ctx, (ast.Store, ast.Del)):
+        return node.id
+    if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) and node is not holder:
+        return node.name
+    if isinstance(node, ast.ExceptHandler) and node.name:
+        return node.name
+    if isinstance(node, ast.alias):
+        return (node.asname or node.name).split(".")[0]
+    return None
+
+
 def bound_names(holder: ast.AST) -> Set[str]:
-    """The names a def (or a module's script statements) binds anywhere in it: parameters (its inner defs' too), stored names,
-    inner def and class names, `except` and `import` names."""
-    found: Set[str] = set()
-    for node in ast.walk(holder):
-        if isinstance(node, ast.arg):
-            found.add(node.arg)
-        elif isinstance(node, ast.Name) and isinstance(node.ctx, (ast.Store, ast.Del)):
-            found.add(node.id)
-        elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) and node is not holder:
-            found.add(node.name)
-        elif isinstance(node, ast.ExceptHandler) and node.name:
-            found.add(node.name)
-        elif isinstance(node, ast.alias):
-            found.add((node.asname or node.name).split(".")[0])
-    return found
+    """The names a def (or a module's script statements) binds anywhere in it, its inner defs' parameters too."""
+    return {name for node in ast.walk(holder) for name in [bound_name(node, holder)] if name is not None}
 
 
 class Shaper:
@@ -131,18 +133,23 @@ def is_docstring(statement: object) -> bool:
             and isinstance(statement.value.value, str))
 
 
+def span_of(holder: ast.AST, body: List[ast.stmt]) -> Tuple[int, int]:
+    """A unit's first and last line: its def's, or (a module's statements) its first and last statement's."""
+    if isinstance(holder, (ast.FunctionDef, ast.AsyncFunctionDef)):
+        return holder.lineno, holder.end_lineno or holder.lineno
+    return body[0].lineno, body[-1].end_lineno or body[-1].lineno
+
+
 def unit_of(path: str, qualified: str, holder: ast.AST, body: List[ast.stmt], parameters: List[ast.arg]) -> Unit:
     shaper = Shaper(bound_names(holder))
     for argument in parameters:
         shaper.name(argument.arg)
-    first = body[0].lineno if body else getattr(holder, "lineno", 1)
-    tokens = [token for statement in body for token in shaper.tokens(statement, first)]
+    start, end = span_of(holder, body)
+    tokens = [token for statement in body for token in shaper.tokens(statement, start)]
     block = ast.Module(body=body, type_ignores=[])
-    return Unit(file=path, name=qualified, start=getattr(holder, "lineno", first),
-                end=getattr(holder, "end_lineno", None) or (body[-1].end_lineno if body else first) or first,
-                shape=tuple(t for t, _ in tokens), lines=tuple(n for _, n in tokens), bound=tuple(shaper.order),
-                literals=tuple(shaper.literals), statements=sum(isinstance(n, ast.stmt) for n in ast.walk(block)),
-                logic=any(isinstance(n, LOGIC) for n in ast.walk(block)))
+    return Unit(file=path, name=qualified, start=start, end=end, shape=tuple(t for t, _ in tokens), lines=tuple(n for _, n in tokens),
+                bound=tuple(shaper.order), literals=tuple(shaper.literals),
+                statements=sum(isinstance(n, ast.stmt) for n in ast.walk(block)), logic=any(isinstance(n, LOGIC) for n in ast.walk(block)))
 
 
 def function_unit(path: str, qualified: str, function: FunctionNode) -> Unit:
