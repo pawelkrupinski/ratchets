@@ -153,26 +153,38 @@ def parameters_of(line: str) -> Optional[ast.arguments]:
     return function.args if isinstance(function, ast.FunctionDef) else None
 
 
+def dumped(nodes: Sequence[Optional[ast.AST]]) -> List[str]:
+    return [ast.dump(node) if node else "" for node in nodes]
+
+
+def keyword_parameters(arguments: ast.arguments) -> Dict[str, str]:
+    """Each keyword-only parameter (as written) with its default ("" for none)."""
+    return dict(zip(dumped(arguments.kwonlyargs), dumped(arguments.kw_defaults)))
+
+
+def positional_extends(old: ast.arguments, new: ast.arguments) -> bool:
+    """`new`'s positional parameters are `old`'s, as written and with their defaults, then ones that all have a default."""
+    old_positional, new_positional = old.posonlyargs + old.args, new.posonlyargs + new.args
+    added = len(new_positional) - len(old_positional)
+    return (added >= 0 and len(new.defaults) >= added and len(new.posonlyargs) == len(old.posonlyargs)
+            and dumped(new_positional[:len(old_positional)]) == dumped(old_positional)
+            and dumped(new.defaults[:len(new.defaults) - added]) == dumped(old.defaults))
+
+
+def keyword_extends(old: ast.arguments, new: ast.arguments) -> bool:
+    """`new` keeps each of `old`'s keyword-only parameters as written and adds only ones with a default."""
+    before, after = keyword_parameters(old), keyword_parameters(new)
+    return all(after.get(arg) == default for arg, default in before.items()) and all(
+        default for arg, default in after.items() if arg not in before)
+
+
 def only_gains_optional(base: str, head: str) -> bool:
     """Whether the Python function line `head` is `base` with parameters added that all have a default (a call that worked still does).
     Positional parameters are only added after the old ones, keyword-only ones anywhere; the return annotation is the same."""
     old, new = parameters_of(base), parameters_of(head)
     if old is None or new is None or old.vararg or old.kwarg or base.rsplit(")", 1)[1] != head.rsplit(")", 1)[1]:
         return False
-
-    def dump(nodes: Sequence[Optional[ast.AST]]) -> List[str]:
-        return [ast.dump(node) if node else "" for node in nodes]
-
-    old_positional, new_positional = old.posonlyargs + old.args, new.posonlyargs + new.args
-    added = len(new_positional) - len(old_positional)
-    if added < 0 or len(new.defaults) < added or len(new.posonlyargs) != len(old.posonlyargs):
-        return False
-    same_positional = dump(new_positional[:len(old_positional)]) == dump(old_positional)
-    same_defaults = dump(new.defaults[:len(new.defaults) - added]) == dump(old.defaults)
-    old_keyword = dict(zip(dump(old.kwonlyargs), dump(old.kw_defaults)))
-    new_keyword = dict(zip(dump(new.kwonlyargs), dump(new.kw_defaults)))
-    return same_positional and same_defaults and all(new_keyword.get(arg) == default for arg, default in old_keyword.items()) and all(
-        default for arg, default in new_keyword.items() if arg not in old_keyword)
+    return positional_extends(old, new) and keyword_extends(old, new)
 
 
 def broken(base: str, head: str) -> List[str]:
