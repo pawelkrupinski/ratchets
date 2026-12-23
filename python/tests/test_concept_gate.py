@@ -26,6 +26,8 @@ def total(rows):
     return sum(row.amount for row in kept) / max(len(kept), 1)
 '''
 
+PAD = "\n".join(f"def pad{n}(rows):\n    return len(rows) + {n}\n" for n in range(8))  # what keeps a split file a file
+
 
 def renamed(text: str) -> str:
     """`CHECK` written again with other names and messages: the mutation the gate exists to refuse."""
@@ -56,6 +58,7 @@ class Verdicts(ConceptGate):
 
     def test_a_group_is_frozen_then_held(self) -> None:
         self.frozen({"src/a.py": CHECK, "src/b.py": renamed(CHECK), "src/c.py": OTHER})
+        self.assertIn("concepts-total\tall\t2\n", self.baseline())
         self.assertIn("concepts\tsrc/a.py\t1\nconcepts\tsrc/b.py\t1\n", self.baseline())
         self.assertEqual(0, self.gate("check")[0])
 
@@ -65,7 +68,16 @@ class Verdicts(ConceptGate):
         self.commit({"src/d.py": renamed(CHECK)}, "the same concept again, renamed")
         code, out = self.gate("check")
         self.assertEqual(1, code, out)
-        self.assertIn("concepts src/d.py", out)
+        self.assertIn("concepts-total all: 2, past its baseline 0", out)
+        self.assertIn("concepts src/d.py 0 -> 1", out)  # where the duplicate went
+
+    def test_a_new_duplicate_recorded_in_its_own_commit_is_refused(self) -> None:
+        self.frozen({"src/a.py": CHECK, "src/c.py": OTHER})
+        self.commit({"src/d.py": renamed(CHECK)}, "the same concept again, renamed")
+        code, out = self.gate("update")
+        self.assertEqual(1, code, out)
+        self.assertIn("concepts-total all raised 0 -> 2", out)
+        self.assertNotIn("src/d.py", self.baseline())
 
     def test_no_trailer_admits_a_rise(self) -> None:
         self.frozen({"src/a.py": CHECK, "src/c.py": OTHER})
@@ -75,10 +87,11 @@ class Verdicts(ConceptGate):
         code, out = self.gate("update", "--range", f"{base}..HEAD")
         self.assertEqual(1, code, out)
         # the rise written into the baseline by hand and committed with the kind's trailer: still no admission
-        self.commit({BASELINE: self.baseline() + "concepts\tsrc/d.py\t1\n"}, "baseline\n\nDuplication: " + why)
+        raised = self.baseline().replace("concepts-total\tall\t0\n", "concepts-total\tall\t2\n")
+        self.commit({BASELINE: raised + "concepts\tsrc/d.py\t1\n"}, "baseline\n\nDuplication: " + why)
         code, out = self.gate("check", "--range", f"{base}..HEAD")
         self.assertEqual(1, code, out)
-        self.assertIn("concepts src/d.py raised <=0 -> 1", out)
+        self.assertIn("concepts-total all raised 0 -> 2", out)
 
     def test_groups_name_both_places_and_why(self) -> None:
         self.frozen({"src/a.py": CHECK, "src/b.py": renamed(CHECK), "src/c.py": OTHER})
@@ -92,6 +105,7 @@ class Verdicts(ConceptGate):
         self.commit({"src/b.py": "def mean(rows):\n    return len(rows)\n"}, "extracted")
         code, out = self.gate("check")
         self.assertEqual(1, code, out)
+        self.assertIn("concepts-total all 2 -> 0", out)
         self.assertEqual(0, self.gate("update")[0])
         self.assertNotIn("src/b.py", self.baseline())
 
@@ -104,17 +118,66 @@ class Verdicts(ConceptGate):
         code, out = self.gate("check")
         self.assertEqual(0, code, out)
 
+    def test_a_kept_file_past_its_limit_is_refused(self) -> None:
+        self.commit({"ratchets.tsv": REGISTRY, "src/a.py": CHECK, "src/c.py": OTHER, BASELINE: ""}, "files")
+        self.assertEqual(0, self.gate("update")[0])
+        why = "two tools on purpose: each is copied alone onto a host with no shared library to import from"
+        self.commit({BASELINE: self.baseline(), "src/b.py": renamed(CHECK) + renamed(CHECK).replace("listing", "names"),
+                     EXCEPTIONS: f"concepts\tsrc/a.py\t2026-12-23\t{why}\t1\nconcepts\tsrc/b.py\t2026-12-23\t{why}\t1\n"}, "kept\n\nDuplication: " + why)
+        code, out = self.gate("check")
+        self.assertEqual(1, code, out)
+        self.assertIn("concepts src/b.py: ", out)
+        self.assertNotIn("concepts src/a.py: ", out)
+
     def test_extracting_one_member_of_three_is_a_fall(self) -> None:
         third = CHECK.replace("evaluate(target)", "probe(thing)").replace("target", "thing").replace("out", "res")
         self.frozen({"src/a.py": CHECK, "src/b.py": renamed(CHECK), "src/c.py": third, "src/o.py": OTHER})
         self.commit({"src/c.py": "def mean(rows):\n    return len(rows)\n"}, "c extracted")
         code, out = self.gate("check")
         self.assertEqual(1, code, out)
-        self.assertNotIn("past the limit", out)  # refused only until the fall is recorded
-        self.assertIn("concepts src/c.py 1 -> within the limit", out)
+        self.assertNotIn("past", out)  # refused only until the fall is recorded
+        self.assertIn("concepts-total all 3 -> 2", out)
         self.assertEqual(0, self.gate("update")[0])
-        self.assertIn("concepts\tsrc/a.py\t1\n", self.baseline())
+        self.assertIn("concepts-total\tall\t2\n", self.baseline())
         self.assertNotIn("src/c.py", self.baseline())
+
+    def held_then_recorded(self) -> None:
+        """The total held (check 0 with no update), then the file rows re-recorded."""
+        code, out = self.gate("check")
+        self.assertEqual(0, code, out)
+        code, out = self.gate("update")
+        self.assertEqual(0, code, out)
+
+    def test_moving_a_member_into_a_new_file_is_no_rise(self) -> None:
+        self.frozen({"src/a.py": CHECK + PAD, "src/b.py": renamed(CHECK), "src/o.py": OTHER})
+        self.commit({"src/a.py": PAD, "src/a_eval.py": CHECK}, "a split")
+        self.held_then_recorded()
+        self.assertIn("concepts\tsrc/a_eval.py\t1\nconcepts\tsrc/b.py\t1\n", self.baseline())
+        self.assertNotIn("src/a.py\t", self.baseline())
+
+    def test_moving_a_member_into_the_file_of_its_copy_is_no_rise(self) -> None:
+        self.frozen({"src/a.py": CHECK + PAD, "src/b.py": renamed(CHECK), "src/o.py": OTHER})
+        self.commit({"src/a.py": PAD, "src/b.py": renamed(CHECK) + CHECK.replace("import subprocess", "")}, "moved into b")
+        self.held_then_recorded()
+        self.assertIn("concepts\tsrc/b.py\t2\n", self.baseline())
+
+    def test_a_git_mv_is_no_rise(self) -> None:
+        self.frozen({"src/a.py": CHECK + PAD, "src/b.py": renamed(CHECK), "src/o.py": OTHER})
+        self.commit({"src/a.py": None, "src/a2.py": CHECK + PAD}, "renamed")
+        self.held_then_recorded()
+        self.assertIn("concepts\tsrc/a2.py\t1\n", self.baseline())
+
+    def test_a_helper_still_matching_the_copy_left_is_a_fall(self) -> None:
+        third = CHECK.replace("evaluate(target)", "probe(thing)").replace("target", "thing").replace("out", "res")
+        self.frozen({"src/a.py": CHECK, "src/b.py": renamed(CHECK), "src/c.py": third, "src/o.py": OTHER})
+        caller = "from helper import run_tool\ndef evaluate(target):\n    return run_tool(['eval', '--json', target], target)\n"
+        self.commit({"src/helper.py": CHECK.replace("evaluate(target)", "run_tool(target)"), "src/a.py": caller,
+                     "src/b.py": caller.replace("evaluate", "listing")}, "a and b call a helper, c left")
+        code, out = self.gate("check")
+        self.assertEqual(1, code, out)
+        self.assertIn("concepts-total all 3 -> 2", out)  # a fall, refused only until recorded
+        self.assertEqual(0, self.gate("update")[0])
+        self.assertIn("concepts\tsrc/c.py\t1\nconcepts\tsrc/helper.py\t1\n", self.baseline())
 
     def test_an_unrelated_edit_moves_no_row(self) -> None:
         pair = OTHER.replace("total(rows)", "mean(items)").replace("rows", "items").replace("row", "item")

@@ -65,9 +65,14 @@ read (the repository's own design baseline is empty); see the changelog.
   with the same literals), two whose shapes are 85 % alike or more (difflib, no junk heuristic; candidates through a shared
   8-token window held by at most 40 units; sizes within 80 %), and (`concept_fragments`) a run of 35+ shape tokens two units
   share wherever it sits, names blinded, literals kept; a function needs 40 shape tokens and 2 statements; a pair inside an
-  already-found pair is that pair. Rows `concepts <file>` (the members of every group in that file, so
-  extracting one copy, a split or a merge only lowers rows; limit 0) are frozen in `concept-baseline` and only fall, no trailer admits a rise; a pair kept on purpose is a dated row of the
-  `concept-exceptions` table (its `table` row `trailers=Duplication:concepts`). Settings: `concept-languages` (`py`, `js`;
+  already-found pair is that pair. The verdict is one row, `concepts-total all` (every
+  group's member; limit 0), frozen in `concept-baseline`: it only holds or falls, no trailer admits a rise, and a refused
+  `check` names the files whose `concepts <file>` rows rose. Those per-file rows say where the members are and are never
+  judged: every `update` the total allows re-records them, so moving a member to a new or another file, splitting a file
+  or extracting a helper that still matches the copy left passes. Accepted weakness: one commit that removes a duplicate
+  and adds another nets zero and passes. A pair kept on purpose is a dated `concepts <file>` row of the
+  `concept-exceptions` table (its `table` row `trailers=Duplication:concepts`): that file's members leave the total and are
+  held to the row's limit. Settings: `concept-languages` (`py`, `js`;
   default `py`: the held Python of `python-roots`), `concept-js-roots`, `concept-skip` (a path regex; by default tests,
   fixtures, `dist` / `build` / `vendor` / `node_modules` / `.yarn`, `.d.ts`, `.min.js`). Floor row
   `floor<TAB><baseline>:concept-files<TAB>N`. Scala is not read yet (it needs a scalameta front end writing the same units).
@@ -464,9 +469,10 @@ marked. The page knows no project: everything comes from a local config and from
 
 - concept_gate: a concept duplication measure and its ratchet, opt-in per consumer (`setting concept-baseline`; one commit adds
   the setting, its floor row and the baseline `update` writes). Python (`ast`) and JS/TS/Svelte (the pinned `typescript`); Scala
-  is not read yet. Same-shape, near (85 %) and fragment (35 shape tokens) matches over normalised syntax trees; rows
-  `concepts <file>` (a group's members in each file: extracting one copy only lowers rows), limit 0, only fall, no trailer
-  admits a rise; a source that does not parse is exit 2 naming it; `groups` names both places of every pair and why.
+  is not read yet. Same-shape, near (85 %) and fragment (35 shape tokens) matches over normalised syntax trees; the
+  verdict is the repo-wide `concepts-total` (limit 0, only holds or falls, no trailer admits a rise), with per-file
+  `concepts <file>` rows re-recorded by every allowed `update` (a member moved or a file split is no rise; one commit
+  removing a duplicate and adding another nets zero and passes); a refused `check` names the files that rose; a source that does not parse is exit 2 naming it; `groups` names both places of every pair and why.
   The library holds itself to it (`quality/concept-baseline.tsv`; `bin/ratchets` runs it).
 
 ### v0.38.1

@@ -8,11 +8,15 @@ OPT-IN: a registry with no `concept-baseline` setting has no such gate (`check` 
 on in one commit: the setting, a `floor <baseline>:concept-files N` row, the `table` row of its exceptions table and the baseline
 `update` writes.
 
-  concepts   <file>             the members of every concept group in that file                      limit 0
+  concepts-total   all          every concept group's member: THE VERDICT                            limit 0
+  concepts         <file>       the members of every concept group in that file: where they are, never judged
 
-A row only falls (update records it); a row added or raised is refused whatever a commit says (no trailer admits one: extract
-the concept); a pair right as it stands is a dated row of the registry's `concept-exceptions` table (its `table` row carrying
-`Duplication:concepts`), held to its limit instead.
+The total only holds or falls (update records a fall); a commit raising it is refused whatever it says (no trailer admits a
+rise: extract the concept), and `check` names the files whose rows rose, to say where the duplicate went. The file rows are
+re-recorded by every `update` the total allows: moving a member to a new or another file, splitting a file or extracting a
+helper that still matches the copy left is no rise. ACCEPTED WEAKNESS: one commit removing a duplicate and adding another
+nets zero and passes. A pair right as it stands is a dated `concepts <file>` row of the registry's `concept-exceptions`
+table (its `table` row carrying `Duplication:concepts`): that file's members leave the total and are held to the row's limit.
 
   python3 -m ratchets.concept_gate check|update [--root DIR] [--range A..B]...   exit 0 holds, 1 violation, 2 could not measure
   python3 -m ratchets.concept_gate rows [--root DIR]     every row, nothing judged
@@ -30,23 +34,30 @@ from ratchets import concept_groups
 from ratchets import concept_js
 from ratchets import concept_python
 from ratchets import config
+from ratchets import frame_text
 from ratchets import gate_run
 from ratchets import js_tools
 from ratchets import py_sources
+from ratchets import reasons as coupling_reasons
 from ratchets import tool_git
 from ratchets.checkout import Checkout
 from ratchets.concept_units import Unit
 
 SCANNED = "concept-files"
-KINDS = ("concepts",)
+TOTAL = "concepts-total"
+EVERY = "all"                  # the total's one key
+FILES = "concepts"             # the per-file rows' kind (and the exception table's)
+KINDS = (TOTAL,)
 LANGUAGES = ("py", "js")
 HEADER = """# THE CONCEPT DUPLICATION BASELINE (python3 -m ratchets.concept_gate update writes it; the gate holds every push to it).
-# Every file holding a concept group's member, frozen at its members (concept_groups.py: one concept written twice, renamed):
-#   limit      the limit: 0, a file without a row holds no concept group's member
-#   concepts   <file>, the members of every group in that file
-# A row may only fall (update records it, no trailer); a row added or raised is refused whatever a commit says;
-# a pair right as it stands is a dated row of the concept exceptions table. Self-tests, fixtures and vendored code are not read.
+# Every concept group's member (concept_groups.py: one concept written twice, renamed), frozen as one total:
+#   limit            the limit: 0
+#   concepts-total   all, every member outside the exception table: THE VERDICT, it may only fall (update records it, no
+#                    trailer); a commit raising it is refused whatever it says
+#   concepts         <file>, the members in that file: where they are, re-recorded by every update, never judged
+# A pair right as it stands is a dated row of the concept exceptions table. Self-tests, fixtures and vendored code are not read.
 """
+FILE_ROWS = "# where the members are (never judged: re-recorded by every update the total allows)"
 HINT = "extract the concept into one function both call (`concept_gate groups` names every pair and why it matches)"
 Group = Tuple[str, concept_groups.Group]
 Read = Tuple[List[Unit], int]  # a language's units and how many files they came from
@@ -55,7 +66,7 @@ Read = Tuple[List[Unit], int]  # a language's units and how many files they came
 def spec_for(registry: config.Config) -> baseline_ratchet.Spec:
     return baseline_ratchet.Spec(
         title="CONCEPT DUPLICATION", tool="concept gate", baseline=registry.setting("concept-baseline"), header=HEADER, hint=HINT,
-        update_command="python3 -m ratchets.concept_gate update", held_rows="files holding a concept duplicate", trailers={"Duplication": KINDS},
+        update_command="python3 -m ratchets.concept_gate update", held_rows="repo-wide total row, its file rows unjudged", trailers={"Duplication": KINDS},
         held=lambda _: True, unadmitted=KINDS, exceptions=registry.setting("concept-exceptions"))
 
 
@@ -115,12 +126,36 @@ def measured_groups(git: tool_git.Git, checkout: Checkout) -> Tuple[List[Group],
     return grouped([(language, READERS[language](git, checkout, skip)) for language in languages_of(checkout.registry)])
 
 
-def rows_of(found: Sequence[Group]) -> List[gate_run.Row]:
-    return [("limit", "concepts", 0.0)] + concept_groups.rows(group for _, group in found)
+def file_rows(found: Sequence[Group]) -> Dict[str, float]:
+    return {key: value for _, key, value in concept_groups.rows(group for _, group in found)}
+
+
+def kept_apart(rows: Dict[str, float], table: str) -> Tuple[Dict[str, float], List[str]]:
+    """(the file rows the exception table does not keep, each kept file's limit refusal)."""
+    free, refused = coupling_reasons.kept_split({(FILES, key): value for key, value in rows.items()}, table,
+                                                lambda kind, _: kind == FILES)
+    return {key: value for (_, key), value in free.items()}, refused
+
+
+def total_rows(rows: Dict[str, float]) -> List[gate_run.Row]:
+    return [("limit", TOTAL, 0.0), (TOTAL, EVERY, float(sum(rows.values())))]
+
+
+def file_lines(rows: Dict[str, float]) -> List[str]:
+    return [f"{FILES}\t{key}\t{baseline_ratchet.show(value)}" for key, value in sorted(rows.items())]
 
 
 def rows_text(found: Sequence[Group]) -> str:
-    return "".join(f"{kind}\t{key}\t{baseline_ratchet.show(value)}\n" for kind, key, value in rows_of(found))
+    rows = file_rows(found)
+    return "".join(f"{kind}\t{key}\t{baseline_ratchet.show(value)}\n" for kind, key, value in total_rows(rows)) + \
+        "".join(f"{line}\n" for line in file_lines(rows))
+
+
+def risen_files(rows: Dict[str, float], baseline: str) -> List[str]:
+    """The file rows past the baseline's (none recorded: 0): where a refused total's duplicate went."""
+    base = {key: value for (kind, key), value in baseline_ratchet.parse(baseline).items() if kind == FILES}
+    return [f"{FILES} {key} {baseline_ratchet.show(base.get(key, 0.0))} -> {baseline_ratchet.show(value)}"
+            for key, value in sorted(rows.items()) if value > base.get(key, 0.0)]
 
 
 def groups_text(found: Sequence[Group]) -> str:
@@ -133,13 +168,32 @@ def groups_text(found: Sequence[Group]) -> str:
 SAYERS: Dict[str, Callable[[Sequence[Group]], str]] = {"rows": rows_text, "groups": groups_text}
 
 
+def judged(spec: baseline_ratchet.Spec, found: Sequence[Group], read: int, args: argparse.Namespace, checkout: Checkout) -> int:
+    """The engine's verdict on the total; then the kept files' limits, and on a refusal the files whose rows rose; `update`
+    the total allows writes the file rows after it."""
+    files = checkout.files
+    rows, refused = kept_apart(file_rows(found), baseline_ratchet.exception_text(spec, files))
+    before = baseline_ratchet.file_text(spec.baseline, files) or ""
+    code = gate_run.judge(spec, total_rows(rows), {SCANNED: read}, args.command, args.range, checkout)
+    if refused:
+        baseline_ratchet.say_lines(frame_text.EXCEPTION_ROWS.format(title=spec.title, exceptions=spec.exceptions), refused,
+                                   frame_text.EXCEPTION_ROWS_HINT)
+        code = max(code, 1)
+    if code == 1:
+        baseline_ratchet.say_lines(f"{spec.title}: the files whose rows rose (where the duplicate went):",
+                                   risen_files(rows, before), HINT)
+    elif code == 0 and args.command == "update":
+        files.write_text(spec.baseline, files.read_text(spec.baseline) + "\n".join([FILE_ROWS] + file_lines(rows)) + "\n")
+    return code
+
+
 def ratchet_of_gate(git: tool_git.Git, checkout: Checkout, args: argparse.Namespace) -> int:
     opted_in(checkout.registry)
     found, read = measured_groups(git, checkout)
     if args.command in SAYERS:
         print(SAYERS[args.command](found), end="")
         return 0
-    return gate_run.judge(spec_for(checkout.registry), rows_of(found), {SCANNED: read}, args.command, args.range, checkout)
+    return judged(spec_for(checkout.registry), found, read, args, checkout)
 
 
 def main(argv: List[str]) -> int:

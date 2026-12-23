@@ -1,10 +1,14 @@
 # THE CONCEPT DUPLICATION BASELINE (python3 -m ratchets.concept_gate update writes it; the gate holds every push to it).
-# Every file holding a concept group's member, frozen at its members (concept_groups.py: one concept written twice, renamed):
-#   limit      the limit: 0, a file without a row holds no concept group's member
-#   concepts   <file>, the members of every group in that file
-# A row may only fall (update records it, no trailer); a row added or raised is refused whatever a commit says;
-# a pair right as it stands is a dated row of the concept exceptions table. Self-tests, fixtures and vendored code are not read.
-limit	concepts	0
+# Every concept group's member (concept_groups.py: one concept written twice, renamed), frozen as one total:
+#   limit            the limit: 0
+#   concepts-total   all, every member outside the exception table: THE VERDICT, it may only fall (update records it, no
+#                    trailer); a commit raising it is refused whatever it says
+#   concepts         <file>, the members in that file: where they are, re-recorded by every update, never judged
+# A pair right as it stands is a dated row of the concept exceptions table. Self-tests, fixtures and vendored code are not read.
+
+limit	concepts-total	0
+concepts-total	all	20
+# where the members are (never judged: re-recorded by every update the total allows)
 concepts	node/js-quality/facts_syntax.js	1
 concepts	node/js-quality/family_estree.js	1
 concepts	node/js-quality/report.js	2
