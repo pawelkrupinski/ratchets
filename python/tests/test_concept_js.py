@@ -73,6 +73,10 @@ class JsConcepts(unittest.TestCase):
     def test_accessors_are_no_concept(self) -> None:
         self.assertEqual([], concept_groups.groups(read(self, {"account.ts": ACCESSORS})))
 
+    def test_a_source_that_does_not_parse_is_unreadable(self) -> None:
+        with self.assertRaisesRegex(RuntimeError, "not measured"):
+            read(self, {"a/transport.js": QUERY_A, "b/broken.ts": QUERY_B.replace("): string {", "): string {{")})
+
     def test_member_names_are_kept_and_bound_names_are_placeholders(self) -> None:
         [unit] = read(self, {"one.js": "function f(a) { const b = a.size + 1; return b * a.size; }\n"})
         self.assertIn(".size", unit.shape)

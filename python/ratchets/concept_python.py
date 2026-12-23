@@ -191,10 +191,11 @@ def defs_of(node: ast.AST, prefix: str) -> Iterator[Tuple[str, FunctionNode]]:
 
 
 def units(path: str, source: str) -> List[Unit]:
-    """The concept units of one Python source; none when it does not parse."""
+    """The concept units of one Python source; a ValueError naming it when it does not parse or nests past the recursion
+    limit (could not measure: no units would read as every duplicate in it gone)."""
     try:
         tree = ast.parse(source)
-    except (SyntaxError, ValueError):
-        return []
-    script = script_unit(path, tree)
-    return [function_unit(path, name, function) for name, function in defs_of(tree, "")] + ([script] if script else [])
+        script = script_unit(path, tree)
+        return [function_unit(path, name, function) for name, function in defs_of(tree, "")] + ([script] if script else [])
+    except (SyntaxError, ValueError, RecursionError) as error:
+        raise ValueError(f"{path}: could not read its concept units: {type(error).__name__}: {error}") from None

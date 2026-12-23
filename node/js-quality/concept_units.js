@@ -164,6 +164,9 @@ function sourceOf(file, text) {
 // Every function of one source, qualified by its classes and holders.
 function unitsOf(file, text) {
   const source = sourceOf(file, text);
+  // a source that does not parse is not measured: the units read from its recovered tree would hide what it holds
+  const [broken] = source.parseDiagnostics;
+  if (broken) throw new Error(`line ${lineOf(source, broken.start)}: ${ts.flattenDiagnosticMessageText(broken.messageText, '\n')}`);
   const found = [];
   const visit = (node, prefix) => {
     if (isFunction(node) && node.body) {
