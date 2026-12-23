@@ -444,6 +444,8 @@ marked. The page knows no project: everything comes from a local config and from
 ## Changelog
 ### Next (unreleased)
 
+- api_guard: a lost public member counts as named in the BREAKING section only as a whole identifier (`face` was named by the word `surface`, so a short member name passed any announcement).
+
 ### v0.38.0
 
 - BREAKING: two unused public Python names removed: `py_functions.is_elif_child` (one caller, `cognitive`, which now holds its

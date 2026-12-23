@@ -66,6 +66,14 @@ class VerdictTest(unittest.TestCase):
         old = "\n".join((OLD_HEADER, OLD_SEAMS, OLD_REQUIRED)) + "\n"
         self.assertEqual([], self.judge(old, changelog(V060), MOVED, changelog(V300_NAMED, V060)))
 
+    def test_a_lost_member_is_named_as_a_word_not_as_a_piece_of_other_words(self):
+        """`face` sits inside `surface`: the announcement does not name the lost member `face`."""
+        old = "jvm ratchets.Thing.face(x: Int): Int\n"
+        log = "### v0.7.0\n\n- BREAKING: the surface of the library changed.\n"
+        problems = self.judge(old, changelog(V060), "", log + "\n" + changelog(V060))
+        self.assertEqual(1, len(problems))
+        self.assertIn("does not name face", problems[0])
+
     def test_a_removed_line_is_a_break(self):
         self.assertEqual(1, len(self.judge(OLD_JUDGE + "\n", changelog(V060), "", changelog(V061, V060))))
 
