@@ -74,6 +74,31 @@ class VerdictTest(unittest.TestCase):
         self.assertEqual(1, len(problems))
         self.assertIn("does not name face", problems[0])
 
+    def test_a_parameter_added_to_one_of_several_same_named_functions_must_be_named_with_its_module(self):
+        """`spec_for` exists in many modules: a BREAKING line saying only `spec_for` does not name `concept_gate.spec_for`."""
+        old = "py concept_gate.spec_for(registry)\npy py_types.spec_for(registry)\n"
+        new = "py concept_gate.spec_for(registry, covered)\npy py_types.spec_for(registry)\n"
+        bare = "### v0.7.0\n\n- BREAKING: `spec_for` takes the languages covered.\n"
+        qualified = "### v0.7.0\n\n- BREAKING: `concept_gate.spec_for` takes `covered`.\n"
+        problems = self.judge(old, changelog(V060), new, changelog(bare, V060))
+        self.assertEqual(1, len(problems))
+        self.assertIn("does not name concept_gate.spec_for", problems[0])
+        self.assertEqual([], self.judge(old, changelog(V060), new, changelog(qualified, V060)))
+
+    def test_a_required_parameter_added_is_a_break_and_an_optional_one_is_not(self):
+        old = "py gate_run.judge(spec: 'int', rows)\n"
+        required = "py gate_run.judge(spec: 'int', rows, covered)\n"
+        optional = "py gate_run.judge(spec: 'int', rows, covered=None, *, strict: 'bool' = False)\n"
+        self.assertEqual(1, len(self.judge(old, changelog(V060), required, changelog(V061, V060))))
+        self.assertEqual([], self.judge(old, changelog(V060), optional, changelog(V061, V060)))
+
+    def test_a_changed_default_or_annotation_or_a_removed_parameter_is_a_break(self):
+        old = "py gate_run.judge(spec: 'int', rows=1)\n"
+        for changed in ("py gate_run.judge(spec: 'str', rows=1)", "py gate_run.judge(spec: 'int', rows=2)", "py gate_run.judge(spec: 'int')",
+                        "py gate_run.judge(rows=1, spec: 'int')", "py gate_run.judge(spec: 'int', rows=1) -> 'int'"):
+            with self.subTest(changed=changed):
+                self.assertEqual(1, len(self.judge(old, changelog(V060), changed + "\n", changelog(V061, V060))))
+
     def test_a_removed_line_is_a_break(self):
         self.assertEqual(1, len(self.judge(OLD_JUDGE + "\n", changelog(V060), "", changelog(V061, V060))))
 
