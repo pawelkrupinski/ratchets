@@ -8,7 +8,7 @@ OPT-IN: a registry with no `concept-baseline` setting has no such gate (`check` 
 on in one commit: the setting, a `floor <baseline>:concept-files N` row, the `table` row of its exceptions table and the baseline
 `update` writes.
 
-  concepts   <file>|<file>...   the members of every concept group spanning exactly those files      limit 0
+  concepts   <file>             the members of every concept group in that file                      limit 0
 
 A row only falls (update records it); a row added or raised is refused whatever a commit says (no trailer admits one: extract
 the concept); a pair right as it stands is a dated row of the registry's `concept-exceptions` table (its `table` row carrying
@@ -41,9 +41,9 @@ SCANNED = "concept-files"
 KINDS = ("concepts",)
 LANGUAGES = ("py", "js")
 HEADER = """# THE CONCEPT DUPLICATION BASELINE (python3 -m ratchets.concept_gate update writes it; the gate holds every push to it).
-# Every set of files a concept group spans, frozen at its members (concept_groups.py: one concept written twice, renamed):
-#   limit      the limit: 0, a set of files without a row holds no concept group
-#   concepts   <file>|<file>..., the members of every group spanning exactly those files
+# Every file holding a concept group's member, frozen at its members (concept_groups.py: one concept written twice, renamed):
+#   limit      the limit: 0, a file without a row holds no concept group's member
+#   concepts   <file>, the members of every group in that file
 # A row may only fall (update records it, no trailer); a row added or raised is refused whatever a commit says;
 # a pair right as it stands is a dated row of the concept exceptions table. Self-tests, fixtures and vendored code are not read.
 """
@@ -55,7 +55,7 @@ Read = Tuple[List[Unit], int]  # a language's units and how many files they came
 def spec_for(registry: config.Config) -> baseline_ratchet.Spec:
     return baseline_ratchet.Spec(
         title="CONCEPT DUPLICATION", tool="concept gate", baseline=registry.setting("concept-baseline"), header=HEADER, hint=HINT,
-        update_command="python3 -m ratchets.concept_gate update", held_rows="concept groups", trailers={"Duplication": KINDS},
+        update_command="python3 -m ratchets.concept_gate update", held_rows="files holding a concept duplicate", trailers={"Duplication": KINDS},
         held=lambda _: True, unadmitted=KINDS, exceptions=registry.setting("concept-exceptions"))
 
 

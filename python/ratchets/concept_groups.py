@@ -14,8 +14,9 @@ deterministic: units in, groups out, each pair saying why it matches.
   fragment   a run of statements two functions share wherever it sits in them (concept_fragments.py)
   nested     a pair inside a pair already found (two copies' inner callbacks, a fragment of two matched functions) is that pair
 
-A GROUP is the units joined by same or near pairs; its rows are `concepts <file>|<file>...`, the members of every group spanning
-exactly those files (as `copies` keys its clone groups: a move inside a file changes no key)."""
+A GROUP is the units joined by same or near pairs; its rows are `concepts <file>`, the members of every group in that file. Keyed
+by file, not by a group's file set: extracting one member of three, a group splitting in two or two groups merging can only lower
+or keep each file's row, and no edit moves another file's key (a move inside a file changes none either)."""
 from __future__ import annotations
 
 import difflib
@@ -191,9 +192,9 @@ def groups(units: Iterable[Unit]) -> List[Group]:
 
 
 def rows(found: Iterable[Group]) -> List[Row]:
-    """The `concepts <file>|<file>...` rows: the members of every group spanning exactly those files."""
+    """The `concepts <file>` rows: the members of every group in that file."""
     counts: Dict[str, int] = {}
     for group in found:
-        key = "|".join(group.files)
-        counts[key] = counts.get(key, 0) + len(group.members)
+        for member in group.members:
+            counts[member.file] = counts.get(member.file, 0) + 1
     return [("concepts", key, float(n)) for key, n in sorted(counts.items())]

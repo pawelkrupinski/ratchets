@@ -1,17 +1,20 @@
 # THE CONCEPT DUPLICATION BASELINE (python3 -m ratchets.concept_gate update writes it; the gate holds every push to it).
-# Every set of files a concept group spans, frozen at its members (concept_groups.py: one concept written twice, renamed):
-#   limit      the limit: 0, a set of files without a row holds no concept group
-#   concepts   <file>|<file>..., the members of every group spanning exactly those files
+# Every file holding a concept group's member, frozen at its members (concept_groups.py: one concept written twice, renamed):
+#   limit      the limit: 0, a file without a row holds no concept group's member
+#   concepts   <file>, the members of every group in that file
 # A row may only fall (update records it, no trailer); a row added or raised is refused whatever a commit says;
 # a pair right as it stands is a dated row of the concept exceptions table. Self-tests, fixtures and vendored code are not read.
-
 limit	concepts	0
-concepts	node/js-quality/facts_syntax.js|node/js-quality/family_estree.js	2
+concepts	node/js-quality/facts_syntax.js	1
+concepts	node/js-quality/family_estree.js	1
 concepts	node/js-quality/report.js	2
-concepts	python/ratchets/bump_paths.py|python/ratchets/parity.py	2
-concepts	python/ratchets/bump_paths.py|python/ratchets/table_cli.py	2
-concepts	python/ratchets/exemptions.py|python/ratchets/reasons.py	2
-concepts	python/ratchets/family_js_run.py|python/ratchets/family_python_run.py	2
-concepts	python/ratchets/family_rows.py	2
-concepts	python/ratchets/family_rows.py|python/ratchets/overlap.py	2
+concepts	python/ratchets/bump_paths.py	2
+concepts	python/ratchets/exemptions.py	1
+concepts	python/ratchets/family_js_run.py	1
+concepts	python/ratchets/family_python_run.py	1
+concepts	python/ratchets/family_rows.py	3
+concepts	python/ratchets/overlap.py	1
+concepts	python/ratchets/parity.py	1
+concepts	python/ratchets/reasons.py	1
+concepts	python/ratchets/table_cli.py	1
 concepts	web/src/monitor.ts	4

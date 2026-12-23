@@ -283,12 +283,35 @@ class MustNotMatch(unittest.TestCase):
         self.assertNotEqual(one.shape, other.shape)
 
 
-class Rows(unittest.TestCase):
-    def test_a_group_is_keyed_by_the_files_it_spans(self) -> None:
-        self.assertEqual([("concepts", "m0.py|m1.py", 2.0)], concept_groups.rows(found(RUN_A, RUN_B)))
+def near_copies(count: int) -> List[concept_groups.Group]:
+    """`count` copies of one parser, each calling its own method: near alike, never the same."""
+    return found(*(DURATION.replace("str(text)", f"str(text).strip_{n}()") for n in range(count)))
 
-    def test_a_source_that_does_not_parse_has_no_unit(self) -> None:
-        self.assertEqual([], concept_python.units("bad.py", "def broken(:\n"))
+
+class Boilerplate(unittest.TestCase):
+    def test_a_window_held_by_common_units_is_evidence(self) -> None:
+        self.assertEqual([concept_groups.COMMON], [len(group.members) for group in near_copies(concept_groups.COMMON)])
+
+    def test_a_window_held_by_more_than_common_units_is_no_evidence(self) -> None:
+        whys = [pair.why for group in near_copies(concept_groups.COMMON + 1) for pair in group.pairs]
+        self.assertTrue(whys)  # the fragment matches still found: the read happened
+        self.assertEqual([], [why for why in whys if "normalised tokens alike" in why])
+
+
+class Rows(unittest.TestCase):
+    def test_a_group_is_a_row_per_file_holding_a_member(self) -> None:
+        self.assertEqual([("concepts", "m0.py", 1.0), ("concepts", "m1.py", 1.0)], concept_groups.rows(found(RUN_A, RUN_B)))
+
+    def test_a_file_holding_two_members_counts_both(self) -> None:
+        self.assertEqual([("concepts", "m0.py", 2.0)], concept_groups.rows(found(RUN_A + RUN_B.replace("listing", "names"))))
+
+    def test_a_source_that_does_not_parse_is_unreadable_naming_it(self) -> None:
+        with self.assertRaisesRegex(ValueError, "^bad.py: .*SyntaxError"):
+            concept_python.units("bad.py", "def broken(:\n")
+
+    def test_a_source_nested_past_the_recursion_limit_is_unreadable_naming_it(self) -> None:
+        with self.assertRaisesRegex(ValueError, "^deep.py: .*RecursionError"):
+            concept_python.units("deep.py", "def f(x):\n    y = x\n    return " + "+".join(["x"] * 3000) + "\n")
 
     def test_the_match_is_deterministic(self) -> None:
         sources = (DURATION, SINCE, RUN_A, RUN_B, CLAIM, FETCH_A, FETCH_B)

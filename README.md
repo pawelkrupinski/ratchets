@@ -65,8 +65,8 @@ read (the repository's own design baseline is empty); see the changelog.
   with the same literals), two whose shapes are 85 % alike or more (difflib, no junk heuristic; candidates through a shared
   8-token window held by at most 40 units; sizes within 80 %), and (`concept_fragments`) a run of 35+ shape tokens two units
   share wherever it sits, names blinded, literals kept; a function needs 40 shape tokens and 2 statements; a pair inside an
-  already-found pair is that pair. Rows `concepts <file>|<file>...` (the members of every group spanning exactly those files,
-  limit 0) are frozen in `concept-baseline` and only fall, no trailer admits a rise; a pair kept on purpose is a dated row of the
+  already-found pair is that pair. Rows `concepts <file>` (the members of every group in that file, so
+  extracting one copy, a split or a merge only lowers rows; limit 0) are frozen in `concept-baseline` and only fall, no trailer admits a rise; a pair kept on purpose is a dated row of the
   `concept-exceptions` table (its `table` row `trailers=Duplication:concepts`). Settings: `concept-languages` (`py`, `js`;
   default `py`: the held Python of `python-roots`), `concept-js-roots`, `concept-skip` (a path regex; by default tests,
   fixtures, `dist` / `build` / `vendor` / `node_modules` / `.yarn`, `.d.ts`, `.min.js`). Floor row
@@ -465,7 +465,8 @@ marked. The page knows no project: everything comes from a local config and from
 - concept_gate: a concept duplication measure and its ratchet, opt-in per consumer (`setting concept-baseline`; one commit adds
   the setting, its floor row and the baseline `update` writes). Python (`ast`) and JS/TS/Svelte (the pinned `typescript`); Scala
   is not read yet. Same-shape, near (85 %) and fragment (35 shape tokens) matches over normalised syntax trees; rows
-  `concepts <file>|<file>...`, limit 0, only fall, no trailer admits a rise; `groups` names both places of every pair and why.
+  `concepts <file>` (a group's members in each file: extracting one copy only lowers rows), limit 0, only fall, no trailer
+  admits a rise; a source that does not parse is exit 2 naming it; `groups` names both places of every pair and why.
   The library holds itself to it (`quality/concept-baseline.tsv`; `bin/ratchets` runs it).
 
 ### v0.38.1
