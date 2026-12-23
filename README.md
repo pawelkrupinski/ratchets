@@ -465,7 +465,7 @@ marked. The page knows no project: everything comes from a local config and from
   The server stops its refresh timer and closes on SIGTERM.
 
 ## Changelog
-### Next (unreleased)
+### v0.39.0
 
 - concept_gate: a concept duplication measure and its ratchet, opt-in per consumer (`setting concept-baseline`; one commit adds
   the setting, its floor row and the baseline `update` writes). Python (`ast`) and JS/TS/Svelte (the pinned `typescript`); Scala
