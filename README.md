@@ -444,6 +444,12 @@ marked. The page knows no project: everything comes from a local config and from
 ## Changelog
 ### Next (unreleased)
 
+### v0.38.0
+
+- BREAKING: two unused public Python names removed: `py_functions.is_elif_child` (one caller, `cognitive`, which now holds its
+  one-line test) and `trailers.message_of` (a pass-through to `GitRepo.message`; its callers use that directly).
+  No behaviour change.
+
 ### v0.37.4
 
 - `design_check` records the keys its exemptions table keeps in the measured rows (`RATCHETS_RESULTS_DIR`), under
