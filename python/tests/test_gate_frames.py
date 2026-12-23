@@ -11,19 +11,20 @@ import unittest
 from typing import Callable, List, Tuple
 
 from ratchets import baseline_ratchet, config, design_check, file_quality, frame_text, gate_frames, js_quality, jvm_gate, py_quality
-from ratchets import parity, py_types, quality_languages, shell_gate
+from ratchets import concept_gate, parity, py_types, quality_languages, shell_gate
 
 CONSUMER = config.parse("".join(f"setting\t{name}\t{value}\n" for name, value in (
     ("design-unadmitted", "none"), ("quality-unadmitted", "none"), ("quality-language-unadmitted", "all"),
     ("design-baseline", "tools/quality/design.tsv"), ("quality-baseline", "tools/quality/py.tsv"),
     ("quality-exceptions", "tools/quality/kept.tsv"), ("pyright-baseline", "tools/types.tsv"), ("shell-baseline", "tools/shell.tsv"),
+    ("concept-baseline", "tools/concepts.tsv"),
     ("jvm-quality-baseline", "tools/jvm-q.tsv"), ("jvm-coupling-baseline", "tools/jvm-c.tsv"))))
 
 
 def consumer_specs() -> List[baseline_ratchet.Spec]:
     language = quality_languages.language_row
     return [design_check.spec_for(CONSUMER), py_quality.spec_for(CONSUMER, True, frozenset({"a.py"})), py_types.spec_for(CONSUMER),
-            shell_gate.spec_for(CONSUMER),
+            shell_gate.spec_for(CONSUMER), concept_gate.spec_for(CONSUMER),
             *(file_quality.spec_for(CONSUMER, language(name, "baseline=tools/x.tsv")) for name in quality_languages.FILE_LANGUAGES),
             js_quality.spec_for(CONSUMER, language("js", "baseline=tools/js.tsv"), ()),
             *(jvm_gate.spec_for(CONSUMER, name, title, ()) for name, title in jvm_gate.MEASURES)]

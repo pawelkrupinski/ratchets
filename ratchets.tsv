@@ -42,3 +42,10 @@ table-language	quality/js-quality-baseline.tsv	JavaScript
 table-language	quality/baselines/jvm-quality.tsv	JVM
 table-language	quality/baselines/jvm-coupling.tsv	JVM
 table-language	quality/jvm-exceptions.tsv	JVM
+# The concept duplication gate (ratchets.concept_gate): one concept written twice with other names or literals, in the library's own
+# Python and JS. Frozen at today's groups; a row only falls, no trailer admits one.
+setting	concept-baseline	quality/concept-baseline.tsv
+setting	concept-languages	py js
+setting	concept-js-roots	node/js-quality web
+floor	quality/concept-baseline.tsv:concept-files	100
+table-language	quality/concept-baseline.tsv	Python,JavaScript
