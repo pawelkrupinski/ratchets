@@ -102,15 +102,24 @@ object MethodMeasures {
       case v: Defn.Var        => found += measure(patternName(v.pats), v, v.body, owners, reading, fields)
       case g: Defn.GivenAlias => found += measure(givenName(g.name), g, g.body, owners, reading, fields)
       case c: Defn.Class      => c.children.foreach(visit(_, c.name.value :: owners, enumFields(c, enums)))
-      case c: Defn.Trait      => c.children.foreach(visit(_, c.name.value :: owners, Set.empty))
-      case c: Defn.Object     => c.children.foreach(visit(_, c.name.value :: owners, Set.empty))
-      case c: Defn.Enum       => c.children.foreach(visit(_, c.name.value :: owners, Set.empty))
-      case g: Defn.Given      => g.children.foreach(visit(_, givenName(g.name) :: owners, Set.empty))
-      case p: Pkg.Object      => p.children.foreach(visit(_, p.name.value :: owners, Set.empty))
-      case other              => other.children.foreach(visit(_, owners, fields))
+      case other =>
+        containerName(other) match {
+          case Some(name) => other.children.foreach(visit(_, name :: owners, Set.empty))
+          case None       => other.children.foreach(visit(_, owners, fields))
+        }
     }
     visit(tree, Nil, Set.empty)
     found.result()
+  }
+
+  /** The name a trait, object, enum, given or package object adds to its members' owner. */
+  private def containerName(t: Tree): Option[String] = t match {
+    case c: Defn.Trait  => Some(c.name.value)
+    case c: Defn.Object => Some(c.name.value)
+    case c: Defn.Enum   => Some(c.name.value)
+    case g: Defn.Given  => Some(givenName(g.name))
+    case p: Pkg.Object  => Some(p.name.value)
+    case _              => None
   }
 
   /** The source's DATA ENUMS, by name: each `enum` declaring no method, its cases plain values (`PeriodicLoop.Pacing`). */
