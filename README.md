@@ -442,8 +442,9 @@ marked. The page knows no project: everything comes from a local config and from
   The server stops its refresh timer and closes on SIGTERM.
 
 ## Changelog
-### Next (unreleased)
+### v0.38.1
 
+- parity: an exit 2 (could not judge) on either side of a compared run is never explained by a declared row; a judge that crashed and quoted a declared key compared as explained.
 - api_guard: a lost public member counts as named in the BREAKING section only as a whole identifier (`face` was named by the word `surface`, so a short member name passed any announcement).
 
 ### v0.38.0
