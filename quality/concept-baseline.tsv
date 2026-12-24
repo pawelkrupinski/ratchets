@@ -8,8 +8,8 @@
 # A pair right as it stands is a dated row of the concept exceptions table. Self-tests, fixtures and vendored code are not read.
 
 limit	concepts-total	0
-concepts-total	js	8
-concepts-total	py	12
+concepts-total	js	0
+concepts-total	py	0
 concepts-total	scala	20
 # where the members are (never judged: re-recorded by every update the total allows)
 concepts	jvm/src/main/scala/ratchets/bytecode/ClassReferences.scala	2
@@ -25,16 +25,3 @@ concepts	jvm/src/main/scala/ratchets/quality/PortDecorators.scala	1
 concepts	jvm/src/main/scala/ratchets/quality/QualityReport.scala	2
 concepts	jvm/src/main/scala/ratchets/quality/TestCloneText.scala	1
 concepts	jvm/src/main/scala/ratchets/quality/TypedIds.scala	2
-concepts	node/js-quality/facts_syntax.js	1
-concepts	node/js-quality/family_estree.js	1
-concepts	node/js-quality/report.js	2
-concepts	python/ratchets/bump_paths.py	2
-concepts	python/ratchets/exemptions.py	1
-concepts	python/ratchets/family_js_run.py	1
-concepts	python/ratchets/family_python_run.py	1
-concepts	python/ratchets/family_rows.py	3
-concepts	python/ratchets/overlap.py	1
-concepts	python/ratchets/parity.py	1
-concepts	python/ratchets/reasons.py	1
-concepts	python/ratchets/table_cli.py	1
-concepts	web/src/monitor.ts	4

@@ -125,22 +125,26 @@ class ProjectRound {
 
   /** The commit's committed tables; null while the machine is busy and the commit was never measured. */
   private async committed(sha: string): Promise<CommitStats | null> {
-    const key = cacheKey(this.project.name, sha, this.deps.version);
-    const cached = (await this.deps.cache.get(key)) as CommitStats | null;
-    if (cached !== null) return cached;
-    if (this.busy) return null;
-    const stats = await measureCommit(this.deps.git, this.project.path, sha);
-    await this.deps.cache.put(key, stats);
-    return stats;
+    const measure = async (): Promise<CommitStats | null> => (this.busy ? null : measureCommit(this.deps.git, this.project.path, sha));
+    return this.cachedOr(cacheKey(this.project.name, sha, this.deps.version), measure, (stats) => stats !== null);
   }
 
   private async ciResults(sha: string): Promise<CiResults> {
-    const key = cacheKey(this.project.name, sha, "ci", this.deps.version);
-    const cached = (await this.deps.cache.get(key)) as CiResults | null;
+    const measure = (): Promise<CiResults> => this.deps.ci.results(this.project, this.remoteUrl, sha);
+    return this.cachedOr(cacheKey(this.project.name, sha, "ci", this.deps.version), measure, (results) => results.state === "ok");
+  }
+
+  /** What the cache holds under `key`, else `measure()`'s answer, which is cached when `keep` takes it. */
+  private async cachedOr<T>(key: string, measure: () => Promise<T>, keep: (value: T) => boolean): Promise<T> {
+    const cached = (await this.deps.cache.get(key)) as T | null;
     if (cached !== null) return cached;
-    const results = await this.deps.ci.results(this.project, this.remoteUrl, sha);
-    if (results.state === "ok") await this.deps.cache.put(key, results);
-    return results;
+    const value = await measure();
+    if (keep(value)) await this.deps.cache.put(key, value);
+    return value;
+  }
+
+  private async commitDate(sha: string): Promise<string> {
+    return (await this.deps.git.run(this.project.path, ["log", "-1", "--format=%cI", sha])).trim();
   }
 
   private async resolve(ageMs: number): Promise<string> {
@@ -154,7 +158,7 @@ class ProjectRound {
     try {
       const sha = await this.resolve(ageMs);
       if (sha === "") return problemPoint(label, `no origin/${this.branch} commit that old`);
-      const committedAt = (await this.deps.git.run(this.project.path, ["log", "-1", "--format=%cI", sha])).trim();
+      const committedAt = await this.commitDate(sha);
       const committed = await this.committed(sha);
       const ci = await this.ciResults(sha);
       if (committed === null) return this.fromCiOnly(label, sha, committedAt, ci, previous);
@@ -200,7 +204,7 @@ class ProjectRound {
     try {
       const sha = (await this.deps.git.run(this.project.path, ["rev-parse", "--verify", "--quiet", `refs/heads/${this.branch}`])).trim();
       if (sha === "" || sha === remoteSha || (await this.isBehind(sha, remoteSha))) return null;
-      const committedAt = (await this.deps.git.run(this.project.path, ["log", "-1", "--format=%cI", sha])).trim();
+      const committedAt = await this.commitDate(sha);
       const stats = await this.committed(sha);
       if (stats === null) return null;
       return { label: LOCAL_LABEL, sha, committedAt, stats, problem: null, ci: null, pin: await viewPin(this.deps.library, stats.pin, this.releases), measured: null };
