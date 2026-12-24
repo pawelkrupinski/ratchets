@@ -285,7 +285,7 @@ class EveryPairIsRead(unittest.TestCase):
     the refusal (its gate is covered above) or the reason it has none, so a new gate cannot read a baseline beside a table unrefused."""
     WITH_TABLE = {"design_check": "overlap.refusals_of_files", "file_quality": "exceptions=", "js_quality": "exceptions=",
                   "jvm_gate": "overlap.refusals_of_files", "py_quality": "exceptions=", "shell_gate": "exceptions=",
-                  "concept_gate": "exceptions="}
+                  "concept_gate": "exceptions=", "report_gate": "exceptions="}
     NO_TABLE = {"py_types": "strict pyright debt only falls: no exceptions row admits either kind",
                 "scala_warnings": "compiler and wart warnings only fall: no exceptions row admits a kind (a wart is suppressed in the code)"}
 
