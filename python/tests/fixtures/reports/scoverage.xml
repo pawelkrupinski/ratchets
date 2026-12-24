@@ -1,0 +1,55 @@
+<scoverage 
+statement-count="11" statements-invoked="3" statement-rate="27.27" branch-rate="25.00" version="1.0" timestamp="1798153646939">
+    <packages>
+        <package name="demo" statement-count="11" statements-invoked="3" statement-rate="27.27">
+            <classes>
+                <class 
+                name="demo.Calc" filename="demo/Calc.scala" statement-count="11" statements-invoked="3" statement-rate="27.27" branch-rate="25.00">
+                    <methods>
+                        <method name="demo/Calc/sign" statement-count="9" statements-invoked="3" statement-rate="33.33" branch-rate="25.00">
+                            <statements>
+                                <statement 
+                                package="demo" class="Calc" class-type="Object" full-class-name="demo.Calc" source="@ROOT@/src/main/scala/demo/Calc.scala" method="sign" start="113" end="119" line="7" branch="true" invocation-count="0" ignored="false">
+</statement>
+                                <statement 
+                                package="demo" class="Calc" class-type="Object" full-class-name="demo.Calc" source="@ROOT@/src/main/scala/demo/Calc.scala" method="sign" start="72" end="77" line="5" branch="false" invocation-count="1" ignored="false">
+</statement>
+                                <statement 
+                                package="demo" class="Calc" class-type="Object" full-class-name="demo.Calc" source="@ROOT@/src/main/scala/demo/Calc.scala" method="sign" start="98" end="103" line="6" branch="false" invocation-count="0" ignored="false">
+</statement>
+                                <statement 
+                                package="demo" class="Calc" class-type="Object" full-class-name="demo.Calc" source="@ROOT@/src/main/scala/demo/Calc.scala" method="sign" start="91" end="96" line="6" branch="false" invocation-count="0" ignored="false">
+</statement>
+                                <statement 
+                                package="demo" class="Calc" class-type="Object" full-class-name="demo.Calc" source="@ROOT@/src/main/scala/demo/Calc.scala" method="sign" start="113" end="119" line="7" branch="false" invocation-count="0" ignored="false">
+</statement>
+                                <statement 
+                                package="demo" class="Calc" class-type="Object" full-class-name="demo.Calc" source="@ROOT@/src/main/scala/demo/Calc.scala" method="sign" start="65" end="70" line="5" branch="false" invocation-count="1" ignored="false">
+</statement>
+                                <statement 
+                                package="demo" class="Calc" class-type="Object" full-class-name="demo.Calc" source="@ROOT@/src/main/scala/demo/Calc.scala" method="sign" start="87" end="119" line="6" branch="true" invocation-count="0" ignored="false">
+</statement>
+                                <statement 
+                                package="demo" class="Calc" class-type="Object" full-class-name="demo.Calc" source="@ROOT@/src/main/scala/demo/Calc.scala" method="sign" start="72" end="77" line="5" branch="true" invocation-count="1" ignored="false">
+</statement>
+                                <statement 
+                                package="demo" class="Calc" class-type="Object" full-class-name="demo.Calc" source="@ROOT@/src/main/scala/demo/Calc.scala" method="sign" start="98" end="103" line="6" branch="true" invocation-count="0" ignored="false">
+</statement>
+                            </statements>
+                        </method>
+                        <method name="demo/Calc/unused" statement-count="2" statements-invoked="0" statement-rate="0.00" branch-rate="0.00">
+                            <statements>
+                                <statement 
+                                package="demo" class="Calc" class-type="Object" full-class-name="demo.Calc" source="@ROOT@/src/main/scala/demo/Calc.scala" method="unused" start="173" end="178" line="11" branch="false" invocation-count="0" ignored="false">
+</statement>
+                                <statement 
+                                package="demo" class="Calc" class-type="Object" full-class-name="demo.Calc" source="@ROOT@/src/main/scala/demo/Calc.scala" method="unused" start="163" end="168" line="10" branch="false" invocation-count="0" ignored="false">
+</statement>
+                            </statements>
+                        </method>
+                    </methods>
+</class>
+            </classes>
+        </package>
+    </packages>
+</scoverage>
