@@ -41,7 +41,8 @@ read (the repository's own design baseline is empty); see the changelog.
   `families`, `family_rows`, `family_python`, `family_python_run` (the family measure over Python), `family_js`, `family_js_run` (over JS/TS/Svelte; node side in `node/js-quality/family_*.js`),
   `mobile_facts`, `shell_measure`, `workflow_runs`, `nosync_measure`, `sleep_rule`.
 - Python gates, each `python3 -m ratchets.<gate> check|update [--root DIR] [--range A..B]...` (exit 0 holds, 1 violation,
-  2 could not measure): `py_types` (strict pyright's annotation debt per file; `pyright_run`, `node/pyright/`), `py_quality` (cognitive, cyclomatic, inner-defs, method-lines, file-lines, clone `copies`,
+  2 could not measure): `py_types` (strict pyright's annotation debt per file; `pyright_run`, `node/pyright/`), `scala_warnings` (a Scala 3
+  compile's lint and WartRemover warnings per kind and file, below), `py_quality` (cognitive, cyclomatic, inner-defs, method-lines, file-lines, clone `copies`,
   import `cycle`; measure `py_measure`, `py_functions`, `py_clones`, `clone_groups`) and `design_check` (the design rules over
   the Python modules: naming, optional booleans, thread locals, effect/state/import-io/mixed, fan-out, data guard, distance;
   measure `design_measure`). Both read the tracked `.py` files under the registry's `python-roots` (`py_sources`), freeze
@@ -119,6 +120,7 @@ Everything repository-specific is a row of the consumer's `ratchets.tsv` at its 
                   python-extensionless       yes: a tracked extension-less file whose `#!` line names python is Python too (default no)
                   python-extra-rows | python-strict-files | pyright-python-env      <command>   opt-in commands, off by default: more quality rows
                   (a consumer's families), files held with no row past a limit, the directory of the python3 pyright resolves imports through
+                  scala-warnings-files | scala-warnings-baseline | scala-warnings-trailer      the Scala warnings gate (below)
     trailer       <Key>  <what it admits>          (beside Coupling, Complexity, Duplication, Length, Typing, Design, Naming)
     plumbing      <path prefix>  <why>
     table         <path>  trailers=Design:k1,k2;kinds=..;limited=yes|no;reason=specific|data-table;key.<kind>=<form>;only-keys.<kind>=..
@@ -227,6 +229,69 @@ differs between sbt 1 and 2). The same source compiles in sbt 1 (Scala 2.12) and
 A source is its path from the build root (absolute when outside it); class files and directories are absolute. Rows keep
 Zinc's own order, which is not stable between compiles: a measure that keeps one of several (a collaborator's example
 implementation) sorts them by class name first.
+
+## Scala warnings (`python/ratchets/scala_warnings.py`, `<configuration> / ratchetsWarnings`)
+
+Stricter Scala checks (scalac's `-W` lints, WartRemover's warts) turned on as WARNINGS in a compile of the consumer's own,
+counted per kind and source file and frozen: a file's row only falls, a file without one gains none. The consumer's everyday
+compile keeps `-Werror` and never sees them: a `lint` configuration compiles the same sources a second time, into its own
+classes and Zinc analysis (both incremental), and `<module> / Lint / ratchetsWarnings` (the export plugin, every module) writes
+what that compile reported, as Zinc recorded it, to `<build root>/target/ratchets/<module id>.lint.warnings.tsv` (Compile's
+own to `<module id>.warnings.tsv`, Test's to `<module id>.test.warnings.tsv`). The worked wiring, run on
+`python/tests/fixtures/scala-warnings/project` (sbt 2.1.2 and 1.13.2, Scala 3.10.1, WartRemover 3.6.3: `compile` passes under
+`-Werror`, the lint compile reports every planted warning):
+
+    // project/plugins.sbt: addSbtPlugin("org.wartremover" % "sbt-wartremover" % "3.6.3") beside the export plugin
+    import ratchets.build.RatchetsExport
+
+    lazy val Lint = config("lint").extend(Compile)
+
+    val lints = Seq("-Wunused:all", "-Wvalue-discard", "-Wnonunit-statement", "-Wsafe-init")
+    val warts = Seq(Wart.OptionPartial, Wart.IterableOps, Wart.TryPartial, Wart.Null, Wart.Var, Wart.Return, Wart.Throw,
+      Wart.AsInstanceOf, Wart.IsInstanceOf, Wart.NonUnitStatements, Wart.StringPlusAny, Wart.DefaultArguments, Wart.Any,
+      Wart.ToString, Wart.PlatformDefault, Wart.Equals)
+
+    lazy val root = (project in file("."))
+      .configs(Lint)
+      .settings(
+        scalacOptions += "-Werror",
+        inConfig(Lint)(Defaults.compileSettings),
+        Lint / sourceDirectories := (Compile / sourceDirectories).value,
+        Lint / unmanagedSourceDirectories := (Compile / unmanagedSourceDirectories).value,
+        Lint / scalacOptions := (Compile / scalacOptions).value.filterNot(_ == "-Werror") ++ lints,
+        Lint / compile / wartremoverWarnings ++= warts,
+        RatchetsExport.warningsIn(Lint)
+      )
+
+then `sbt "Lint/ratchetsWarnings"` and `python3 -m ratchets.scala_warnings check` (`update` records a fall; `warnings` lists
+each warning with its kind). Put the settings on every module that holds production Scala. A switch read from the environment
+at load (`sys.env`) is no substitute: sbt 2's thin client runs the command in a server started earlier, which keeps the
+environment it started with.
+
+The file, written whole by one rename (a reader sees the old or the new one), its rows sorted:
+
+    ratchets-warnings<TAB>1                       first line; the format's version (any other is refused)
+    module<TAB><module id>
+    source<TAB><path>                             each source the compile read, from the build root
+    warning<TAB><path><TAB><line><TAB><message>   each warning: its message's first line, colours stripped, tabs made spaces
+
+A warning's kind comes from its message (Scala 3.10.1's texts), not its diagnostic code: sbt 2 restores a cached compile's warnings
+without the code. Kinds, each with limit 0:
+
+    wart-<name>         a WartRemover wart, its name in kebab case: `[wartremover:OptionPartial]` is `wart-option-partial`,
+                        `AsInstanceOf` `wart-as-instance-of`; every wart WartRemover 3.6.3 has for Scala 3; another (a custom wart) is `wart-other`
+    unused-<choice>     -Wunused by choice: unused-imports, unused-privates, unused-locals, unused-explicits, unused-implicits, unused-patvars
+    value-discard       -Wvalue-discard          nonunit-statement   -Wnonunit-statement
+    safe-init           -Wsafe-init (the initialization checker)
+    scalac-other        any other warning (a deprecation, a pure expression in statement position, ...)
+
+Baseline `scala-warnings-baseline` (default `quality/baselines/scala-warnings.tsv`), rows `<kind><TAB><file><TAB><count>`. The
+files read are `scala-warnings-files` (space-separated globs from the root, default `target/ratchets/*.warnings.tsv`: narrow it
+to `target/ratchets/*.lint.warnings.tsv` when Compile's export is written too). No trailer admits a rise by default;
+`scala-warnings-trailer` names one, the way a consumer freezes the rows of a check it has just turned on. Could not measure
+(exit 2): no file matches, a file of another format or a malformed row, two files that read one source, no source read, or fewer
+sources than `floor<TAB><baseline>:scala-sources<TAB>N`. A compile that fails deletes its warnings file, so a red compile is exit
+2, never yesterday's rows.
 
 ## Parity (`bin/parity`, `python/ratchets/parity.py` and `parity_run.py`)
 
@@ -513,6 +578,16 @@ marked. The page knows no project: everything comes from a local config and from
   The server stops its refresh timer and closes on SIGTERM.
 
 ## Changelog
+### v0.45.0
+
+- NEW, BREAKING: none (additions). `scala_warnings`, the Scala warnings gate: a Scala 3 compile's lint and WartRemover warnings per
+  kind (`wart-<name>` for each of WartRemover 3.6.3's Scala 3 warts, `wart-other`, `unused-imports|privates|locals|explicits|implicits|patvars`,
+  `value-discard`, `nonunit-statement`, `safe-init`, `scalac-other`) and source file, frozen at today's count and only falling
+  (README "Scala warnings"). The export plugin gains `<configuration> / ratchetsWarnings` (Compile and Test on every module;
+  `RatchetsExport.warningsIn(config)` adds it to a consumer's `lint` configuration), writing `<module id>[.<configuration>].warnings.tsv`
+  (format `ratchets-warnings 1`); a failed compile deletes the file. New settings `scala-warnings-files`, `scala-warnings-baseline`,
+  `scala-warnings-trailer`. No consumer's rows or verdicts move: nothing reads the new file until a consumer wires the gate.
+
 ### v0.44.0
 
 - BREAKING: none (additive). `QualityReport` writes eight per-source Scala kinds (`SourceRules`, `CatchAlls`, `DurationLiterals`, `LoopQueries`): `catch-all`,
@@ -520,6 +595,7 @@ marked. The page knows no project: everything comes from a local config and from
   with the `scanned source-rule-sources` floor and `--explain` lines (see "The per-source Scala rules"). A consumer's first `update` freezes today's rows;
   a consumer that cannot cut a site (a composition root's `Await`, a command-line `println`, a pool with a verified shutdown path) adds a dated row to its
   exception table. `SafetyRows.perKind` / `perKindExplained` are the shared rows of several per-source kinds (`PortDecorators` uses them too).
+
 ### v0.43.0
 
 - FIX (a displayed figure changes), web page: FROZEN counted every baseline row, so guard rows held at or under a kind's limit (a `family` kind
