@@ -3,7 +3,7 @@ package ratchets.quality
 /** The tab-separated lines the effect measures read and write: a measure's file whose second-or-later column is a source line
   * number, and the explain file's rows at a source line.
   */
-object TabLines {
+private[quality] object TabLines {
 
   /** The fields of every non-empty line of `lines`, split into at most `limit` fields (`-1`: all), whose column `lineColumn` is a
     * number (a header or a damaged line is left out).

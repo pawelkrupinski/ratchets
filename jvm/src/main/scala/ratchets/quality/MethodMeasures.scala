@@ -85,7 +85,7 @@ object MethodMeasures {
   /** The trees of `parsed`, by path; a source scalameta cannot read fails `measure`, naming every one (a source left out would
     * be a hole in the ratchet).
     */
-  def treesOrFail(measure: String, parsed: Seq[(String, Either[String, Source])]): Seq[(String, Source)] = {
+  private[quality] def treesOrFail(measure: String, parsed: Seq[(String, Either[String, Source])]): Seq[(String, Source)] = {
     val errors = parsed.collect { case (_, Left(error)) => error }
     if (errors.nonEmpty)
       throw new IllegalStateException(s"$measure: cannot parse ${errors.size} source(s):\n${errors.mkString("\n")}")

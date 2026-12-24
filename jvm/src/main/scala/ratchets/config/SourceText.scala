@@ -1,7 +1,7 @@
 package ratchets.config
 
 /** Reading Scala source text as characters, for the measures that blank or mask what is not code. */
-object SourceText {
+private[ratchets] object SourceText {
 
   /** The end (past its closing mark, or the text's end when it never closes) of the block comment starting at `start`; Scala's
     * block comments nest.

@@ -275,7 +275,7 @@ object QualityReport {
   def scalaFiles(directory: Path): List[Path] = filesEnding(directory, ".scala")
 
   /** Every regular file under `directory` whose name ends with `suffix`. */
-  def filesEnding(directory: Path, suffix: String): List[Path] = {
+  private[quality] def filesEnding(directory: Path, suffix: String): List[Path] = {
     val walk = Files.walk(directory)
     try walk.iterator.asScala.filter(p => Files.isRegularFile(p) && p.toString.endsWith(suffix)).toList
     finally walk.close()
