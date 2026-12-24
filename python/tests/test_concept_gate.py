@@ -87,7 +87,7 @@ class Verdicts(ConceptGate):
         self.commit({"src/d.py": renamed(CHECK)}, "the same concept again, renamed")
         code, out = self.gate("update")
         self.assertEqual(1, code, out)
-        self.assertIn("concepts-total py raised 0 -> 2", out)
+        self.assertIn("new duplication in new places", out)
         self.assertNotIn("src/d.py", self.baseline())
 
     def test_no_trailer_admits_a_rise(self) -> None:
@@ -179,6 +179,35 @@ class Verdicts(ConceptGate):
         self.assertIn("concepts-total py 3 -> 2", out)  # a fall, refused only until recorded
         self.assertEqual(0, self.gate("update")[0])
         self.assertIn("concepts\tsrc/c.py\t1\nconcepts\tsrc/helper.py\t1\n", self.baseline())
+
+    def swapped_pair(self) -> str:
+        """The pair a/b fixed, another written in d/e (new files) in one commit: the total holds at 2; returns the commit before."""
+        self.frozen({"src/a.py": CHECK, "src/b.py": renamed(CHECK), "src/o.py": "def one(x):\n    return x\n"})
+        start = self.commit({"src/o.py": "def one(x):\n    return x\n\n"}, "start")
+        self.commit({"src/b.py": "def mean(rows):\n    return len(rows)\n", "src/d.py": OTHER,
+                     "src/e.py": OTHER.replace("total(rows)", "avg(items)").replace("rows", "items").replace("row", "item")},
+                    "fix one pair, add another")
+        return start
+
+    def test_fixing_one_pair_and_adding_another_in_new_files_is_refused(self) -> None:
+        start = self.swapped_pair()
+        code, out = self.gate("check", "--range", f"{start}..HEAD")
+        self.assertEqual(1, code, out)
+        self.assertIn("new duplication in new places", out)
+        self.assertIn("src/d.py:3-4 total ; src/e.py:3-4 avg", out)
+        code, out = self.gate("update")
+        self.assertEqual(1, code, out)
+        self.assertIn("new duplication in new places", out)
+        self.assertNotIn("src/d.py", self.baseline())
+
+    def test_a_split_moving_one_member_into_a_new_file_is_not_new_places(self) -> None:
+        self.frozen({"src/a.py": CHECK + PAD, "src/b.py": renamed(CHECK), "src/o.py": OTHER})
+        start = self.commit({"src/o.py": OTHER + "\n"}, "start")
+        self.commit({"src/a.py": PAD, "src/a_eval.py": CHECK}, "a split")
+        self.held_then_recorded()
+        self.commit({BASELINE: self.baseline()}, "recorded")
+        code, out = self.gate("check", "--range", f"{start}..HEAD")
+        self.assertEqual(0, code, out)
 
     def test_an_unrelated_edit_moves_no_row(self) -> None:
         pair = OTHER.replace("total(rows)", "mean(items)").replace("rows", "items").replace("row", "item")

@@ -79,8 +79,11 @@ read (the repository's own design baseline is empty); see the changelog.
   (every group's member in it; limit 0), frozen in `concept-baseline`: each only holds or falls, no trailer admits a rise, and a refused
   `check` names the files whose `concepts <file>` rows rose. Those per-file rows say where the members are and are never
   judged: every `update` the total allows re-records them, so moving a member to a new or another file, splitting a file
-  or extracting a helper that still matches the copy left passes. Accepted weakness: one commit that removes a duplicate
-  and adds another nets zero and passes. A language joining (named in `concept-languages`, no row of its own yet) is frozen at what
+  or extracting a helper that still matches the copy left passes. A group whose members ALL sit in files the baseline
+  (the `--range` start's for a `check`; before the write for an `update`) holds no row for, in a language it held a total for, is
+  refused even when the total holds: one commit fixing a duplicate cannot add another in new files. A split or an extraction leaves
+  a member in a baselined file and passes. Accepted weakness: a pair moved wholly into new files in one commit is refused too (move
+  one member per commit), and a new duplicate beside a baselined file's member still nets zero. A language joining (named in `concept-languages`, no row of its own yet) is frozen at what
   it measures, as opting in is: `check` refuses its new row until `update` records it, no trailer needed; a v0.39.0 baseline's one
   `concepts-total all` row gives way to the languages' rows in the bump commit's `update`, admitted only while the languages it
   covered (the registry's `concept-languages` at the newest commit holding it) together do not pass it, and a language it did not
@@ -487,6 +490,13 @@ marked. The page knows no project: everything comes from a local config and from
   The server stops its refresh timer and closes on SIGTERM.
 
 ## Changelog
+### Next (v0.42.0)
+
+- BEHAVIOUR CHANGE, concept_gate: a concept group whose members ALL sit in files the baseline holds no row for (the `--range` start's
+  baseline for a `check`; the baseline before the write for an `update`), in a language it held a total for, is refused even when
+  `concepts-total` holds. One commit fixing a duplicate and adding another in new files nets zero and no longer passes. A split or an
+  extraction that leaves a member in a baselined file still passes. Cost: a pair moved wholly into new files in one commit is refused
+  (move one member per commit). Must-match and must-not-match tests in `test_concept_gate.py`.
 ### v0.41.3
 
 - BEHAVIOUR CHANGE, counts may rise (a consumer lane kept helpers at cyclomatic 2 this way, 2026-12-24). Python
