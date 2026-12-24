@@ -152,7 +152,6 @@ object MixedMethods {
       called: Map[(String, Int), Set[String]]): Seq[ThinDispatch.Head] = {
     def effects(from: Int, to: Int): Set[String] =
       (from to to).flatMap(line => called.getOrElse((path, line), Set.empty)).toSet
-    def pure(h: ThinDispatch.Head): Boolean = h.call.forall(name => !effects(h.from, h.to)(name))
     val straight = method.dispatch.filter(_.straight)
     val armLines = straight.flatMap(_.arms).flatMap { case (from, to) => from to to }.toSet
     def interleaved(h: ThinDispatch.Head, earlier: Seq[ThinDispatch.Head]): Boolean = earlier.nonEmpty && {
@@ -161,7 +160,7 @@ object MixedMethods {
     }
     val combining = method.operators.filter(chain => effects(chain.from, chain.to).isEmpty)
     combining ++ straight.zipWithIndex.collect {
-      case (h, i) if pure(h) && h.arms.forall { case (from, to) =>
+      case (h, i) if h.call.forall(name => !effects(h.from, h.to)(name)) && h.arms.forall { case (from, to) =>
             effects(from, to).size <= 1
           } && !interleaved(h, straight.take(i)) =>
         h

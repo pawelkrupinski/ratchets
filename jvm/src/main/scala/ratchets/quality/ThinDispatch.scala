@@ -121,26 +121,6 @@ object ThinDispatch {
     * arm is no such chain: it steers the control flow around the IO.
     */
   def operators(body: Tree): Seq[Head] = {
-    def logical(op: Term.ApplyInfix): Boolean =
-      MethodMeasures.LogicalOperators(op.op.value) && op.argClause.values.size == 1
-    def flatten(t: Term): (Seq[String], Seq[Term]) = t match {
-      case op: Term.ApplyInfix if logical(op) =>
-        val (leftOps, leftOperands) = flatten(op.lhs)
-        val rights = op.argClause.values.map(flatten) // exactly one operand: `logical` holds
-        ((leftOps :+ op.op.value) ++ rights.flatMap(_._1), leftOperands ++ rights.flatMap(_._2))
-      case operand => (Nil, Seq(operand))
-    }
-    def operand(t: Term): Boolean = t match {
-      case u: Term.ApplyUnary => u.op.value == "!" && operand(u.arg)
-      case other              => value(other)
-    }
-    def chain(t: Term): Option[Head] = t match {
-      case op: Term.ApplyInfix if logical(op) =>
-        val (operators, operands) = flatten(op)
-        Option.when(operands.forall(operand))(
-          Head(operators.headOption, t.pos.startLine + 1, t.pos.endLine + 1, Nil, operators.size, straight = true))
-      case _ => None
-    }
     def walk(t: Tree): Seq[Head] =
       (t match {
         case f: Term.Function          => chain(f.body)
@@ -149,6 +129,30 @@ object ThinDispatch {
         case _                         => None
       }).fold(t.children.flatMap(walk))(Seq(_))
     walk(body)
+  }
+
+  private def logical(op: Term.ApplyInfix): Boolean =
+    MethodMeasures.LogicalOperators(op.op.value) && op.argClause.values.size == 1
+
+  private def flatten(t: Term): (Seq[String], Seq[Term]) = t match {
+    case op: Term.ApplyInfix if logical(op) =>
+      val (leftOps, leftOperands) = flatten(op.lhs)
+      val rights = op.argClause.values.map(flatten) // exactly one operand: `logical` holds
+      ((leftOps :+ op.op.value) ++ rights.flatMap(_._1), leftOperands ++ rights.flatMap(_._2))
+    case operand => (Nil, Seq(operand))
+  }
+
+  private def operand(t: Term): Boolean = t match {
+    case u: Term.ApplyUnary => u.op.value == "!" && operand(u.arg)
+    case other              => value(other)
+  }
+
+  private def chain(t: Term): Option[Head] = t match {
+    case op: Term.ApplyInfix if logical(op) =>
+      val (operators, operands) = flatten(op)
+      Option.when(operands.forall(operand))(
+        Head(operators.headOption, t.pos.startLine + 1, t.pos.endLine + 1, Nil, operators.size, straight = true))
+    case _ => None
   }
 
   /** Whether an arm holds no computation: values, calls over values and vals naming one, one after another (a log line
