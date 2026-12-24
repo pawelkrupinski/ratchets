@@ -225,6 +225,34 @@ class Wiring(unittest.TestCase):
         self.assertEqual([["m0.py:Shell.run", "m1.py:Probe.run"]],
                          matched(CHECKED_FORWARD, CHECKED_FORWARD.replace("Shell", "Probe").replace("command", "argv")))
 
+# two scripts sharing only two type aliases (34 tokens, under a fragment) and the entry guard: the guard is the same line in every
+# script, no concept, so the run it would lengthen to 46 tokens is not one
+ALIASES = '''
+Capture = Callable[[Sequence[str], Mapping[str, str]], Tuple[int, str]]  # argv, extra environment -> (status, stdout)
+Stream = Callable[[Sequence[str], Mapping[str, str]], int]  # the same, its output left in the log: the status
+'''
+GUARD = '''
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
+'''
+FIRST_SCRIPT = 'TOOLS = ["a.sh", "b.sh"]\n' + ALIASES + GUARD
+SECOND_SCRIPT = 'CHECK = os.path.join(HERE, "check.sh")\nJFR = os.path.join(HERE, "jfr.sh")\n' + ALIASES + GUARD
+# the same guard holding logic (a loop over the arguments) is script logic: the same run is a concept
+LOOPING_GUARD = '''
+if __name__ == "__main__":
+    for argument in sys.argv[1:]:
+        main(argument)
+'''
+
+
+class EntryGuard(unittest.TestCase):
+    def test_the_guard_calling_main_lengthens_no_run(self) -> None:
+        self.assertEqual([], matched(FIRST_SCRIPT, SECOND_SCRIPT))
+
+    def test_a_guard_holding_logic_is_a_concept(self) -> None:
+        self.assertEqual([["m0.py:<module>", "m1.py:<module>"]],
+                         matched(FIRST_SCRIPT.replace(GUARD, LOOPING_GUARD), SECOND_SCRIPT.replace(GUARD, LOOPING_GUARD)))
+
 
 if __name__ == "__main__":
     unittest.main()
