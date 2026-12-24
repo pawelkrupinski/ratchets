@@ -15,6 +15,12 @@ SYMMETRIC = (ast.Eq, ast.NotEq, ast.Is, ast.IsNot)
 LOGIC = (ast.If, ast.IfExp, ast.For, ast.AsyncFor, ast.While, ast.Try, ast.Match, ast.comprehension, ast.BoolOp, ast.BinOp,
          ast.Compare, ast.Subscript)  # a decision, a loop or a computation: a list of calls alone (a parser's arguments) is a table
 Token = Tuple[str, int]
+# path arithmetic: what works out a path from the script's own (`__file__`) and literals alone, locating the script, no concept
+PATH_CALLS = frozenset({"os.path.dirname", "os.path.abspath", "os.path.realpath", "os.path.normpath", "os.path.join", "os.fspath",
+                        "Path", "pathlib.Path", "str"})
+PATH_METHODS = frozenset({"resolve", "absolute"})
+PATH_MEMBERS = frozenset({"parent", "parents"})
+SCRIPT_PATH = "script-path"  # the one token a located path is in a shape
 
 
 def bound_name(node: ast.AST, holder: ast.AST) -> Optional[str]:
@@ -35,6 +41,42 @@ def bound_name(node: ast.AST, holder: ast.AST) -> Optional[str]:
 def bound_names(holder: ast.AST) -> Set[str]:
     """The names a def (or a module's script statements) binds anywhere in it, its inner defs' parameters too."""
     return {name for node in ast.walk(holder) for name in [bound_name(node, holder)] if name is not None}
+
+
+def dotted_name(node: ast.expr) -> Optional[str]:
+    """`a.b.c` of a chain of attributes on a name; else none."""
+    parts: List[str] = []
+    while isinstance(node, ast.Attribute):
+        parts.append(node.attr)
+        node = node.value
+    return ".".join([node.id, *reversed(parts)]) if isinstance(node, ast.Name) else None
+
+
+def path_arithmetic(node: ast.expr, known: Set[str]) -> bool:
+    """Whether an expression is path arithmetic over `__file__`, the `known` located constants and literals alone: os.path's
+    and pathlib's joins, parents and resolutions, `/`, `str()`."""
+    if isinstance(node, ast.Name):
+        return node.id == "__file__" or node.id in known
+    if isinstance(node, ast.Constant):
+        return isinstance(node.value, (str, int)) and not isinstance(node.value, bool)
+    if isinstance(node, ast.Call):
+        callee = node.func
+        through = (dotted_name(callee) in PATH_CALLS
+                   or isinstance(callee, ast.Attribute) and callee.attr in PATH_METHODS and path_arithmetic(callee.value, known))
+        return through and not node.keywords and all(path_arithmetic(a, known) for a in node.args)
+    if isinstance(node, ast.Attribute):
+        return node.attr in PATH_MEMBERS and path_arithmetic(node.value, known)
+    if isinstance(node, ast.Subscript):
+        return path_arithmetic(node.value, known) and path_arithmetic(node.slice, known)
+    if isinstance(node, ast.BinOp) and isinstance(node.op, (ast.Div, ast.Add)):
+        return path_arithmetic(node.left, known) and path_arithmetic(node.right, known)
+    return False
+
+
+def locates(node: ast.expr, known: Set[str]) -> bool:
+    """Whether an expression locates the script: path arithmetic reading `__file__` or a located constant (not literals alone)."""
+    reads = any(isinstance(n, ast.Name) and (n.id == "__file__" or n.id in known) for n in ast.walk(node))
+    return reads and path_arithmetic(node, known)
 
 
 class Shaper:
@@ -71,6 +113,9 @@ class Shaper:
 
     def tokens(self, node: ast.AST, line: int) -> Iterator[Token]:
         line = getattr(node, "lineno", line)
+        if isinstance(node, (ast.Call, ast.Attribute, ast.Subscript, ast.BinOp)) and locates(node, set()):
+            yield SCRIPT_PATH, line  # the script's own location, however it is worked out, is one thing
+            return
         leaf = self.leaf(node)
         if leaf is not None:
             yield leaf, line
@@ -186,10 +231,24 @@ def is_bootstrap(statement: ast.stmt) -> bool:
     return is_path_edit(statement) or is_docstring(statement)
 
 
+def located_constants(tree: ast.Module) -> Set[int]:
+    """The ids of a module's constants that only locate the script (`HERE = os.path.dirname(os.path.abspath(__file__))`, `ROOT =
+    Path(__file__).resolve().parents[1]`, `DATA = os.path.join(ROOT, "data")`): header, no logic."""
+    known: Set[str] = set()
+    found: Set[int] = set()
+    for statement in tree.body:
+        if (isinstance(statement, ast.Assign) and len(statement.targets) == 1 and isinstance(statement.targets[0], ast.Name)
+                and locates(statement.value, known)):
+            known.add(statement.targets[0].id)
+            found.add(id(statement))
+    return found
+
+
 def script_unit(path: str, tree: ast.Module) -> Optional[Unit]:
-    """A module's own statements as one unit (MODULE): a script's logic written at the top level, its header left out. It holds
-    no def (the defs are units of their own); none when no statement is left."""
-    body = [statement for statement in tree.body if not is_bootstrap(statement)]
+    """A module's own statements as one unit (MODULE): a script's logic written at the top level, its header (and the constants
+    locating the script) left out. It holds no def (the defs are units of their own); none when no statement is left."""
+    located = located_constants(tree)
+    body = [statement for statement in tree.body if not is_bootstrap(statement) and id(statement) not in located]
     if not body:
         return None
     holder = ast.Module(body=body, type_ignores=[])

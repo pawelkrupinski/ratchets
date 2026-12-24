@@ -141,6 +141,18 @@ for plugin in sorted(os.listdir(PLUGINS)):
         loaded.append(plugin)
 '''
 
+# the checkout found by walking up from the script: path arithmetic with a loop and a decision, still a concept
+CHECKOUT = '''
+def checkout_root():
+    here = os.path.dirname(os.path.abspath(__file__))
+    while not os.path.exists(os.path.join(here, ".git")):
+        parent = os.path.dirname(here)
+        if parent == here:
+            raise SystemExit("not inside a checkout")
+        here = parent
+    return here
+'''
+
 # the same argument-parser scaffold in two programs: calls alone, alike with their literals (a table of calls is one concept
 # only when it passes the same literals)
 SCAFFOLD = '''
@@ -196,6 +208,10 @@ class MustMatch(unittest.TestCase):
     def test_a_top_level_loop_editing_the_path_is_logic(self) -> None:
         [group] = found(PLUGINS, PLUGINS.replace("plugin", "extension").replace("folder", "place"))
         self.assertEqual(["m0.py:<module>", "m1.py:<module>"], names(group))
+
+    def test_a_walk_up_from_the_script_is_a_concept(self) -> None:
+        [group] = found(CHECKOUT, CHECKOUT.replace("here", "place").replace("checkout_root", "repository"))
+        self.assertEqual(["m0.py:checkout_root", "m1.py:repository"], names(group))
 
     def test_a_scaffold_of_calls_with_the_same_literals(self) -> None:
         [group] = found(SCAFFOLD, re.sub(r"\bparser\b", "cli", SCAFFOLD).replace("commands", "verbs"))
@@ -255,6 +271,34 @@ if os.path.dirname(__file__) not in sys.path:
 sys.path += [os.path.join(os.path.dirname(__file__), "lib"), os.path.join(os.path.dirname(__file__), "ci")]
 from shared import paths  # noqa: E402
 '''
+# a script's own location, worked out by path arithmetic from `__file__` alone: at the top level a header constant, inside a
+# function (an option's default) one token, so two programs alike only there do not match
+LOCATED = '''
+import os
+import sys
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.dirname(HERE))
+SOURCE = os.path.join(ROOT, "data", "rows.tsv")
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
+'''
+LOCATED_DEFAULT_A = '''
+def main(argv):
+    parser = argparse.ArgumentParser(description="Lists the rows.")
+    parser.add_argument("--root", default=os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+    args = parser.parse_args(argv)
+    return listed(args.root)
+'''
+LOCATED_DEFAULT_B = '''
+def main(argv):
+    cli = argparse.ArgumentParser(description=DOC)
+    cli.add_argument("--root", default=os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+    options = cli.parse_args(argv)
+    try:
+        return checked(options.root, Files.here())
+    except Unreadable as error:
+        return failed(error)
+'''
 TABLE_A = '''
 def add_status(commands):
     status = commands.add_parser("status", help="the current holder and since when")
@@ -302,6 +346,10 @@ class MustNotMatch(unittest.TestCase):
     def test_every_form_of_a_path_edit_is_header(self) -> None:
         self.assertEqual([], [names(g) for g in found(SLICED_HEADER, SLICED_HEADER.replace('"lib"', '"tools"'))])
         self.assertEqual([], [names(g) for g in found(GUARDED_HEADER, GUARDED_HEADER.replace('"ci"', '"bin"'))])
+
+    def test_the_scripts_own_location_is_no_concept(self) -> None:
+        self.assertEqual([], [names(g) for g in found(LOCATED, LOCATED.replace("HERE", "BIN").replace('"data"', '"lib"'))])
+        self.assertEqual([], [names(g) for g in found(LOCATED_DEFAULT_A, LOCATED_DEFAULT_B)])
 
     def test_two_tables_of_calls_passing_other_literals(self) -> None:
         self.assertEqual([], found(TABLE_A, TABLE_B))
