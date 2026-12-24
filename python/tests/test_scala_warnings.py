@@ -26,6 +26,15 @@ def captured() -> str:
         return handle.read()
 
 
+CAPTURE = captured()
+
+
+def planted(text: str, rows: Tuple[str, ...], drop: str) -> str:
+    """`text` with `rows` added and the warning row holding `drop` taken out."""
+    kept = [line for line in text.splitlines() if not (drop and line.startswith("warning\t") and drop in line)]
+    return "".join(line + "\n" for line in kept + list(rows))
+
+
 def warnings_file(*rows: str, sources: Tuple[str, ...] = ("a.scala",)) -> str:
     return "".join(line + "\n" for line in (scala_warnings.FORMAT, "module\tm", *(f"source\t{s}" for s in sources), *rows))
 
@@ -63,7 +72,7 @@ class Kinds(unittest.TestCase):
 
 class Format(unittest.TestCase):
     def test_the_real_capture_reads_every_kind_the_fixture_planted_one_each(self) -> None:
-        export = scala_warnings.parsed(CAPTURED, captured())
+        export = scala_warnings.parsed(CAPTURED, CAPTURE)
         self.assertEqual(("src/main/scala/demo/Clean.scala", DEMO), export.sources)
         kinds = sorted(w.kind for w in export.warnings)
         planted = ["nonunit-statement", "safe-init", "unused-imports", "unused-locals", "unused-privates", "value-discard",
@@ -107,7 +116,7 @@ class WarningsGate(ScratchRepositoryCase):
     def setUp(self) -> None:
         super().setUp()
         self.commit({"ratchets.tsv": REGISTRY + self.registry_extra, "README": "x"}, "registry")
-        self.write(CAPTURED, captured())
+        self.write(CAPTURED, CAPTURE)
         self.assertEqual(0, self.run_gate("update")[0])
         self.base = self.commit({BASELINE: self.text(BASELINE)}, "baseline")
 
@@ -125,8 +134,7 @@ class WarningsGate(ScratchRepositoryCase):
 
     def plant(self, *rows: str, drop: str = "") -> None:
         """The capture with `rows` added and the warning row holding `drop` taken out."""
-        kept = [line for line in captured().splitlines() if not (drop and line.startswith("warning\t") and drop in line)]
-        self.write(CAPTURED, "".join(line + "\n" for line in kept + list(rows)))
+        self.write(CAPTURED, planted(CAPTURE, rows, drop))
 
 
 class Verdicts(WarningsGate):
@@ -207,7 +215,7 @@ class CouldNotMeasure(WarningsGate):
         self.assertIn("no warnings file matches `target/ratchets/*.warnings.tsv`", out)
 
     def test_a_second_file_reading_the_same_sources_is_could_not_measure(self) -> None:
-        self.write("target/ratchets/root.warnings.tsv", captured())
+        self.write("target/ratchets/root.warnings.tsv", CAPTURE)
         code, out = self.run_gate("check")
         self.assertEqual(2, code, out)
         self.assertIn("2 sources read by two warnings files", out)

@@ -36,7 +36,7 @@ import re
 import sys
 from collections import Counter
 from dataclasses import dataclass
-from typing import Callable, Dict, List, Mapping, Tuple
+from typing import Callable, Dict, List, Mapping, Optional, Tuple, Union
 
 from ratchets import baseline_ratchet
 from ratchets import config
@@ -123,24 +123,32 @@ class Export:
     warnings: Tuple[Warning, ...]
 
 
+def checked_lines(path: str, text: str) -> List[str]:
+    """The rows after the format line; ValueError (could not measure) for an empty file or another format."""
+    lines = text.splitlines()
+    if not lines:
+        raise ValueError(f"{path} is empty")
+    if lines[0] != FORMAT:
+        raise ValueError(f"{path}: not a warnings file of this library's (first line {lines[0]!r} is not {FORMAT!r})")
+    return lines[1:]
+
+
+def row_of(path: str, number: int, line: str) -> Optional[Union[str, Warning]]:
+    """A row's source (a str) or warning, None for the module row; ValueError for a malformed row."""
+    cells = line.split("\t")
+    if cells[0] == "module" and len(cells) == 2:
+        return None
+    if cells[0] == "source" and len(cells) == 2 and cells[1]:
+        return cells[1]
+    if cells[0] == "warning" and len(cells) == 4 and cells[1] and cells[2].isdigit():
+        return Warning(cells[1], int(cells[2]), cells[3])
+    raise ValueError(f"{path}:{number}: a malformed row {line!r}")
+
+
 def parsed(path: str, text: str) -> Export:
     """A warnings file's sources and warnings; ValueError (could not measure) for another format or a malformed row."""
-    lines = text.splitlines()
-    if not lines or lines[0] != FORMAT:
-        raise ValueError(f"{path}: not a warnings file of this library's (first line {lines[0]!r} is not {FORMAT!r})" if lines else f"{path} is empty")
-    sources: List[str] = []
-    warnings: List[Warning] = []
-    for number, line in enumerate(lines[1:], start=2):
-        cells = line.split("\t")
-        if cells[0] == "module" and len(cells) == 2:
-            continue
-        if cells[0] == "source" and len(cells) == 2 and cells[1]:
-            sources.append(cells[1])
-        elif cells[0] == "warning" and len(cells) == 4 and cells[1] and cells[2].isdigit():
-            warnings.append(Warning(cells[1], int(cells[2]), cells[3]))
-        else:
-            raise ValueError(f"{path}:{number}: a malformed row {line!r}")
-    return Export(path, tuple(sources), tuple(warnings))
+    rows = [row_of(path, number, line) for number, line in enumerate(checked_lines(path, text), start=2)]
+    return Export(path, tuple(r for r in rows if isinstance(r, str)), tuple(r for r in rows if isinstance(r, Warning)))
 
 
 def overlapping(exports: List[Export]) -> List[str]:
