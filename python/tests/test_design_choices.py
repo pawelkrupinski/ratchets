@@ -7,7 +7,9 @@ reading, in every language that has the shape --
   2  (Python and JS only) a `for` whose body is ONE call on the loop variable is no decision, over a value reaching no effect; a
      guard in its body, a second statement, or a value read from IO keeps it one
   3  `map` / `filter` / `next(filter(...))` / `any` / `all`, and JS `.map` / `.filter` / `.find` / `.some` / `.every` /
-     `.forEach`, count the loop and condition they stand for when their function reaches an effect; over a pure function, none
+     `.forEach`, count the loop and condition they stand for when their function reaches an effect; over a pure function, none.
+     Python's lazy spellings (`next(filter(None, map(read, xs)), None)`, `any(map(functools.partial(io, a), xs))`,
+     `any(itertools.starmap(...))`, `filter(pred, read(p))`) score as the `for ... if` they replace
   4  a module-level `functools` cache on a function reaching an effect (its own body's, a same-file helper's or a measured file's it calls through an import) is module `state`;
      one on a pure function is not
 
@@ -26,7 +28,9 @@ from test_mobile_facts import RULES as MOBILE_RULES
 from test_mobile_facts import kotlin, swift
 
 PYTHON = """import functools
+import itertools
 import subprocess
+from functools import partial
 
 
 def probe(x):
@@ -201,6 +205,76 @@ def io_any(argv):
 def io_map(argv):
     found = list(map(lambda a: probe(a) or a, argv))
     return subprocess.run(found)
+
+
+def run_pair(a, x):
+    return subprocess.run([a, x])
+
+
+def first_answer_loop(xs):
+    for x in xs:
+        answer = probe(x)
+        if answer:
+            return answer
+    return None
+
+
+def first_answer_lazy(xs):
+    return next(filter(None, map(probe, xs)), None)
+
+
+def any_answer_loop(a, xs):
+    for x in xs:
+        if run_pair(a, x):
+            return True
+    return False
+
+
+def any_answer_partial(a, xs):
+    return any(map(functools.partial(run_pair, a), xs))
+
+
+def any_answer_imported_partial(a, xs):
+    return any(map(partial(run_pair, a), xs))
+
+
+def any_pair_loop(pairs):
+    for a, x in pairs:
+        if run_pair(a, x):
+            return True
+    return False
+
+
+def any_pair_starmap(pairs):
+    return any(itertools.starmap(functools.partial(run_pair), pairs))
+
+
+def digits_of_io_loop(path):
+    found = []
+    for line in probe(path):
+        if line.isdigit():
+            found.append(line)
+    return found
+
+
+def digits_of_io(path):
+    return list(filter(str.isdigit, probe(path)))
+
+
+def pure_lazy_forms(names, flag):
+    if flag:
+        return None
+    subprocess.run(names)
+    digits = sorted(filter(str.isdigit, names))
+    upper = any(map(str.isupper, names))
+    first = next(filter(None, map(str.strip, names)), None)
+    return digits, upper, first
+
+
+def plain_io_map(xs, flag):
+    if flag:
+        return None
+    return list(map(functools.partial(run_pair, "a"), xs))
 """
 
 CACHED_IO = """import functools
@@ -298,6 +372,24 @@ class PythonChoicesTest(unittest.TestCase):
         self.assertEqual(3, rows.get(("mixed", "tools/c.py:io_filter")))
         self.assertEqual(4, rows.get(("mixed", "tools/c.py:io_any")))
         self.assertEqual(3, rows.get(("mixed", "tools/c.py:io_map")))
+
+    def test_3_a_lazy_higher_order_form_over_io_scores_as_the_loop_it_replaces(self) -> None:
+        rows = python_rows()
+        for loop, lazy in (("first_answer_loop", "first_answer_lazy"), ("any_answer_loop", "any_answer_partial"),
+                           ("any_answer_loop", "any_answer_imported_partial"), ("any_pair_loop", "any_pair_starmap"),
+                           ("digits_of_io_loop", "digits_of_io")):
+            self.assertEqual(3, rows.get(("mixed", f"tools/c.py:{loop}")), loop)
+            self.assertEqual(3, rows.get(("mixed", f"tools/c.py:{lazy}")), lazy)
+
+    def test_3_a_pure_predicate_over_plain_data_and_an_unstopped_single_call_map_stay_free(self) -> None:
+        rows = python_rows()
+        self.assertNotIn(("mixed", "tools/c.py:pure_lazy_forms"), rows)  # its `if` alone: 2, below the cut
+        self.assertNotIn(("mixed", "tools/c.py:plain_io_map"), rows)  # `for x in xs: run_pair("a", x)`, the single-call loop
+
+    def test_3_a_function_handed_to_a_higher_order_call_is_called_for_reach(self) -> None:
+        facts = {f.name: f for f in py("tools/c.py", PYTHON).functions}
+        self.assertIn("probe", facts["first_answer_lazy"].local_calls)
+        self.assertIn("run_pair", facts["any_pair_starmap"].local_calls)
 
     def test_4_a_module_cache_on_io_is_state_one_on_a_pure_function_is_not(self) -> None:
         io_rows = kinds(design_lint.rows([py("tools/home.py", CACHED_IO)], EXTRA))
