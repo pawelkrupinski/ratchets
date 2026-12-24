@@ -3,7 +3,9 @@
 #   limit <kind> <value>   a key without a row stays at or below it (a limit is never raised)
 #   scanned <name> <n>     how many sources the measure read (its vacuity floor)
 
+limit	await-unsafe	0
 limit	boolean-parameter	0
+limit	catch-all	0
 limit	clock-reads	1
 limit	clone-tokens	50
 limit	cognitive	10
@@ -17,16 +19,22 @@ limit	family-concepts	0
 limit	family-drift	0
 limit	family-over-limit	0
 limit	file-lines	500
+limit	impl-suffix	0
 limit	inner-defs	2
 limit	json-cursor	0
 limit	list-append	0
 limit	list-empty	0
+limit	loop-query	0
+limit	magic-duration	0
 limit	method-lines	50
 limit	mixed	0
 limit	optional-boolean	0
 limit	parameters	6
 limit	partial-call	0
 limit	point-marker	0
+limit	pool-creation	0
+limit	println	0
+limit	raw-sql	0
 limit	repeat-reads	1
 limit	string-id	0
 limit	swallowed-error	0

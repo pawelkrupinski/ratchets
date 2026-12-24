@@ -498,6 +498,8 @@ jvm ratchets.config.ParametersRule.Dependencies case
 jvm ratchets.config.TsvRows object
 jvm ratchets.config.TsvRows.numbered(lines: Seq[String]): Seq[(Seq[String], Int)]
 jvm ratchets.config.TsvRows.of(lines: Seq[String]): Seq[Seq[String]]
+jvm ratchets.quality.CatchAlls object
+jvm ratchets.quality.CatchAlls.of(tree: Tree): Seq[Safety.Finding]
 jvm ratchets.quality.Clones object
 jvm ratchets.quality.Clones.Copy case class
 jvm ratchets.quality.Clones.Copy.<init>(path: String, startLine: Int, endLine: Int, startColumn: Int, endColumn: Int)
@@ -538,6 +540,8 @@ jvm ratchets.quality.DataTables.Verdict.lines: Int
 jvm ratchets.quality.DataTables.declared(root: Path): Set[String]
 jvm ratchets.quality.DataTables.of(path: String, text: String, keys: Set[String]): Seq[Verdict]
 jvm ratchets.quality.DataTables.offence(rhs: Tree): Option[Int]
+jvm ratchets.quality.DurationLiterals object
+jvm ratchets.quality.DurationLiterals.of(tree: Tree): Seq[Safety.Finding]
 jvm ratchets.quality.EffectMeasures case class
 jvm ratchets.quality.EffectMeasures object
 jvm ratchets.quality.EffectMeasures.<init>(rows: Seq[String], explained: Seq[String], report: Seq[String])
@@ -696,6 +700,8 @@ jvm ratchets.quality.ListEmpties object
 jvm ratchets.quality.ListEmpties.explained(hits: Seq[Hit]): Seq[String]
 jvm ratchets.quality.ListEmpties.of(sources: Seq[(String, String)]): Seq[Hit]
 jvm ratchets.quality.ListEmpties.rows(sources: Int, hits: Seq[Hit]): Seq[String]
+jvm ratchets.quality.LoopQueries object
+jvm ratchets.quality.LoopQueries.of(tree: Tree): Seq[Safety.Finding]
 jvm ratchets.quality.MethodMeasures object
 jvm ratchets.quality.MethodMeasures.Decision case class
 jvm ratchets.quality.MethodMeasures.Decision.<init>(line: Int, what: String)
@@ -869,6 +875,8 @@ jvm ratchets.quality.SafetyRows.Limits: Seq[(String, Int)]
 jvm ratchets.quality.SafetyRows.ParameterLimit: Int
 jvm ratchets.quality.SafetyRows.counted(m: QualityReport.Measurement): Seq[Counted]
 jvm ratchets.quality.SafetyRows.explained(m: QualityReport.Measurement): Seq[String]
+jvm ratchets.quality.SafetyRows.perKind(kinds: Seq[String], found: Map[String, Map[String, Seq[Safety.Finding]]]): Seq[String]
+jvm ratchets.quality.SafetyRows.perKindExplained(kinds: Seq[String], found: Map[String, Map[String, Seq[Safety.Finding]]]): Seq[String]
 jvm ratchets.quality.SafetyRows.perSource(kind: String, found: Map[String, Seq[Safety.Finding]]): Seq[String]
 jvm ratchets.quality.SafetyRows.perSourceExplained(kind: String, found: Map[String, Seq[Safety.Finding]]): Seq[String]
 jvm ratchets.quality.SafetyRows.rows(m: QualityReport.Measurement): Seq[String]
@@ -878,6 +886,11 @@ jvm ratchets.quality.SourceHits.Hit.<init>(path: String, line: Int, written: Str
 jvm ratchets.quality.SourceHits.countRows(measure: String, hits: Seq[Hit]): Seq[String]
 jvm ratchets.quality.SourceHits.explained(measure: String, hits: Seq[Hit]): Seq[String]
 jvm ratchets.quality.SourceHits.in(measure: String, sources: Seq[(String, String)])(find: (String, Tree) => Seq[Hit]): Seq[Hit]
+jvm ratchets.quality.SourceRules object
+jvm ratchets.quality.SourceRules.Kinds: Seq[String]
+jvm ratchets.quality.SourceRules.explained(found: Map[String, Map[String, Seq[Safety.Finding]]]): Seq[String]
+jvm ratchets.quality.SourceRules.of(trees: Map[String, Tree]): Map[String, Map[String, Seq[Safety.Finding]]]
+jvm ratchets.quality.SourceRules.rows(sources: Int, found: Map[String, Map[String, Seq[Safety.Finding]]]): Seq[String]
 jvm ratchets.quality.TestCloneText object
 jvm ratchets.quality.TestCloneText.Code class
 jvm ratchets.quality.TestCloneText.Code object
