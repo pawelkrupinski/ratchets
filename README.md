@@ -71,7 +71,9 @@ read (the repository's own design baseline is empty); see the changelog.
   with the same literals; inside any function, two or more consecutive bare calls of one receiver's one method -- `parser.add_argument(...)`
   rows -- are such a table and keep their literals' texts, so two mains adding other options do not match for their scaffold), two whose shapes are 85 % alike or more (difflib, no junk heuristic; candidates through a shared
   8-token window held by at most 40 units; sizes within 80 %), and (`concept_fragments`) a run of 35+ shape tokens two units
-  share wherever it sits, names blinded, literals kept; a function needs 40 shape tokens and 2 statements; a pair inside an
+  share wherever it sits, names blinded, literals kept; a function needs 40 shape tokens and 2 statements;
+  a Python method that only stores values holding no logic into its receiver's fields (a constructor keeping its collaborators) is
+  wiring, no unit; a pair inside an
   already-found pair is that pair. The verdict is one row a language, `concepts-total <language>`
   (every group's member in it; limit 0), frozen in `concept-baseline`: each only holds or falls, no trailer admits a rise, and a refused
   `check` names the files whose `concepts <file>` rows rose. Those per-file rows say where the members are and are never

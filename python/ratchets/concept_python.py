@@ -251,6 +251,22 @@ def function_unit(path: str, qualified: str, function: FunctionNode) -> Unit:
     return unit_of(path, qualified, function, body, arguments.posonlyargs + arguments.args + arguments.kwonlyargs)  # type: ignore[arg-type]
 
 
+def is_store(statement: ast.stmt, receiver: str) -> bool:
+    """`self.x = <a value holding no logic>`: a store into the receiver's own field."""
+    targets = statement.targets if isinstance(statement, ast.Assign) else [statement.target] if isinstance(statement, ast.AnnAssign) else []
+    value = getattr(statement, "value", None)
+    return (bool(targets) and value is not None and not any(isinstance(n, LOGIC) for n in ast.walk(value))
+            and all(isinstance(t, ast.Attribute) and isinstance(t.value, ast.Name) and t.value.id == receiver for t in targets))
+
+
+def is_wiring(function: FunctionNode) -> bool:
+    """A method whose body only stores values into its receiver's fields (a constructor keeping its collaborators): wiring, no
+    concept, so no unit."""
+    parameters = function.args.posonlyargs + function.args.args
+    body = [statement for statement in function.body if not is_docstring(statement)]
+    return bool(parameters) and bool(body) and all(is_store(statement, parameters[0].arg) for statement in body)
+
+
 def is_sys_path(node: ast.expr) -> bool:
     """`sys.path`, or a slice or item of it."""
     if isinstance(node, ast.Subscript):
@@ -321,6 +337,7 @@ def units(path: str, source: str) -> List[Unit]:
     try:
         tree = ast.parse(source)
         script = script_unit(path, tree)
-        return [function_unit(path, name, function) for name, function in defs_of(tree, "")] + ([script] if script else [])
+        return ([function_unit(path, name, function) for name, function in defs_of(tree, "") if not is_wiring(function)]
+                + ([script] if script else []))
     except (SyntaxError, ValueError, RecursionError) as error:
         raise ValueError(f"{path}: could not read its concept units: {type(error).__name__}: {error}") from None

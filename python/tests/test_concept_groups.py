@@ -153,6 +153,20 @@ def checkout_root():
     return here
 '''
 
+# a constructor that checks what it stores: logic beyond the stores, a concept again
+CHECKED_STORES = '''
+class Judge:
+    def __init__(self, root, country, out, env, runner, files):
+        if not files.is_dir(root):
+            raise ValueError(f"no checkout at {root}")
+        self.files = files
+        self.root = root
+        self.country = country.lower()
+        self.out = out
+        self.env = env
+        self.runner = runner
+'''
+
 # the same argument-parser scaffold in two programs: calls alone, alike with their literals (a table of calls is one concept
 # only when it passes the same literals)
 SCAFFOLD = '''
@@ -217,6 +231,10 @@ class MustMatch(unittest.TestCase):
         renamed = MAIN_A.replace("parser", "cli").replace("args", "options").replace("report", "summary")
         [group] = found(MAIN_A, renamed.replace("print(summary)", "print(summary.strip())"))
         self.assertEqual(["m0.py:main", "m1.py:main"], names(group))
+
+    def test_a_constructor_checking_what_it_stores(self) -> None:
+        [group] = found(CHECKED_STORES, CHECKED_STORES.replace("Judge", "Replayer").replace("runner", "processes"))
+        self.assertEqual(["m0.py:Judge.__init__", "m1.py:Replayer.__init__"], names(group))
 
     def test_a_scaffold_of_calls_with_the_same_literals(self) -> None:
         [group] = found(SCAFFOLD, re.sub(r"\bparser\b", "cli", SCAFFOLD).replace("commands", "verbs"))
@@ -335,6 +353,32 @@ def main(argv=None):
     print(render(rows, options.json))
     return 0
 '''
+# two constructors that only store their collaborators (one field worked out by a call): wiring, no concept
+STORES_A = '''
+class Judge:
+    def __init__(self, root, country, out, env, runner, actions, files):
+        self.files = files
+        self.root = root
+        self.country = country
+        self.out = out
+        self.env = env
+        self.runner = runner
+        self.actions = actions
+        self.fixtures = os.path.join(root, "test/fixtures")
+'''
+STORES_B = '''
+class Replayer:
+    def __init__(self, root, country, heap, out, env, processes, files):
+        self.files = files
+        self.root = root
+        self.country = country
+        self.heap = heap
+        self.out = out
+        self.env = env
+        self.processes = processes
+        self.fixtures = os.path.join(root, "test/fixtures")
+        self.code = 0
+'''
 TABLE_A = '''
 def add_status(commands):
     status = commands.add_parser("status", help="the current holder and since when")
@@ -389,6 +433,9 @@ class MustNotMatch(unittest.TestCase):
 
     def test_two_mains_adding_other_options(self) -> None:
         self.assertEqual([], [names(g) for g in found(MAIN_A, MAIN_B)])
+
+    def test_two_constructors_storing_their_collaborators(self) -> None:
+        self.assertEqual([], [names(g) for g in found(STORES_A, STORES_B)])
 
     def test_two_tables_of_calls_passing_other_literals(self) -> None:
         self.assertEqual([], found(TABLE_A, TABLE_B))
