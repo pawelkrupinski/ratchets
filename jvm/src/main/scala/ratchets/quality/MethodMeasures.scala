@@ -29,8 +29,8 @@ import scala.meta.tokens.Token
   * call graph is out of a parser's reach.
   *
   * Cyclomatic complexity: 1, plus one for each `if`, loop, `for`, `case` of a match, partial function or catch (a last
-  * unguarded `case _ =>` is the default branch and adds none, as Java's `default:`), `case` or `for` guard, and `&&` /
-  * `||`.
+  * unguarded `case _ =>` is the default branch and adds none, as Java's `default:`; nor does a partial function's ONE
+  * unguarded irrefutable case, `{ case (a, b) => ... }`, the only path), `case` or `for` guard, and `&&` / `||`.
   *
   * Adapted from the earlier standalone quality module (2026-11-20).
   */
@@ -61,8 +61,9 @@ object MethodMeasures {
     * function, `{ case (a, b) => ... }`, which takes a value apart and decides nothing, `sequencing for`: a `for ...
     * yield` over an effect, `for over an option`, `type test case` and `second of two cases`: a two-arm match's else,
     * MixedDecisions) -- what bin/ratchet-explain lists for a `mixed` row. A method's cyclomatic complexity is 1 plus
-    * their count (the sql predicates and the last five included, so the complexity ratchet's rows are as before; the
-    * `mixed` measure leaves them out, MixedMethods.counted).
+    * their count, a destructuring case left out (one path: it decides nothing, as a last `case _` adds none; v0.41.0),
+    * the sql predicates and the last four included, so the complexity ratchet's rows are as before; the `mixed` measure
+    * leaves those out too (MixedMethods.counted).
     */
   final case class Decision(line: Int, what: String)
 
@@ -177,7 +178,7 @@ object MethodMeasures {
       definition.pos.startLine + 1,
       definition.pos.endLine + 1,
       score.cognitive,
-      1 + score.decisions.size,
+      1 + score.decisions.count(_.what != DestructuringCase),
       score.innerDefs,
       Safety.swallowed(body),
       definition match {

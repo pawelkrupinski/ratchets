@@ -16,7 +16,7 @@ class MethodMeasuresTest extends AnyWordSpec with Matchers {
       .fold(fail(_), _.find(_.name == name).getOrElse(fail(s"no method $name")))
 
   "a method's decisions" should {
-    "be one per cyclomatic branch, each with its line, a destructuring case named as one" in {
+    "be one per cyclomatic branch, each with its line, a destructuring case named as one and no path of its own" in {
       val pairs = method(
         """object Pairs {
           |  def sizes(pairs: Seq[(String, Int)]): Int =
@@ -25,10 +25,30 @@ class MethodMeasuresTest extends AnyWordSpec with Matchers {
           |}""".stripMargin,
         "sizes"
       )
-      pairs.cyclomatic shouldBe 3
+      pairs.cyclomatic shouldBe 2 // 1, the if: `{ case (name, size) => ... }` only takes the pair apart
       pairs.decisions shouldBe Seq(
         MethodMeasures.Decision(3, "if"),
         MethodMeasures.Decision(4, MethodMeasures.DestructuringCase))
+    }
+  }
+
+  "a partial function that can fail" should {
+    "count its guarded or refutable case as a branch" in {
+      val positive = method(
+        """object Pairs {
+          |  def sizes(pairs: Seq[(String, Int)]): Seq[Int] =
+          |    pairs.collect { case (name, size) if size > 0 => name.length + size }
+          |}""".stripMargin,
+        "sizes"
+      )
+      positive.cyclomatic shouldBe 3 // 1, the case, its guard
+      method(
+        """object Pairs {
+          |  def heads(lists: Seq[List[Int]]): Seq[Int] =
+          |    lists.collect { case head :: _ => head }
+          |}""".stripMargin,
+        "heads"
+      ).cyclomatic shouldBe 2
     }
   }
 
