@@ -14,7 +14,7 @@ import ratchets.config.SourceText
   *     case class's `copy` and an enum's `valueOf` are in no source.
   *
   * So `implicit val codec: Codec[RoleView] = deriveCodec` writes no decision however many branches it compiles to, and
-  * no list of macro names has to be kept. Compiled twice, as Coupling.scala is.
+  * no list of macro names has to be kept.
   */
 object WrittenCode {
 
