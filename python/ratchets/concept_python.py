@@ -5,7 +5,7 @@ its holder's concept). Canonicalised where the order cannot matter: keyword argu
 from __future__ import annotations
 
 import ast
-from typing import Iterator, List, Optional, Set, Tuple, Union
+from typing import Any, Callable, Dict, Iterator, List, Optional, Set, Tuple, Union
 
 from ratchets.concept_units import MODULE, Unit
 
@@ -55,22 +55,41 @@ def dotted_name(node: ast.expr) -> Optional[str]:
 def path_arithmetic(node: ast.expr, known: Set[str]) -> bool:
     """Whether an expression is path arithmetic over `__file__`, the `known` located constants and literals alone: os.path's
     and pathlib's joins, parents and resolutions, `/`, `str()`."""
-    if isinstance(node, ast.Name):
-        return node.id == "__file__" or node.id in known
-    if isinstance(node, ast.Constant):
-        return isinstance(node.value, (str, int)) and not isinstance(node.value, bool)
-    if isinstance(node, ast.Call):
-        callee = node.func
-        through = (dotted_name(callee) in PATH_CALLS
-                   or isinstance(callee, ast.Attribute) and callee.attr in PATH_METHODS and path_arithmetic(callee.value, known))
-        return through and not node.keywords and all(path_arithmetic(a, known) for a in node.args)
-    if isinstance(node, ast.Attribute):
-        return node.attr in PATH_MEMBERS and path_arithmetic(node.value, known)
-    if isinstance(node, ast.Subscript):
-        return path_arithmetic(node.value, known) and path_arithmetic(node.slice, known)
-    if isinstance(node, ast.BinOp) and isinstance(node.op, (ast.Div, ast.Add)):
-        return path_arithmetic(node.left, known) and path_arithmetic(node.right, known)
-    return False
+    step = PATH_STEPS.get(type(node))
+    return step is not None and step(node, known)
+
+
+def path_name(node: ast.Name, known: Set[str]) -> bool:
+    return node.id == "__file__" or node.id in known
+
+
+def path_literal(node: ast.Constant, known: Set[str]) -> bool:
+    return isinstance(node.value, (str, int)) and not isinstance(node.value, bool)
+
+
+def path_call(node: ast.Call, known: Set[str]) -> bool:
+    """A call of os.path's or pathlib's path functions, or a path's `resolve()` / `absolute()`, over path arithmetic alone."""
+    callee = node.func
+    through = (dotted_name(callee) in PATH_CALLS
+               or isinstance(callee, ast.Attribute) and callee.attr in PATH_METHODS and path_arithmetic(callee.value, known))
+    return through and not node.keywords and all(path_arithmetic(argument, known) for argument in node.args)
+
+
+def path_member(node: ast.Attribute, known: Set[str]) -> bool:
+    return node.attr in PATH_MEMBERS and path_arithmetic(node.value, known)
+
+
+def path_item(node: ast.Subscript, known: Set[str]) -> bool:
+    return path_arithmetic(node.value, known) and path_arithmetic(node.slice, known)
+
+
+def path_join(node: ast.BinOp, known: Set[str]) -> bool:
+    return isinstance(node.op, (ast.Div, ast.Add)) and path_arithmetic(node.left, known) and path_arithmetic(node.right, known)
+
+
+PATH_STEPS: Dict[type, Callable[[Any, Set[str]], bool]] = {
+    ast.Name: path_name, ast.Constant: path_literal, ast.Call: path_call, ast.Attribute: path_member, ast.Subscript: path_item,
+    ast.BinOp: path_join}
 
 
 def locates(node: ast.expr, known: Set[str]) -> bool:
