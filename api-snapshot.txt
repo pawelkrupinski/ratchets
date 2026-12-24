@@ -1160,6 +1160,7 @@ py concept_gate.covered_by(history: 'Iterable[Tuple[str, Callable[[], str]]]') -
 py concept_gate.file_lines(rows: 'Dict[str, float]') -> 'List[str]'
 py concept_gate.file_rows(found: 'Sequence[Group]') -> 'Dict[str, float]'
 py concept_gate.follow_up(code: 'int', command: 'str') -> 'str'
+py concept_gate.fresh_places(spec: 'baseline_ratchet.Spec', found: 'Sequence[Group]', rows: 'Dict[str, float]', args: 'argparse.Namespace', checkout: 'Checkout', before: 'str') -> 'bool'
 py concept_gate.grouped(reads: 'Sequence[Tuple[str, Read]]') -> 'Tuple[List[Group], Dict[str, int]]'
 py concept_gate.groups_text(found: 'Sequence[Group]', _named: 'Sequence[str]') -> 'str'
 py concept_gate.js_read(git: 'tool_git.Git', checkout: 'Checkout', skip: "'re.Pattern[str]'") -> 'Read'
@@ -1190,6 +1191,7 @@ py concept_gate.total_rows(rows: 'Dict[str, float]', languages: 'Dict[str, str]'
 py concept_gate.units_of_sources(sources: 'Dict[str, str]') -> 'List[Unit]'
 py concept_gate.v0390_held(new: 'baseline_ratchet.Rows', covered: 'Sequence[str]') -> 'float'
 py concept_gate.v0390_languages(git: 'tool_git.Git', checkout: 'Checkout') -> 'Tuple[str, ...]'
+py concept_gate.verdict(spec: 'baseline_ratchet.Spec', found: 'Sequence[Group]', rows: 'Dict[str, float]', refused: 'List[str]', totals: 'List[gate_run.Row]', read: 'Dict[str, int]', args: 'argparse.Namespace', checkout: 'Checkout', before: 'str') -> 'int'
 py concept_groups.Group()
 py concept_groups.Pair()
 py concept_groups.alike_sizes(first: 'Unit', second: 'Unit') -> 'bool'
