@@ -186,6 +186,29 @@ class Judge:
         self.runner = runner
 '''
 
+# two adapters forwarding to one runner with its long argument list: a delegation, its call long enough for a fragment
+FORWARD_A = '''
+class Shell:
+    def run(self, command, env, timeout):
+        return self.runner.run(command, env=dict(self.env, **env), timeout=timeout, check=False, capture=True, cwd=self.root,
+                               user=self.user, group=self.group)
+'''
+FORWARD_B = '''
+class Probe:
+    def call(self, argv, extra, seconds):
+        return self.runner.run(argv, env=dict(self.env, **extra), timeout=seconds, check=False, capture=True, cwd=self.root,
+                               user=self.user, group=self.group)
+'''
+# the same forwarding call behind a check: logic beyond the delegation, a concept again
+CHECKED_FORWARD = '''
+class Shell:
+    def run(self, command, env, timeout):
+        if not command:
+            raise ValueError("nothing to run")
+        return self.runner.run(command, env=dict(self.env, **env), timeout=timeout, check=False, capture=True, cwd=self.root,
+                               user=self.user, group=self.group)
+'''
+
 
 class Wiring(unittest.TestCase):
     def test_two_constructors_storing_their_collaborators(self) -> None:
@@ -194,6 +217,13 @@ class Wiring(unittest.TestCase):
     def test_a_constructor_checking_what_it_stores(self) -> None:
         self.assertEqual([["m0.py:Judge.__init__", "m1.py:Replayer.__init__"]],
                          matched(CHECKED_STORES, CHECKED_STORES.replace("Judge", "Replayer").replace("runner", "processes")))
+
+    def test_two_delegations_with_one_long_call(self) -> None:
+        self.assertEqual([], matched(FORWARD_A, FORWARD_B))
+
+    def test_a_delegation_behind_a_check(self) -> None:
+        self.assertEqual([["m0.py:Shell.run", "m1.py:Probe.run"]],
+                         matched(CHECKED_FORWARD, CHECKED_FORWARD.replace("Shell", "Probe").replace("command", "argv")))
 
 
 if __name__ == "__main__":

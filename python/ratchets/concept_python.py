@@ -259,11 +259,20 @@ def is_store(statement: ast.stmt, receiver: str) -> bool:
             and all(isinstance(t, ast.Attribute) and isinstance(t.value, ast.Name) and t.value.id == receiver for t in targets))
 
 
+def is_delegation(statement: ast.stmt) -> bool:
+    """`return f(...)` or a bare `f(...)`, the call holding no logic: forwarding to another function."""
+    value = statement.value if isinstance(statement, (ast.Return, ast.Expr)) else None
+    return isinstance(value, ast.Call) and not any(isinstance(n, LOGIC) for n in ast.walk(value))
+
+
 def is_wiring(function: FunctionNode) -> bool:
-    """A method whose body only stores values into its receiver's fields (a constructor keeping its collaborators): wiring, no
-    concept, so no unit."""
+    """A def whose body is one delegation (README: a one-line delegation is no concept; its call alone could still make a
+    fragment), or a method whose body only stores values into its receiver's fields (a constructor keeping its collaborators):
+    wiring, no concept, so no unit."""
     parameters = function.args.posonlyargs + function.args.args
     body = [statement for statement in function.body if not is_docstring(statement)]
+    if len(body) == 1 and is_delegation(body[0]):
+        return True
     return bool(parameters) and bool(body) and all(is_store(statement, parameters[0].arg) for statement in body)
 
 
