@@ -83,7 +83,7 @@ function sumPast(slices: Array<{ now: number; past: PastCell[] }>, nowTotal: num
 
 function sumCount(counts: Count[], pointCount: number): Count {
   const now = counts.reduce((sum, count) => sum + count.now, 0);
-  return { now, local: null, rows: counts.flatMap((count) => count.rows), past: sumPast(counts, now, pointCount) };
+  return { now, local: null, rows: counts.flatMap((count) => count.rows), heldUnderLimit: counts.flatMap((count) => count.heldUnderLimit), past: sumPast(counts, now, pointCount) };
 }
 
 function sumRemaining(parts: Remaining[], pointCount: number): Remaining {

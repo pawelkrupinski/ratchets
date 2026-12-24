@@ -50,7 +50,7 @@ test("a key held both frozen and as an exception is counted in both and noted", 
 
 test("the local main shows next to the CI number only when it differs", () => {
   const now = pointWith("now", [["q/baseline.tsv", FROZEN_TABLE]]);
-  const seven = FROZEN_TABLE + "cognitive\te.py:a\t1\ncognitive\te.py:b\t1\ncognitive\te.py:c\t1\ncognitive\te.py:d\t1\n";
+  const seven = FROZEN_TABLE + "cognitive\te.py:a\t20\ncognitive\te.py:b\t20\ncognitive\te.py:c\t20\ncognitive\te.py:d\t20\n";
   const differing = pointWith("local main", [["q/baseline.tsv", seven]], "b".repeat(40));
   const same = pointWith("local main", [["q/baseline.tsv", FROZEN_TABLE]], "b".repeat(40));
   const project = { name: "p", path: "/p", points: [now, now, now], refreshedAt: null };
@@ -339,4 +339,18 @@ test("a point the repository is too young for says so, it is not 'not measured'"
   const [row] = summaryRows([ciPoint("now", withUncovered(1)), ciPoint("a day ago", withUncovered(1)), young]);
   assert.deepEqual([row.remaining.past[1].state, row.remaining.past[1].text], ["absent", "no commit that old"]);
   assert.equal(row.frozen.past[1].text, "no commit that old");
+});
+
+test("frozen counts only baseline rows past the kind's limit; rows at or under it are listed, not counted", () => {
+  const baseline = "# THE COUPLING BASELINE\nlimit\tfamily\t20\nlimit\tnew-package-ce\t8\nfamily\tp.A\t0\nfamily\tp.B\t0\nce\tp.eight\t8\nce\tp.nine\t9\nmodule-edge\ta->b\t0\n";
+  const now = pointWith("now", [["q/coupling-baseline.tsv", baseline]]);
+  const kind = (name: string) => summaryRows([now, now, now]).find((row) => row.kind === name);
+  assert.equal(kind("family")?.frozen.now, 0, "a 0-valued family row under limit 20 is no debt");
+  assert.deepEqual(kind("family")?.frozen.heldUnderLimit.length, 2);
+  assert.equal(kind("ce")?.frozen.now, 1, "ce at 8 (limit 8) is held, ce at 9 is past it");
+  assert.deepEqual(kind("ce")?.frozen.rows, ["q/coupling-baseline.tsv: p.nine"]);
+  assert.equal(kind("module-edge")?.frozen.now, 1, "a kind with no limit row is a frozen kind: every row counts, a 0 too");
+  const project = { name: "p", path: "/p", points: [now, now, now], local: null, refreshedAt: null };
+  const html = renderPage({ projects: [project], staleSince: null, error: null, libraryVersion: "t" });
+  assert.match(html, /held at or under the limit, not counted \(2\)/);
 });

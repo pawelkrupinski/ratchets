@@ -107,14 +107,14 @@ function rowListId(project: string, kind: string, measure: Measure | "remaining"
   return `rows-${project}-${kind}-${measure}`.replace(/[^A-Za-z0-9_-]/g, "_");
 }
 
-function linkOrNumber(count: number, anchor: string | null): string {
-  return count === 0 || anchor === null ? String(count) : `<a href="#${anchor}">${count}</a>`;
+function linkOrNumber(count: number, anchor: string | null, listed = count): string {
+  return listed === 0 || anchor === null ? String(count) : `<a href="#${anchor}">${count}</a>`;
 }
 
 function countHtml(count: Count, anchor: string | null, both: string[], measure: Measure): string {
   const local = count.local === null ? "" : ` <span class="local" title="the local main checkout is at another commit">local main ${count.local.sha.slice(0, 8)}: ${count.local.value}</span>`;
   const note = both.length === 0 ? "" : ` <span class="both" title="held both frozen and as an exception">${both.length} in both</span>`;
-  return `<td class="now ${measure}">${linkOrNumber(count.now, anchor)}${note}${local}</td>${count.past.map(pastCellHtml).join("")}`;
+  return `<td class="now ${measure}">${linkOrNumber(count.now, anchor, count.now + count.heldUnderLimit.length)}${note}${local}</td>${count.past.map(pastCellHtml).join("")}`;
 }
 
 function remainingHead(remaining: Remaining, anchor: string | null): string {
@@ -158,10 +158,11 @@ function remainingListHtml(project: string, row: SummaryRow): string {
 
 function rowListHtml(project: string, row: SummaryRow, measure: Measure): string {
   const count: Count = row[measure];
-  if (count.rows.length === 0) return "";
+  if (count.rows.length === 0 && count.heldUnderLimit.length === 0) return "";
   const note = (entry: string) => (row.both.some((key) => entry.endsWith(`: ${key}`)) ? " <i>(also held as the other kind)</i>" : "");
   const items = count.rows.map((entry) => `<li>${escapeHtml(entry)}${note(entry)}</li>`);
-  return `<div class="rowlist" id="${rowListId(project, row.kind, measure)}"><h4>${escapeHtml(row.kind)}: ${measure} (${count.rows.length})</h4><ul>${items.join("")}</ul></div>`;
+  const held = count.heldUnderLimit.length === 0 ? "" : `<h5>held at or under the limit, not counted (${count.heldUnderLimit.length})</h5><ul>${count.heldUnderLimit.map((entry) => `<li>${escapeHtml(entry)}</li>`).join("")}</ul>`;
+  return `<div class="rowlist" id="${rowListId(project, row.kind, measure)}"><h4>${escapeHtml(row.kind)}: ${measure} (${count.rows.length})</h4><ul>${items.join("")}</ul>${held}</div>`;
 }
 
 function summaryHead(project: ProjectState, first: string): string {
@@ -191,7 +192,7 @@ export function summaryHtml(project: ProjectState): string {
   const rows = summaryRows(project.points, project.local);
   if (rows.length === 0) return "";
   const lists = rows.flatMap((row) => [remainingListHtml(project.name, row), rowListHtml(project.name, row, "frozen"), rowListHtml(project.name, row, "exceptions")]);
-  const legend = "remaining = rows past the limit not covered by an exception; frozen rows count (from the CI results; <sup>c</sup> = derived from the committed tables where CI kept no results; not measured where CI could not tell); frozen = rows a baseline holds (the ratchet only lets them fall); exceptions = rows an exception table keeps with a reason; never added together. Open a kind for its languages (a row's language is its file's extension; a package or module row is JVM; none known is unknown)";
+  const legend = "remaining = rows past the limit not covered by an exception; frozen rows count (from the CI results; <sup>c</sup> = derived from the committed tables where CI kept no results; not measured where CI could not tell); frozen = baseline rows past the kind's limit, grandfathered (the ratchet only lets them fall; rows held at or under the limit are listed, not counted); exceptions = rows an exception table keeps with a reason; never added together. Open a kind for its languages (a row's language is its file's extension; a package or module row is JVM; none known is unknown)";
   const perKind = `<article class="summary"><h3>per kind <small>${legend}</small></h3><table>${summaryHead(project, "kind")}${rows.map((row) => kindGroupHtml(project, row)).join("")}</table>${lists.join("")}</article>`;
   const groups = languageGroups(project.points, project.local);
   const note = "a language whose remaining is exactly 0 is folded; not measured is not 0 and stays open";

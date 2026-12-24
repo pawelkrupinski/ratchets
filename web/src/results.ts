@@ -145,7 +145,7 @@ export function measuredRows(document: ResultsDocument, declared: DeclaredLangua
       limit: result.limit === null ? "none" : String(result.limit),
       measured: measuredText(gate, result),
       pastLimit: result.past_limit === null ? "not measured" : String(result.past_limit.length),
-      frozen: result.frozen.length,
+      frozen: result.limit === null ? result.frozen.length : result.frozen.filter((row) => row.value > (result.limit as number)).length,
       exceptions: result.exceptions.length,
       remaining: remainingOf(gate, kind, result),
     })),

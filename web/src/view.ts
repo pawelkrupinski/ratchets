@@ -117,6 +117,8 @@ export interface Count {
   local: LocalCount | null;
   /** the rows of the count now, `table: key` */
   rows: string[];
+  /** frozen only: the baseline rows held at or under the kind's limit (guard rows, no debt), listed and never counted */
+  heldUnderLimit: string[];
   past: PastCell[];
 }
 
@@ -144,10 +146,27 @@ type Measure = "frozen" | "exceptions";
 export type Keep = (row: string) => boolean;
 const ALL_ROWS: Keep = () => true;
 
-export function rowsOf(point: Point, kind: string, measure: Measure, keep: Keep): string[] {
-  const role = measure === "frozen" ? "baseline" : "exceptions";
+/** A baseline row is frozen debt only when its value is past the table's limit for the kind; a kind with no limit row is a frozen
+ * kind (every row is past it, as results.py documents). A row that is no number is counted (it cannot be shown to be under). */
+function pastLimit(table: TableStats, kind: string, value: string): boolean {
+  const limit = limitOf(table, kind);
+  const number = Number(value);
+  return limit === null || value === "" || !Number.isFinite(number) || number > limit;
+}
+
+function tableRows(point: Point, kind: string, role: TableStats["role"], keep: Keep, wanted: (table: TableStats, value: string) => boolean): string[] {
   const tables = (point.stats?.tables ?? []).filter((table) => table.role === role);
-  return tables.flatMap((table) => (table.kinds[kind]?.entries ?? []).map(([key]) => `${table.path}: ${key}`)).filter(keep);
+  return tables.flatMap((table) => (table.kinds[kind]?.entries ?? []).filter(([, value]) => wanted(table, value)).map(([key]) => `${table.path}: ${key}`)).filter(keep);
+}
+
+/** The rows a measure counts: frozen = baseline rows past the kind's limit; exceptions = every exception-table row. */
+export function rowsOf(point: Point, kind: string, measure: Measure, keep: Keep): string[] {
+  return measure === "frozen" ? tableRows(point, kind, "baseline", keep, (table, value) => pastLimit(table, kind, value)) : tableRows(point, kind, "exceptions", keep, () => true);
+}
+
+/** The baseline rows of the kind held at or under its limit: shown beside the frozen rows, never counted. */
+export function heldUnderLimitOf(point: Point, kind: string, keep: Keep): string[] {
+  return tableRows(point, kind, "baseline", keep, (table, value) => !pastLimit(table, kind, value));
 }
 
 function keysOf(rows: string[]): Set<string> {
@@ -176,7 +195,8 @@ function localCount(local: Point | null, kind: string, measure: Measure, now: nu
 export function countOf(points: Point[], local: Point | null, kind: string, measure: Measure, keep: Keep = ALL_ROWS): Count {
   const rows = rowsOf(points[0], kind, measure, keep);
   const past = points.slice(1).map((point) => countCell(point, kind, measure, rows.length, keep));
-  return { now: rows.length, local: localCount(local, kind, measure, rows.length, keep), rows, past };
+  const heldUnderLimit = measure === "frozen" ? heldUnderLimitOf(points[0], kind, keep) : [];
+  return { now: rows.length, local: localCount(local, kind, measure, rows.length, keep), rows, heldUnderLimit, past };
 }
 
 /** How a remaining figure was obtained: CI's own measure, or derived from the commit's committed tables. */
