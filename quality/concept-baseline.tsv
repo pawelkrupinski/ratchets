@@ -10,18 +10,5 @@
 limit	concepts-total	0
 concepts-total	js	0
 concepts-total	py	0
-concepts-total	scala	20
+concepts-total	scala	0
 # where the members are (never judged: re-recorded by every update the total allows)
-concepts	jvm/src/main/scala/ratchets/bytecode/ClassReferences.scala	2
-concepts	jvm/src/main/scala/ratchets/bytecode/Coupling.scala	2
-concepts	jvm/src/main/scala/ratchets/bytecode/DirectTouches.scala	1
-concepts	jvm/src/main/scala/ratchets/bytecode/MixedEffects.scala	1
-concepts	jvm/src/main/scala/ratchets/bytecode/WrittenCode.scala	1
-concepts	jvm/src/main/scala/ratchets/quality/ConstructionIo.scala	2
-concepts	jvm/src/main/scala/ratchets/quality/EffectTouches.scala	2
-concepts	jvm/src/main/scala/ratchets/quality/Families.scala	2
-concepts	jvm/src/main/scala/ratchets/quality/ListAppends.scala	1
-concepts	jvm/src/main/scala/ratchets/quality/PortDecorators.scala	1
-concepts	jvm/src/main/scala/ratchets/quality/QualityReport.scala	2
-concepts	jvm/src/main/scala/ratchets/quality/TestCloneText.scala	1
-concepts	jvm/src/main/scala/ratchets/quality/TypedIds.scala	2
