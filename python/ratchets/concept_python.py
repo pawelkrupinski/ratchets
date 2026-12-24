@@ -158,14 +158,32 @@ def function_unit(path: str, qualified: str, function: FunctionNode) -> Unit:
     return unit_of(path, qualified, function, body, arguments.posonlyargs + arguments.args + arguments.kwonlyargs)  # type: ignore[arg-type]
 
 
+def is_sys_path(node: ast.expr) -> bool:
+    """`sys.path`, or a slice or item of it."""
+    if isinstance(node, ast.Subscript):
+        node = node.value
+    return isinstance(node, ast.Attribute) and node.attr == "path" and isinstance(node.value, ast.Name) and node.value.id == "sys"
+
+
+def is_path_edit(statement: ast.stmt) -> bool:
+    """A `sys.path` edit in any form: a call of its method (`insert`, `append`), an assignment to it or a slice of it, an `+=`, or
+    an `if` holding such edits alone (the not-yet-on-the-path guard)."""
+    if isinstance(statement, ast.Expr) and isinstance(statement.value, ast.Call) and isinstance(statement.value.func, ast.Attribute):
+        return is_sys_path(statement.value.func.value)
+    if isinstance(statement, ast.Assign):
+        return all(is_sys_path(target) for target in statement.targets)
+    if isinstance(statement, ast.AugAssign):
+        return is_sys_path(statement.target)
+    if isinstance(statement, ast.If):
+        return all(is_path_edit(inner) for inner in statement.body + statement.orelse)
+    return False
+
+
 def is_bootstrap(statement: ast.stmt) -> bool:
     """A script's header, no logic: an import, a def or class (units of their own), a `sys.path` edit, the docstring."""
     if isinstance(statement, (ast.Import, ast.ImportFrom, ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
         return True
-    call = statement.value if isinstance(statement, ast.Expr) else None
-    if isinstance(call, ast.Call) and isinstance(call.func, ast.Attribute) and isinstance(call.func.value, ast.Attribute):
-        return call.func.value.attr == "path" and isinstance(call.func.value.value, ast.Name) and call.func.value.value.id == "sys"
-    return is_docstring(statement)
+    return is_path_edit(statement) or is_docstring(statement)
 
 
 def script_unit(path: str, tree: ast.Module) -> Optional[Unit]:

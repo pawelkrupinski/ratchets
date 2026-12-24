@@ -128,6 +128,19 @@ for i, line in enumerate(lines):
         sys.exit("unbalanced braces from line %d" % (i + 1))
 '''
 
+# a script's top-level loop that edits `sys.path` among other work: logic, not a header (only a bare edit, or a guard holding
+# edits alone, is header)
+PLUGINS = '''
+import os
+import sys
+loaded = []
+for plugin in sorted(os.listdir(PLUGINS)):
+    folder = os.path.join(PLUGINS, plugin)
+    if os.path.isdir(folder) and not plugin.startswith("_"):
+        sys.path.insert(0, folder)
+        loaded.append(plugin)
+'''
+
 # the same argument-parser scaffold in two programs: calls alone, alike with their literals (a table of calls is one concept
 # only when it passes the same literals)
 SCAFFOLD = '''
@@ -180,6 +193,10 @@ class MustMatch(unittest.TestCase):
         [group] = found(BRACES, BRACES.replace("lines", "rows").replace("depth", "level"))
         self.assertEqual(["m0.py:<module>", "m1.py:<module>"], names(group))
 
+    def test_a_top_level_loop_editing_the_path_is_logic(self) -> None:
+        [group] = found(PLUGINS, PLUGINS.replace("plugin", "extension").replace("folder", "place"))
+        self.assertEqual(["m0.py:<module>", "m1.py:<module>"], names(group))
+
     def test_a_scaffold_of_calls_with_the_same_literals(self) -> None:
         [group] = found(SCAFFOLD, re.sub(r"\bparser\b", "cli", SCAFFOLD).replace("commands", "verbs"))
         self.assertTrue(group.pairs[0].why.startswith("same shape after renaming ("), group.pairs[0].why)
@@ -222,6 +239,21 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "lib
 from shared import paths  # noqa: E402
 from shared import runner  # noqa: E402
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+'''
+# the same bootstrap written as a slice assignment, an `+=` and a guarded insert: every form of a `sys.path` edit is header
+SLICED_HEADER = '''
+import os
+import sys
+sys.path[:0] = [os.path.dirname(os.path.abspath(__file__)), os.path.join(os.path.dirname(os.path.abspath(__file__)), "lib")]
+from shared import paths  # noqa: E402
+'''
+GUARDED_HEADER = '''
+import os
+import sys
+if os.path.dirname(__file__) not in sys.path:
+    sys.path.insert(0, os.path.dirname(__file__))
+sys.path += [os.path.join(os.path.dirname(__file__), "lib"), os.path.join(os.path.dirname(__file__), "ci")]
+from shared import paths  # noqa: E402
 '''
 TABLE_A = '''
 def add_status(commands):
@@ -266,6 +298,10 @@ class MustNotMatch(unittest.TestCase):
 
     def test_script_headers_and_path_bootstraps(self) -> None:
         self.assertEqual([], found(HEADER, HEADER.replace('"lib"', '"tools"'), HEADER))
+
+    def test_every_form_of_a_path_edit_is_header(self) -> None:
+        self.assertEqual([], [names(g) for g in found(SLICED_HEADER, SLICED_HEADER.replace('"lib"', '"tools"'))])
+        self.assertEqual([], [names(g) for g in found(GUARDED_HEADER, GUARDED_HEADER.replace('"ci"', '"bin"'))])
 
     def test_two_tables_of_calls_passing_other_literals(self) -> None:
         self.assertEqual([], found(TABLE_A, TABLE_B))

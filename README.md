@@ -56,8 +56,8 @@ read (the repository's own design baseline is empty); see the changelog.
 - `concept_gate` (`check|update [--root DIR] [--range A..B]...`, `rows`, and `groups`: every group ranked by tokens x members,
   both places and why they match): CONCEPT DUPLICATION, the same concept written twice with other names, other literals or a few
   tokens more or less, which the `copies` clone groups (50 identical tokens, names as written) cannot see. OPT-IN: no
-  `concept-baseline` setting, no gate. Each function (and a script's own top-level statements, its imports, `sys.path` edits and
-  docstring left out) becomes a SHAPE: its syntax tree in pre-order, bound names as positional placeholders, free and member
+  `concept-baseline` setting, no gate. Each function (and a script's own top-level statements, its imports, `sys.path` edits in any form (a
+  method call, an assignment to it or a slice of it, `+=`, an `if` holding edits alone) and docstring left out) becomes a SHAPE: its syntax tree in pre-order, bound names as positional placeholders, free and member
   names as written, literals as their kind, types, decorators and docstrings dropped, keyword order and the operands of a lone
   `==` / `!=` / `is` canonicalised (`concept_units`, front ends `concept_python` over `ast`, `node/js-quality/concept_units.js`
   over the pinned `typescript`, Svelte `<script>` blocks included, and `ratchets.quality.ConceptUnits` over scalameta for Scala:
