@@ -1,6 +1,6 @@
 package ratchets.bytecode.couplingfixture.kinds
 
-// CouplingSpec's fixture: one type of each kind Coupling.Collaborators tells apart, read from their class files. The
+// CouplingSpec's fixture: one type of each kind Collaborators tells apart, read from their class files. The
 // DATA types first -- a dependency on one is no coupling --, then the COLLABORATORS, each named for why it is one
 // (Rule and EmptyRule, a pure strategy, are data too).
 

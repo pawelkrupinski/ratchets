@@ -490,13 +490,23 @@ marked. The page knows no project: everything comes from a local config and from
   The server stops its refresh timer and closes on SIGTERM.
 
 ## Changelog
-### Next (v0.42.0)
+### v0.42.0
 
 - BEHAVIOUR CHANGE, concept_gate: a concept group whose members ALL sit in files the baseline holds no row for (the `--range` start's
   baseline for a `check`; the baseline before the write for an `update`), in a language it held a total for, is refused even when
   `concepts-total` holds. One commit fixing a duplicate and adding another in new files nets zero and no longer passes. A split or an
   extraction that leaves a member in a baselined file still passes. Cost: a pair moved wholly into new files in one commit is refused
   (move one member per commit). Must-match and must-not-match tests in `test_concept_gate.py`.
+- BREAKING: `Coupling.scala` (822 lines) and `Families.scala` (717) are split by responsibility, so public nested types move to
+  top-level objects of the same package (`ratchets.bytecode`, `ratchets.quality`); output is byte-identical on the maximal consumers.
+  `Coupling.Collaborators` (and every member: `classify`, `ownReason`, `coupledEdges`, `data`, `unitOf`, `infrastructureType`,
+  `FunctionTypes`, `ValueTypes`) is now `ratchets.bytecode.Collaborators`; `Coupling.Exemption` and `Coupling.Exemptions` (class and
+  companion: `parse`, `empty`, `matches`, every `*Kind`/`*Kinds` constant, `contracts`, `contractsOf`, `dataLimit`, `distanceLimit`,
+  `ceFoundations`, ...) are now `ratchets.bytecode.Exemption` and `ratchets.bytecode.Exemptions`; `Coupling.Layers` (class and
+  companion `parse`) is now `ratchets.bytecode.Layers`. `Families.Place`, `Source`, `Shape`, `Helper`, `OverLimit`, `Openness`,
+  `Origin`, `TypeDef`, `Resolver`, `read`, `typesOf`, `logicPlaces`, `PointMarker`, `pointBlocks` and `isPointMarker` are now
+  `ratchets.quality.FamilyTypes.*`; `Families.sources`, `readAll`, `measure`, `measureWith`, `productionRead` and `testRead` are now
+  `ratchets.quality.FamilyMeasure.*`. A consumer fixes its imports and qualified names.
 ### v0.41.3
 
 - BEHAVIOUR CHANGE, counts may rise (a consumer lane kept helpers at cyclomatic 2 this way, 2026-12-24). Python

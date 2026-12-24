@@ -13,14 +13,14 @@ import org.scalatest.wordspec.AnyWordSpec
   */
 class FamiliesTest extends AnyWordSpec with Matchers {
 
-  private def measured(sources: Families.Source*): Seq[Families.Health] =
-    Families.measure(sources, _.map(s => s -> Families.read(s, TestRules.knowledge.sql)))._1
+  private def measured(sources: FamilyTypes.Source*): Seq[Families.Health] =
+    FamilyMeasure.measure(sources, _.map(s => s -> FamilyTypes.read(s, TestRules.knowledge.sql)))._1
 
-  private def fetchOf(sources: Families.Source*): Families.Health =
+  private def fetchOf(sources: FamilyTypes.Source*): Families.Health =
     measured(sources*).find(_.family.root.id == "tools.Fetch").get
 
-  private def production(path: String, text: String) = Families.Source(path, text, production = true)
-  private def test(path: String, text: String) = Families.Source(path, text, production = false)
+  private def production(path: String, text: String) = FamilyTypes.Source(path, text, production = true)
+  private def test(path: String, text: String) = FamilyTypes.Source(path, text, production = false)
 
   private val limits = Families.Limits.Default
 
@@ -238,7 +238,7 @@ class FamiliesTest extends AnyWordSpec with Matchers {
 
   "a stub of canned answers" should {
     def isScenario(body: String) =
-      Families
+      FamilyTypes
         .read(test("m/src/test/scala/tools/X.scala", member("X", body)), TestRules.knowledge.sql)
         .toOption
         .get
@@ -426,12 +426,12 @@ class FamiliesTest extends AnyWordSpec with Matchers {
 
   /** A family of notification checks: `bodyOf(n)` is member n's `check`, its own first line making it distinct. */
   private def notificationFamily(production: Boolean, bodyOf: Int => String): Families.Health = {
-    val root = Families.Source(
+    val root = FamilyTypes.Source(
       "m/src/test/scala/tools/Notified.scala",
       "package tools\n\ntrait Notified {\n  def check(email: Map[String, String]): Unit\n}\n",
       production)
     val members = (1 to 4).map(n =>
-      Families.Source(
+      FamilyTypes.Source(
         s"m/src/test/scala/tools/N${n}Test.scala",
         s"package tools\n\nfinal class N$n extends Notified {\n  def check(email: Map[String, String]): Unit = {\n" +
           s"    val sent = email.size + $n\n${bodyOf(n)}  }\n}\n",
@@ -519,7 +519,7 @@ class FamiliesTest extends AnyWordSpec with Matchers {
         Files.createDirectories(root.resolve(p).getParent)
         Files.writeString(root.resolve(p), "object X\n")
       }
-      Families.sources(root, TestRules.Everything).map(s => s.path -> s.production) shouldBe Seq(
+      FamilyMeasure.sources(root, TestRules.Everything).map(s => s.path -> s.production) shouldBe Seq(
         "api/src/main/scala/A.scala" -> true,
         "api/src/test/scala/BTest.scala" -> false,
         "common_test/src/main/scala/C.scala" -> false

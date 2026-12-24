@@ -1,6 +1,7 @@
 package ratchets.bytecode
 
 import ratchets.bytecode.Coupling.{Graph, Type}
+
 import org.scalatest.matchers.should.Matchers
 import org.scalatest.wordspec.AnyWordSpec
 

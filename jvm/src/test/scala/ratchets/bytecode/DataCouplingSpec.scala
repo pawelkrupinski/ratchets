@@ -1,6 +1,6 @@
 package ratchets.bytecode
 
-import ratchets.bytecode.Coupling.{Exemption, Exemptions, Graph, Type}
+import ratchets.bytecode.Coupling.{Graph, Type}
 import ratchets.bytecode.DataCoupling.{Measured, Row, SourceShape}
 import org.scalatest.flatspec.AnyFlatSpec
 import org.scalatest.matchers.should.Matchers

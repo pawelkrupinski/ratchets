@@ -44,7 +44,7 @@ class CouplingLimitsSpec extends AnyFlatSpec with Matchers {
 
   it should "hold every limit row of both baselines and every row kind of the header" in {
     val limitRows = CouplingBaseline.baselineRows(Coupling.Graph(Nil, Set.empty)).filter(_.startsWith("limit\t")) ++
-      DataCoupling.baselineRows(Nil, Coupling.Exemptions.empty).filter(_.startsWith("limit\t"))
+      DataCoupling.baselineRows(Nil, Exemptions.empty).filter(_.startsWith("limit\t"))
     limitRows.size should be >= 10
     val all = names("limit") ++ names("measure")
     limitRows.map(_.split("\t")(1)).toSet -- all shouldBe Set.empty
@@ -60,7 +60,7 @@ class CouplingLimitsSpec extends AnyFlatSpec with Matchers {
   it should "hold every kind the measure's code writes, and the header document each one" in {
     val source = new String(java.nio.file.Files.readAllBytes(
       ratchets.LibraryTree.file("jvm/src/main/scala/ratchets/bytecode/CouplingBaseline.scala")), java.nio.charset.StandardCharsets.UTF_8)
-    val written = "s\"([a-z-]+)\\\\t".r.findAllMatchIn(source).map(_.group(1)).toSet ++ Coupling.Exemptions.DataKinds
+    val written = "s\"([a-z-]+)\\\\t".r.findAllMatchIn(source).map(_.group(1)).toSet ++ Exemptions.DataKinds
     written.size should be >= 10
     (written -- names("kind")) shouldBe Set.empty
     val entries = CouplingBaseline.BaselineHeader.filter(_.matches("#   \\S.*")).map(_.drop(4).replaceAll("<[^>]*>", ""))

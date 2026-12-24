@@ -3,6 +3,7 @@ package ratchets.bytecode
 import ratchets.TestRules
 import ratchets.config.{AbstractnessBase, MeasureRules}
 import ratchets.bytecode.Coupling.{Graph, Type}
+
 import org.scalatest.flatspec.AnyFlatSpec
 import org.scalatest.matchers.should.Matchers
 
@@ -110,13 +111,13 @@ class CouplingSpec extends AnyFlatSpec with Matchers {
         "controllers.Home" -> "services.metrics.Registry"
       )
     )
-    val exempt = Coupling.Exemptions.parse(
+    val exempt = Exemptions.parse(
       Seq("package\tservices.metrics\texempt\tcoupling\tmetric bundles: concrete series, none swapped"))
     def distanceRows(g: Graph) =
       CouplingBaseline.baselineRows(g, CouplingBaseline.Limits(distanceMinTypes = 2), exemptions = exempt).filter(_.startsWith("distance\t"))
     distanceRows(metrics) shouldBe empty
     distanceRows(metrics.copy(units = Set("services.metrics.web"))) shouldBe Seq("distance\tservices.metrics.web\t100")
-    val both = Coupling.Exemptions.parse(
+    val both = Exemptions.parse(
       Seq(
         "package\tservices.metrics\texempt\tcoupling\tmetric bundles: concrete series, none swapped",
         "package\tservices.metrics.web\texempt\tcoupling\tthe web tier's metric bundles: concrete series, none swapped"
@@ -130,14 +131,14 @@ class CouplingSpec extends AnyFlatSpec with Matchers {
   }
 
   it should "take its rank from its own row, and be held to it" in {
-    val table = Coupling.Layers.parse(
+    val table = Layers.parse(
       Seq(
         "layer\t1\tmodels\td",
         "layer\t2\tservices\ta",
         "rank\t0\tservices.identity\tthe model",
         "rank\t1\tservices.identity.agreement\tover the model"))
     table.units shouldBe Set("services.identity.agreement")
-    Coupling.Layers.parse(Seq("layer\t2\tservices\ta", "layer\t0\tservices.identity.low\tb")).units shouldBe Set(
+    Layers.parse(Seq("layer\t2\tservices\ta", "layer\t0\tservices.identity.low\tb")).units shouldBe Set(
       "services.identity.low")
     Coupling.rankViolations(deeper.copy(units = table.units), table) shouldBe
       Seq(
@@ -172,7 +173,7 @@ class CouplingSpec extends AnyFlatSpec with Matchers {
   }
 
   "a module-foundation row" should "leave the edges into that module out of the module-edge rows, and keep the others" in {
-    val foundation = Coupling.Exemptions.parse(Seq("module-foundation\tbase\texempt\tcore\tthe module every module rests on"))
+    val foundation = Exemptions.parse(Seq("module-foundation\tbase\texempt\tcore\tthe module every module rests on"))
     Coupling.moduleEdges(graph, foundation.moduleFoundations) shouldBe Map(("worker", "common") -> 2)
     CouplingBaseline.baselineRows(graph, exemptions = foundation).filter(_.startsWith("module-edge")) shouldBe
       Seq("module-edge\tworker->common\t2")
@@ -181,15 +182,15 @@ class CouplingSpec extends AnyFlatSpec with Matchers {
 
   it should "be refused when it names no module, or a pattern" in {
     an[IllegalArgumentException] should be thrownBy Coupling.moduleEdges(graph, Set("bsae"))
-    an[IllegalArgumentException] should be thrownBy Coupling.Exemptions.parse(
+    an[IllegalArgumentException] should be thrownBy Exemptions.parse(
       Seq("module-foundation\tba*\texempt\tcore\tthe module every module rests on"))
   }
 
   "a ce exemption row" should "be read as one package's reason and leave the ce rows as measured" in {
-    val exempt = Coupling.Exemptions.parse(Seq("ce\tservices.items\t2\tcore\tthe area waits on its decomposition"))
+    val exempt = Exemptions.parse(Seq("ce\tservices.items\t2\tcore\tthe area waits on its decomposition"))
     CouplingBaseline.baselineRows(graph, exemptions = exempt).filter(_.startsWith("ce\t")) shouldBe
       CouplingBaseline.baselineRows(graph).filter(_.startsWith("ce\t"))
-    an[IllegalArgumentException] should be thrownBy Coupling.Exemptions.parse(
+    an[IllegalArgumentException] should be thrownBy Exemptions.parse(
       Seq("ce\tservices.*\t2\tcore\tthe area waits on its decomposition"))
   }
 
@@ -211,7 +212,7 @@ class CouplingSpec extends AnyFlatSpec with Matchers {
   "a package's D" should "not move when a composition root beside it starts using it, and rise when any other class does" in {
     // tools: concrete, used by services.a.User; a new class in `app` using it adds to its Ca (I falls, D rises) unless
     // the exemption table lists it as a composition root
-    def toolsDistance(newClass: String, exemptions: Coupling.Exemptions) = {
+    def toolsDistance(newClass: String, exemptions: Exemptions) = {
       val g = Graph(
         Seq(t("tools.Slugify"), t("tools.Clock"), t("services.a.User"), t("app.ApiWiring"), t(newClass)),
         Set(
@@ -224,7 +225,7 @@ class CouplingSpec extends AnyFlatSpec with Matchers {
       )
       Coupling.packages(g, exemptions.isRoot).find(_.name == "tools").map(_.distance)
     }
-    val roots = Coupling.Exemptions.parse(
+    val roots = Exemptions.parse(
       Seq(
         "root\tapp.ApiWiring\texempt\tcore\tthe app's composition root",
         "root\tapp.CustodyWiring\texempt\tcore\tan area's wiring module"))
@@ -248,7 +249,7 @@ class CouplingSpec extends AnyFlatSpec with Matchers {
   }
 
   it should "leave a root's own package without the root's types and edges" in {
-    val roots = Coupling.Exemptions.parse(Seq("root\tapp.ApiWiring\texempt\tcore\tthe app's composition root"))
+    val roots = Exemptions.parse(Seq("root\tapp.ApiWiring\texempt\tcore\tthe app's composition root"))
     val g = Graph(
       Seq(t("app.ApiWiring"), t("app.Settings"), t("tools.Slugify"), t("tools.Clock")),
       Set("app.ApiWiring" -> "tools.Clock", "app.Settings" -> "tools.Slugify"))
@@ -281,7 +282,7 @@ class CouplingSpec extends AnyFlatSpec with Matchers {
         "app.Orders" -> "domain.Billing",
         "app.Orders" -> "domain.Stock"))
     def counts(rows: Seq[String]) = {
-      val exemptions = Coupling.Exemptions.parse(rows)
+      val exemptions = Exemptions.parse(rows)
       Coupling.packages(g, exemptions.isRoot, exemptions.ceFoundations).find(_.name == "app").map(p => (p.ce, p.cePackages))
     }
     def foundation(pkg: String) = s"ce-foundation\t$pkg\texempt\tcore\tthe stable base"
@@ -294,7 +295,7 @@ class CouplingSpec extends AnyFlatSpec with Matchers {
     val g = Graph(
       Seq(t("app.Orders"), t("base.Ids"), t("domain.Billing")),
       Set("app.Orders" -> "base.Ids", "app.Orders" -> "domain.Billing"))
-    val exemptions = Coupling.Exemptions.parse(Seq("ce-foundation\tbase\texempt\tcore\tthe stable base"))
+    val exemptions = Exemptions.parse(Seq("ce-foundation\tbase\texempt\tcore\tthe stable base"))
     CouplingBaseline.baselineRows(g, exemptions = exemptions) should contain("ce\tapp\t1")
     CouplingBaseline.baselineRows(g) should contain("ce\tapp\t2")
     Coupling.packages(g, exemptions.isRoot, exemptions.ceFoundations).find(_.name == "app").map(_.instability) shouldBe
@@ -304,7 +305,7 @@ class CouplingSpec extends AnyFlatSpec with Matchers {
   it should "be refused when it names no package, or a pattern" in {
     val g = Graph(Seq(t("app.Orders"), t("base.Ids")), Set("app.Orders" -> "base.Ids"))
     an[IllegalArgumentException] should be thrownBy Coupling.packages(g, ceFoundations = Set("bsae"))
-    an[IllegalArgumentException] should be thrownBy Coupling.Exemptions.parse(
+    an[IllegalArgumentException] should be thrownBy Exemptions.parse(
       Seq("ce-foundation\tbase.*\texempt\tcore\tthe stable base"))
   }
 
@@ -384,7 +385,7 @@ class CouplingSpec extends AnyFlatSpec with Matchers {
       "services.cinemas.pl.venues.WarszawaVenues" -> "tools.Slugify"
     )
   )
-  private val exemptions = Coupling.Exemptions.parse(
+  private val exemptions = Exemptions.parse(
     Seq(
       "# kind\tpattern\tvalue\towner\twhy",
       "contract\tservices.cinemas.*\tscrape\tscrapers\tthe scrape contract",
@@ -400,7 +401,7 @@ class CouplingSpec extends AnyFlatSpec with Matchers {
     val held = Coupling.heldFanOut(contracted, exemptions)
     held("services.cinemas.pl.HeliosClient") shouldBe 2 // the contract, tools.Slugify
     held("services.identity.Film") shouldBe 3 // not a user: Cinema, CinemaMovie, Showtime each count
-    Coupling.heldFanOut(contracted, Coupling.Exemptions.empty)("services.cinemas.pl.HeliosClient") shouldBe 4
+    Coupling.heldFanOut(contracted, Exemptions.empty)("services.cinemas.pl.HeliosClient") shouldBe 4
   }
 
   "an exemption" should "take a class out of the fan-out limit, a package out of the distance limit, by pattern" in {
@@ -408,13 +409,13 @@ class CouplingSpec extends AnyFlatSpec with Matchers {
     exemptions.fanOutLimit("services.cinemas.pl.HeliosClient", 9) shouldBe Some(9)
     exemptions.distanceLimit("models", 20) shouldBe None
     exemptions.distanceLimit("services.identity", 20) shouldBe Some(20)
-    Coupling.Exemptions.matches("modules.*", "modules") shouldBe true
-    Coupling.Exemptions.matches("modules.*", "modules.wiring.HttpWiring") shouldBe true
-    Coupling.Exemptions.matches("modules.*", "modulesX") shouldBe false
-    Coupling.Exemptions
+    Exemptions.matches("modules.*", "modules") shouldBe true
+    Exemptions.matches("modules.*", "modules.wiring.HttpWiring") shouldBe true
+    Exemptions.matches("modules.*", "modulesX") shouldBe false
+    Exemptions
       .parse(Seq("config\tsettings.ProcessConfiguration\t90\tcoupling\tthe typed-config root"))
       .fanOutLimit("settings.ProcessConfiguration", 9) shouldBe Some(90)
-    val byRole = Coupling.Exemptions.parse(
+    val byRole = Exemptions.parse(
       Seq("package\tservices.metrics\texempt\tcoupling\tmetric bundles: concrete series, none swapped"))
     byRole.distanceLimit("services.metrics", 20) shouldBe None
     byRole.distanceLimit("services.items", 20) shouldBe Some(20)
@@ -437,24 +438,24 @@ class CouplingSpec extends AnyFlatSpec with Matchers {
   }
 
   "the exemption table" should "refuse an unknown kind, a value neither exempt nor a limit, a row without its why, and a half contract" in {
-    an[IllegalArgumentException] should be thrownBy Coupling.Exemptions.parse(Seq("rooot\tmodules.*\texempt\to\tw"))
-    an[IllegalArgumentException] should be thrownBy Coupling.Exemptions.parse(Seq("root\tmodules.*\tmany\to\tw"))
-    an[IllegalArgumentException] should be thrownBy Coupling.Exemptions.parse(Seq("root\tmodules.*\texempt\to\t "))
-    an[IllegalArgumentException] should be thrownBy Coupling.Exemptions.parse(Seq("root\tmodules.*\texempt\to"))
-    an[IllegalArgumentException] should be thrownBy Coupling.Exemptions.parse(
+    an[IllegalArgumentException] should be thrownBy Exemptions.parse(Seq("rooot\tmodules.*\texempt\to\tw"))
+    an[IllegalArgumentException] should be thrownBy Exemptions.parse(Seq("root\tmodules.*\tmany\to\tw"))
+    an[IllegalArgumentException] should be thrownBy Exemptions.parse(Seq("root\tmodules.*\texempt\to\t "))
+    an[IllegalArgumentException] should be thrownBy Exemptions.parse(Seq("root\tmodules.*\texempt\to"))
+    an[IllegalArgumentException] should be thrownBy Exemptions.parse(
       Seq("package\tservices.*\texempt\to\tw")
     ) // one package
-    an[IllegalArgumentException] should be thrownBy Coupling.Exemptions.parse(
+    an[IllegalArgumentException] should be thrownBy Exemptions.parse(
       Seq("class\tservices.*\texempt\to\tw")
     ) // one class
-    an[IllegalArgumentException] should be thrownBy Coupling.Exemptions.parse(
+    an[IllegalArgumentException] should be thrownBy Exemptions.parse(
       Seq("member\tmodels.Cinema\tscrape\to\tw"))
-    an[IllegalArgumentException] should be thrownBy Coupling.Exemptions.parse(
+    an[IllegalArgumentException] should be thrownBy Exemptions.parse(
       Seq("contract\tservices.cinemas.*\tscrape\to\tw"))
-    an[IllegalArgumentException] should be thrownBy Coupling.Exemptions.parse(
+    an[IllegalArgumentException] should be thrownBy Exemptions.parse(
       Seq("contract-size\tscrape\t12\to\tw")
     ) // no such contract
-    an[IllegalArgumentException] should be thrownBy Coupling.Exemptions.parse(
+    an[IllegalArgumentException] should be thrownBy Exemptions.parse(
       Seq(
         "contract\tservices.cinemas.*\tscrape\to\tw",
         "member\tmodels.Cinema\tscrape\to\tw",
@@ -462,15 +463,15 @@ class CouplingSpec extends AnyFlatSpec with Matchers {
   }
 
   "a class exemption" should "exempt one named class from the fan-out limit, carrying the day it was added" in {
-    val table = Coupling.Exemptions.parse(
+    val table = Exemptions.parse(
       Seq("class\tservices.identity.Clustering\texempt\tidentity\tpipeline stage: clusters a " +
         "family's members; needs the evidence, edges and solver it sequences\t2026-11-19"))
     table.fanOutLimit("services.identity.Clustering", 9) shouldBe None
     table.fanOutLimit("services.identity.Voting", 9) shouldBe Some(9)
     table.rows.map(_.added) shouldBe Seq("2026-11-19")
-    an[IllegalArgumentException] should be thrownBy Coupling.Exemptions.parse(
+    an[IllegalArgumentException] should be thrownBy Exemptions.parse(
       Seq("class\tservices.identity.*\texempt\to\tw\t2026-11-19"))
-    an[IllegalArgumentException] should be thrownBy Coupling.Exemptions.parse(
+    an[IllegalArgumentException] should be thrownBy Exemptions.parse(
       Seq("class\tservices.identity.Voting\texempt\to\tw\tyesterday"))
   }
 
@@ -487,7 +488,7 @@ class CouplingSpec extends AnyFlatSpec with Matchers {
       "org.example.api.invoices.pool.PaymentLinkPoolRefill",
       Set("org.example.api.invoices.pool"),
       root) shouldBe "org.example.api.invoices.pool"
-    Coupling.Layers
+    Layers
       .parse(Seq("layer\t0\torg.example.api.invoices.pool\tdeep", "layer\t1\torg.example.api\tshallow"), root)
       .units shouldBe
       Set("org.example.api.invoices.pool")
@@ -524,7 +525,7 @@ class CouplingSpec extends AnyFlatSpec with Matchers {
     report should include("1. `models`, `services.items`")
   }
 
-  private val layers = Coupling.Layers.parse(
+  private val layers = Layers.parse(
     Seq(
       "# a comment",
       "",
@@ -538,7 +539,7 @@ class CouplingSpec extends AnyFlatSpec with Matchers {
     layers.layerOf("services.items") shouldBe Some(2)
     layers.layerOf("models") shouldBe Some(1)
     layers.layerOf("modelsx") shouldBe None
-    Coupling.Layers
+    Layers
       .parse(Seq("layer\t2\tservices\tx", "layer\t0\tservices.low\ty"))
       .layerOf("services.low") shouldBe Some(0)
   }
@@ -546,7 +547,7 @@ class CouplingSpec extends AnyFlatSpec with Matchers {
   "the layering" should "forbid a package edge into a higher layer and a package without one, unless allowed with a why" in {
     Coupling.layerViolations(graph, layers) shouldBe Seq(
       ("models", "services.items") -> Seq("models.Codec" -> "services.items.ItemRepository"))
-    val allowing = Coupling.Layers.parse(
+    val allowing = Layers.parse(
       Seq(
         "layer\t0\ttools\tu",
         "layer\t1\tmodels\td",
@@ -566,7 +567,7 @@ class CouplingSpec extends AnyFlatSpec with Matchers {
       "services.c.C" -> "models.M",
       "services.d.D" -> "models.M")
   )
-  private val ranked = Coupling.Layers.parse(
+  private val ranked = Layers.parse(
     Seq(
       "layer\t1\tmodels\tthe data",
       "layer\t2\tservices\tthe application",
@@ -583,7 +584,7 @@ class CouplingSpec extends AnyFlatSpec with Matchers {
   }
 
   it should "allow an edge down, or to the same rank, and an upward one an `allow` row names" in {
-    val flat = Coupling.Layers.parse(
+    val flat = Layers.parse(
       Seq(
         "layer\t1\tmodels\td",
         "layer\t2\tservices\ta",
@@ -592,7 +593,7 @@ class CouplingSpec extends AnyFlatSpec with Matchers {
         "rank\t0\tservices.c\tx",
         "rank\t0\tservices.d\tx"))
     Coupling.rankViolations(ordered, flat) shouldBe empty
-    val allowing = Coupling.Layers.parse(
+    val allowing = Layers.parse(
       Seq(
         "layer\t1\tmodels\td",
         "layer\t2\tservices\ta",
@@ -606,7 +607,7 @@ class CouplingSpec extends AnyFlatSpec with Matchers {
   }
 
   it should "name a package of an ordered layer that has no rank, and leave an unordered layer alone" in {
-    val missing = Coupling.Layers.parse(
+    val missing = Layers.parse(
       Seq(
         "layer\t1\tmodels\td",
         "layer\t2\tservices\ta",
@@ -625,16 +626,16 @@ class CouplingSpec extends AnyFlatSpec with Matchers {
   }
 
   "the layer table" should "refuse a row of another shape and an allowed edge without its why" in {
-    an[IllegalArgumentException] should be thrownBy Coupling.Layers.parse(Seq("layer\tzero\ttools\tu"))
-    an[IllegalArgumentException] should be thrownBy Coupling.Layers.parse(Seq("allow\tmodels->services\t "))
-    an[IllegalArgumentException] should be thrownBy Coupling.Layers.parse(Seq("lyer\t0\ttools\tu"))
-    an[IllegalArgumentException] should be thrownBy Coupling.Layers.parse(
+    an[IllegalArgumentException] should be thrownBy Layers.parse(Seq("layer\tzero\ttools\tu"))
+    an[IllegalArgumentException] should be thrownBy Layers.parse(Seq("allow\tmodels->services\t "))
+    an[IllegalArgumentException] should be thrownBy Layers.parse(Seq("lyer\t0\ttools\tu"))
+    an[IllegalArgumentException] should be thrownBy Layers.parse(
       Seq("layer\t2\tservices\ta", "rank\tx\tservices.a\tu"))
-    an[IllegalArgumentException] should be thrownBy Coupling.Layers.parse(
+    an[IllegalArgumentException] should be thrownBy Layers.parse(
       Seq("layer\t2\tservices\ta", "rank\t0\tservices.a\t "))
     an[IllegalArgumentException] should be thrownBy
-      Coupling.Layers.parse(Seq("layer\t2\tservices\ta", "rank\t0\tservices.a\tu", "rank\t1\tservices.a\tv"))
-    an[IllegalArgumentException] should be thrownBy Coupling.Layers.parse(
+      Layers.parse(Seq("layer\t2\tservices\ta", "rank\t0\tservices.a\tu", "rank\t1\tservices.a\tv"))
+    an[IllegalArgumentException] should be thrownBy Layers.parse(
       Seq("layer\t2\tservices\ta", "rank\t0\tclients\tu"))
   }
 
@@ -726,7 +727,7 @@ class CouplingSpec extends AnyFlatSpec with Matchers {
       ._2 shouldBe 2
   }
 
-  // ── data or collaborator (Coupling.Collaborators: the fixture's class files, couplingfixture/kinds/Kinds.scala) ──
+  // ── data or collaborator (Collaborators: the fixture's class files, couplingfixture/kinds/Kinds.scala) ──
 
   private val kinds = s"$fixture.kinds"
   private val kindNames = Seq(
@@ -772,14 +773,14 @@ class CouplingSpec extends AnyFlatSpec with Matchers {
     "Notifier"
   )
   private lazy val kindReasons: Map[String, String] =
-    Coupling.Collaborators.classify(compiled(kinds), Coupling.foldBinary(_, tops(kinds, kindNames*)), TestRules.knowledge).map {
+    Collaborators.classify(compiled(kinds), Coupling.foldBinary(_, tops(kinds, kindNames*)), TestRules.knowledge).map {
       case (k, v) => k.stripPrefix(s"$kinds.") -> v
     }
 
   private val infrastructure = s"$fixture.infrastructure"
   private val helpers = s"$infrastructure.helpers"
   private def infrastructureReasons(packages: Set[String]): Map[String, String] =
-    Coupling.Collaborators
+    Collaborators
       .classify(
         compiled(infrastructure) ++ compiled(helpers),
         Coupling.foldBinary(_, tops(infrastructure, "Holder", "Order") ++ tops(helpers, "TaskQueue")),
@@ -804,12 +805,12 @@ class CouplingSpec extends AnyFlatSpec with Matchers {
   }
 
   "the exemption table" should "read the one exception model's shape as the older one, a row for a row" in {
-    val model = Coupling.Exemptions.parse(
+    val model = Exemptions.parse(
       Seq(
         "class\tservices.Orchestrator\t2026-11-20\tpipeline root: sequences the stages\t12",
         "package\tservices.metrics\t2026-11-20\tmetric bundles: concrete series, none swapped\texempt",
         "root\tmodules.*\t2026-11-18\tcomposition root: every wiring\texempt"))
-    val older = Coupling.Exemptions.parse(
+    val older = Exemptions.parse(
       Seq(
         "class\tservices.Orchestrator\t12\tcoupling\tpipeline root: sequences the stages\t2026-11-20",
         "package\tservices.metrics\texempt\tcoupling\tmetric bundles: concrete series, none swapped\t2026-11-20",
@@ -822,9 +823,9 @@ class CouplingSpec extends AnyFlatSpec with Matchers {
   }
 
   it should "refuse a model row without its why or with a value neither a limit nor `exempt`" in {
-    an[IllegalArgumentException] should be thrownBy Coupling.Exemptions.parse(Seq("class\ta.B\t2026-11-20\t \t12"))
-    an[IllegalArgumentException] should be thrownBy Coupling.Exemptions.parse(Seq("class\ta.B\t2026-11-20\twhy it is\tmany"))
-    an[IllegalArgumentException] should be thrownBy Coupling.Exemptions.parse(Seq("class\ta.B\t2026-11-20\twhy it is"))
+    an[IllegalArgumentException] should be thrownBy Exemptions.parse(Seq("class\ta.B\t2026-11-20\t \t12"))
+    an[IllegalArgumentException] should be thrownBy Exemptions.parse(Seq("class\ta.B\t2026-11-20\twhy it is\tmany"))
+    an[IllegalArgumentException] should be thrownBy Exemptions.parse(Seq("class\ta.B\t2026-11-20\twhy it is"))
   }
 
   "an infrastructure package (the layer table's `infrastructure` row)" should "hold no collaborator, while a field of one of its types is state" in {
@@ -840,10 +841,10 @@ class CouplingSpec extends AnyFlatSpec with Matchers {
   }
 
   it should "be read from its row, which needs a why" in {
-    Coupling.Layers
+    Layers
       .parse(Seq("layer\t0\ttools\ta", s"infrastructure\ttools.concurrent\tshared helpers, like java.util.concurrent"))
       .infrastructure shouldBe Set("tools.concurrent")
-    an[IllegalArgumentException] should be thrownBy Coupling.Layers.parse(Seq("infrastructure\ttools.concurrent\t "))
+    an[IllegalArgumentException] should be thrownBy Layers.parse(Seq("infrastructure\ttools.concurrent\t "))
   }
 
   "a data type" should "be a case class or object, an enum, a sealed data hierarchy, a value class, an exception, a record-like class or an object of pure functions" in {
@@ -909,19 +910,19 @@ class CouplingSpec extends AnyFlatSpec with Matchers {
 
   "a use of a nested type" should "be judged by that type: a nested data type no coupling, a call of its object's own function one" in {
     val nested = s"$fixture.nested"
-    // binary name -> named type (a nested one by itself, an object apart from its class: Coupling.Collaborators.unitOf)
+    // binary name -> named type (a nested one by itself, an object apart from its class: Collaborators.unitOf)
     val unitOfBinary = Map(
       s"$nested.Measures$$" -> "Measures",
       s"$nested.Measures$$Film" -> "Measures.Film",
       s"$nested.Measures$$Film$$" -> "Measures.Film",
       s"$nested.FilmCount" -> "FilmCount",
       s"$nested.Relating" -> "Relating"
-    ).map { case (b, n) => b -> Coupling.Collaborators.unitOf(b, s"$nested.$n") }
+    ).map { case (b, n) => b -> Collaborators.unitOf(b, s"$nested.$n") }
     unitOfBinary(s"$nested.Measures$$Film$$") shouldBe s"$nested.Measures.Film$$"
     val topOf = (u: String) => if (u.contains(".Measures")) s"$nested.Measures" else u.stripSuffix("$")
     val topOfBinary = unitOfBinary.map { case (b, u) => b -> topOf(u) }
     val classes = compiled(nested)
-    val reasons = Coupling.Collaborators.classify(classes, Coupling.foldBinary(_, unitOfBinary), TestRules.knowledge)
+    val reasons = Collaborators.classify(classes, Coupling.foldBinary(_, unitOfBinary), TestRules.knowledge)
     reasons(s"$nested.Measures$$") should startWith("state:")
     reasons.keySet.filter(_.contains("Film")) shouldBe empty // a lazily computed reading of its own fields is no state
     val uses = classes
@@ -937,10 +938,10 @@ class CouplingSpec extends AnyFlatSpec with Matchers {
       (relating -> measures) -> Set(measures, s"$nested.Measures.Film"))
     uses(count) should contain(s"$nested.Measures.Film")
     uses(count) should not contain s"$nested.Measures$$"
-    Coupling.Collaborators.coupledEdges(edges, uses, zinc, topOf, reasons.contains) shouldBe Set(relating -> measures)
+    Collaborators.coupledEdges(edges, uses, zinc, topOf, reasons.contains) shouldBe Set(relating -> measures)
     // a use no class file shows (an inline method) falls back to Zinc's record, then to the type itself
-    Coupling.Collaborators.coupledEdges(edges, Map.empty, zinc, topOf, reasons.contains) shouldBe edges
-    Coupling.Collaborators.coupledEdges(
+    Collaborators.coupledEdges(edges, Map.empty, zinc, topOf, reasons.contains) shouldBe edges
+    Collaborators.coupledEdges(
       edges,
       Map.empty,
       Map((count -> measures) -> Set(s"$nested.Measures.Film")),
@@ -962,10 +963,10 @@ class CouplingSpec extends AnyFlatSpec with Matchers {
       Set(resolver -> normalizer, resolver -> forms, resolver -> cache, normalizer -> forms),
       supertypes = supertypes
     )
-    Coupling.heldFanOut(g, Coupling.Exemptions.empty)(
+    Coupling.heldFanOut(g, Exemptions.empty)(
       resolver
     ) shouldBe 2 // the normalizer (as its forms too), the cache
-    Coupling.heldFanOut(g, Coupling.Exemptions.empty)(normalizer) shouldBe 0 // its own interface is no collaborator
+    Coupling.heldFanOut(g, Exemptions.empty)(normalizer) shouldBe 0 // its own interface is no collaborator
     // a class using the interface alone still counts it
     Coupling.withoutSupertypes(resolver, Set(forms, cache), supertypes) shouldBe Set(forms, cache)
     Coupling.supertypeClosure(Map("a.C" -> Set("a.B"), "a.B" -> Set("a.A"))) shouldBe Map(
@@ -985,7 +986,7 @@ class CouplingSpec extends AnyFlatSpec with Matchers {
     )
     Coupling.fans(g)("services.a.User") shouldBe ((0, 1))
     Coupling.fans(g)("models.Film") shouldBe ((0, 0))
-    Coupling.heldTargets(g, Coupling.Exemptions.empty)("services.a.User") shouldBe Set("services.b.Store")
+    Coupling.heldTargets(g, Exemptions.empty)("services.a.User") shouldBe Set("services.b.Store")
     Coupling.packageEdges(g).keySet shouldBe Set(
       "services.a" -> "services.b",
       "services.a" -> "models"
