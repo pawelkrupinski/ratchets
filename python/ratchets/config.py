@@ -88,6 +88,9 @@ SETTINGS: Dict[str, str] = {
     "pyright-debt-kind": "pyright",              # the kind name of annotation debt rows (the other kind is always `pyright-other`)
     "pyright-python-env": "",                    # a command whose last stdout line is a directory whose python3 pyright resolves imports through (put first on PATH): none by default
     "pyright-trailer": "",                       # the trailer that admits a rise of annotation debt: none by default (no trailer admits one)
+    "scala-warnings-files": "target/ratchets/*.warnings.tsv",  # space-separated globs (from the root) of the files `ratchetsWarnings` wrote (scala_warnings)
+    "scala-warnings-baseline": "quality/baselines/scala-warnings.tsv",  # the Scala warnings gate's frozen rows
+    "scala-warnings-trailer": "",                # the trailer that admits a Scala warnings row added or raised: none by default (no trailer admits one)
     "shell-baseline": "quality/shell-baseline.tsv",  # the shell gate's frozen rows (shell_gate)
     "shell-exceptions": "",                      # the shell gate's exception table (dated rows keep a script past a limit on purpose): none by default
     "shell-roots": ".",                          # space-separated path prefixes of the tracked shell the shell gate measures (`.`: every one)

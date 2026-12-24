@@ -286,7 +286,8 @@ class EveryPairIsRead(unittest.TestCase):
     WITH_TABLE = {"design_check": "overlap.refusals_of_files", "file_quality": "exceptions=", "js_quality": "exceptions=",
                   "jvm_gate": "overlap.refusals_of_files", "py_quality": "exceptions=", "shell_gate": "exceptions=",
                   "concept_gate": "exceptions="}
-    NO_TABLE = {"py_types": "strict pyright debt only falls: no exceptions row admits either kind"}
+    NO_TABLE = {"py_types": "strict pyright debt only falls: no exceptions row admits either kind",
+                "scala_warnings": "compiler and wart warnings only fall: no exceptions row admits a kind (a wart is suppressed in the code)"}
 
     def test_every_spec_module_is_covered_or_has_no_table(self) -> None:
         building = [name for name, text in library_sources().items() if name != "baseline_ratchet" and "baseline_ratchet.Spec(" in text]

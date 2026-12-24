@@ -1,0 +1,24 @@
+ratchets-warnings	1
+module	root
+source	src/main/scala/demo/Clean.scala
+source	src/main/scala/demo/Demo.scala
+warning	src/main/scala/demo/Demo.scala	10	[wartremover:Null] null is disabled
+warning	src/main/scala/demo/Demo.scala	11	[wartremover:Var] var is disabled
+warning	src/main/scala/demo/Demo.scala	12	[wartremover:Return] return is disabled
+warning	src/main/scala/demo/Demo.scala	13	[wartremover:Throw] throw is disabled
+warning	src/main/scala/demo/Demo.scala	14	[wartremover:AsInstanceOf] asInstanceOf is disabled
+warning	src/main/scala/demo/Demo.scala	14	[wartremover:IsInstanceOf] isInstanceOf is disabled
+warning	src/main/scala/demo/Demo.scala	15	[wartremover:StringPlusAny] Implicit conversion to string is disabled
+warning	src/main/scala/demo/Demo.scala	16	[wartremover:DefaultArguments] Function has default arguments
+warning	src/main/scala/demo/Demo.scala	17	[wartremover:ToString] class Object does not override toString and automatic toString is disabled
+warning	src/main/scala/demo/Demo.scala	18	[wartremover:PlatformDefault] please specify locale parameter. don't use platform's default locale https://docs.oracle.com/javase/8/docs/api/java/lang/String.html
+warning	src/main/scala/demo/Demo.scala	19	[wartremover:Equals] == is disabled - use === or equivalent instead
+warning	src/main/scala/demo/Demo.scala	20	discarded non-Unit value of type scala.collection.mutable.ListBuffer[Int]. Add `: Unit` to discard silently.
+warning	src/main/scala/demo/Demo.scala	22	unused value of type List[Int]
+warning	src/main/scala/demo/Demo.scala	23	unused local definition
+warning	src/main/scala/demo/Demo.scala	29	Access non-initialized value b. Calling trace:
+warning	src/main/scala/demo/Demo.scala	5	unused import
+warning	src/main/scala/demo/Demo.scala	8	unused private member
+warning	src/main/scala/demo/Demo.scala	9	[wartremover:IterableOps] head is disabled - use headOption instead
+warning	src/main/scala/demo/Demo.scala	9	[wartremover:OptionPartial] Option#get is disabled - use Option#fold instead
+warning	src/main/scala/demo/Demo.scala	9	[wartremover:TryPartial] Try#get is disabled

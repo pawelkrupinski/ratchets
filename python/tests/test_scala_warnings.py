@@ -1,0 +1,235 @@
+"""The Scala warnings gate (scala_warnings.py): each warning's kind by its message (WartRemover's prefix, scalac's lint texts, the
+initialization checker's), the warnings file's format and its refusals, the rows per kind and file, and the gate's verdicts over
+a scratch repository holding the warnings file a real lint compile wrote (fixtures/scala-warnings: its sbt project and capture):
+the baseline holds, a rise or a moved warning is refused whatever a commit says unless the registry's trailer admits it, a fall
+is to be recorded, and every measure that is no verdict (no file, another format, one source read twice, nothing read, a floor)
+is exit 2."""
+from __future__ import annotations
+
+import contextlib
+import io
+import os
+import unittest
+from typing import Optional, Tuple
+
+from ratchets import scala_warnings
+from scratch_git import ScratchRepositoryCase, entered_checkout
+
+FIXTURES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtures", "scala-warnings")
+CAPTURED = "target/ratchets/root.lint.warnings.tsv"
+BASELINE = "quality/baselines/scala-warnings.tsv"
+DEMO = "src/main/scala/demo/Demo.scala"
+
+
+def captured() -> str:
+    with open(os.path.join(FIXTURES, "root.lint.warnings.tsv"), encoding="utf-8") as handle:
+        return handle.read()
+
+
+def warnings_file(*rows: str, sources: Tuple[str, ...] = ("a.scala",)) -> str:
+    return "".join(line + "\n" for line in (scala_warnings.FORMAT, "module\tm", *(f"source\t{s}" for s in sources), *rows))
+
+
+class Kinds(unittest.TestCase):
+    def test_a_wart_is_its_name_in_kebab_case_and_an_unknown_wart_is_wart_other(self) -> None:
+        self.assertEqual("wart-option-partial", scala_warnings.kind_of("[wartremover:OptionPartial] Option#get is disabled"))
+        self.assertEqual("wart-as-instance-of", scala_warnings.kind_of("[wartremover:AsInstanceOf] asInstanceOf is disabled"))
+        self.assertEqual("wart-java-net-url-constructors", scala_warnings.kind_of("[wartremover:JavaNetURLConstructors] x"))
+        self.assertEqual("wart-other", scala_warnings.kind_of("[wartremover:OurOwnWart] x"))
+
+    def test_each_wunused_choice_is_its_own_kind(self) -> None:
+        for message, kind in (("unused import", "unused-imports"), ("unused private member", "unused-privates"),
+                              ("private variable was mutated but not read", "unused-privates"),
+                              ("unused local definition", "unused-locals"), ("unset local variable, consider using an immutable val instead", "unused-locals"),
+                              ("unused explicit parameter in extension method f", "unused-explicits"),
+                              ("unused implicit parameter", "unused-implicits"), ("unused pattern variable", "unused-patvars")):
+            self.assertEqual(kind, scala_warnings.kind_of(message), message)
+
+    def test_value_discard_nonunit_statement_and_safe_init_have_their_kinds_and_anything_else_is_scalac_other(self) -> None:
+        self.assertEqual("value-discard", scala_warnings.kind_of("discarded non-Unit value of type Int. Add `: Unit` to discard silently."))
+        self.assertEqual("nonunit-statement", scala_warnings.kind_of("unused value of type List[Int]"))
+        for message in ("Access non-initialized value b. Calling trace:", "Call method f on an uninitialized (Cold) object. Calling trace:",
+                        "Problematic object instantiation: arg 1 is not transitively initialized (Hot)."):
+            self.assertEqual("safe-init", scala_warnings.kind_of(message), message)
+        for message in ("method x in object Y is deprecated since 1.0", "A pure expression does nothing in statement position",
+                        "unusedness is a word"):
+            self.assertEqual("scalac-other", scala_warnings.kind_of(message), message)
+
+    def test_every_kind_has_its_limit_row_and_none_is_named_twice(self) -> None:
+        self.assertEqual(len(scala_warnings.KINDS), len(set(scala_warnings.KINDS)))
+        limits = [row for row in scala_warnings.rows_of([]) if row[0] == "limit"]
+        self.assertEqual([("limit", kind, 0.0) for kind in scala_warnings.KINDS], limits)
+
+
+class Format(unittest.TestCase):
+    def test_the_real_capture_reads_every_kind_the_fixture_planted_one_each(self) -> None:
+        export = scala_warnings.parsed(CAPTURED, captured())
+        self.assertEqual(("src/main/scala/demo/Clean.scala", DEMO), export.sources)
+        kinds = sorted(w.kind for w in export.warnings)
+        planted = ["nonunit-statement", "safe-init", "unused-imports", "unused-locals", "unused-privates", "value-discard",
+                   *(f"wart-{name}" for name in ("as-instance-of", "default-arguments", "equals", "is-instance-of", "iterable-ops",
+                                                 "null", "option-partial", "platform-default", "return", "string-plus-any", "throw",
+                                                 "to-string", "try-partial", "var"))]
+        self.assertEqual(sorted(planted), kinds)
+        self.assertNotIn("\x1b", "".join(w.message for w in export.warnings))  # the checker's colours were stripped
+
+    def test_another_format_an_empty_file_and_a_malformed_row_are_refused(self) -> None:
+        with self.assertRaisesRegex(ValueError, "not a warnings file"):
+            scala_warnings.parsed("x.tsv", "ratchets-export\t1\n")
+        with self.assertRaisesRegex(ValueError, "x.tsv is empty"):
+            scala_warnings.parsed("x.tsv", "")
+        for row in ("warning\ta.scala\tseven\tunused import", "warning\ta.scala\t7", "sources\t2", "source\t"):
+            with self.assertRaisesRegex(ValueError, "x.tsv:4: a malformed row"):
+                scala_warnings.parsed("x.tsv", warnings_file(row))
+
+    def test_rows_count_each_kind_per_file_and_a_file_without_warnings_has_none(self) -> None:
+        export = scala_warnings.parsed("x.tsv", warnings_file("warning\ta.scala\t3\tunused import", "warning\ta.scala\t9\tunused import",
+                                                              "warning\ta.scala\t4\t[wartremover:Var] var is disabled",
+                                                              sources=("a.scala", "b.scala")))
+        rows = [row for row in scala_warnings.rows_of([export]) if row[0] != "limit"]
+        self.assertEqual([("unused-imports", "a.scala", 2.0), ("wart-var", "a.scala", 1.0)], rows)
+        self.assertEqual({scala_warnings.SOURCES: 2}, scala_warnings.scanned_of([export]))
+
+    def test_two_files_that_read_one_source_overlap(self) -> None:
+        compile_export = scala_warnings.parsed("root.warnings.tsv", warnings_file())
+        lint_export = scala_warnings.parsed("root.lint.warnings.tsv", warnings_file())
+        self.assertEqual(["a.scala (root.warnings.tsv and root.lint.warnings.tsv)"], scala_warnings.overlapping([compile_export, lint_export]))
+        self.assertEqual([], scala_warnings.overlapping([compile_export]))
+
+
+REGISTRY = "".join(line + "\n" for line in (f"setting\tscala-warnings-baseline\t{BASELINE}", f"floor\t{BASELINE}:scala-sources\t2"))
+
+
+class WarningsGate(ScratchRepositoryCase):
+    """The gate over the real capture: the baseline `update` wrote from it, then a rise, a move, a fall and the refusals."""
+    registry_extra = ""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.commit({"ratchets.tsv": REGISTRY + self.registry_extra, "README": "x"}, "registry")
+        self.write(CAPTURED, captured())
+        self.assertEqual(0, self.run_gate("update")[0])
+        self.base = self.commit({BASELINE: self.text(BASELINE)}, "baseline")
+
+    def run_gate(self, command: str, rng: Optional[str] = None) -> Tuple[int, str]:
+        _, git, checkout = entered_checkout(self.repo)
+        said = io.StringIO()
+        args = scala_warnings.gate_run.arguments(None, [command] + (["--range", rng] if rng else []), tuple(scala_warnings.COMMANDS), False)
+        with contextlib.redirect_stderr(said), contextlib.redirect_stdout(said):
+            try:
+                code = scala_warnings.COMMANDS[command](git, checkout, args)
+            except ValueError as e:  # what run_in turns into exit 2
+                print(e)
+                code = 2
+        return code, said.getvalue()
+
+    def plant(self, *rows: str, drop: str = "") -> None:
+        """The capture with `rows` added and the warning row holding `drop` taken out."""
+        kept = [line for line in captured().splitlines() if not (drop and line.startswith("warning\t") and drop in line)]
+        self.write(CAPTURED, "".join(line + "\n" for line in kept + list(rows)))
+
+
+class Verdicts(WarningsGate):
+    def test_the_baseline_holds_every_planted_warning_and_names_what_it_read(self) -> None:
+        baseline = self.text(BASELINE)
+        self.assertIn(f"wart-option-partial\t{DEMO}\t1\n", baseline)
+        self.assertIn(f"safe-init\t{DEMO}\t1\n", baseline)
+        self.assertNotIn("Clean.scala", baseline)
+        code, out = self.run_gate("check")
+        self.assertEqual(0, code, out)
+        self.assertIn("within", out)
+
+    def test_update_writes_the_same_bytes_twice(self) -> None:
+        first = self.text(BASELINE)
+        self.assertEqual(0, self.run_gate("update")[0])
+        self.assertEqual(first, self.text(BASELINE))
+
+    def test_a_new_warning_in_a_clean_file_is_refused(self) -> None:
+        self.plant("warning\tsrc/main/scala/demo/Clean.scala\t5\t[wartremover:Null] null is disabled")
+        code, out = self.run_gate("check")
+        self.assertEqual(1, code, out)
+        self.assertIn("wart-null src/main/scala/demo/Clean.scala: 1, past the limit 0 (no baseline row)", out)
+
+    def test_a_warning_moved_to_another_file_is_refused_and_its_fall_is_to_be_recorded(self) -> None:
+        self.plant("warning\tsrc/main/scala/demo/Clean.scala\t5\t[wartremover:Null] null is disabled", drop="[wartremover:Null]")
+        code, out = self.run_gate("check")
+        self.assertEqual(1, code, out)
+        self.assertIn("GREW", out)
+        self.assertIn(f"wart-null {DEMO} 1 -> within the limit", out)
+
+    def test_a_fall_is_recorded_by_update_and_then_holds(self) -> None:
+        self.plant(drop="unused import")
+        self.assertEqual(1, self.run_gate("check")[0])
+        self.assertEqual(0, self.run_gate("update")[0])
+        self.assertFalse([line for line in self.text(BASELINE).splitlines() if line.startswith("unused-imports\t")])
+        self.assertEqual(0, self.run_gate("check")[0])
+
+    def test_update_never_records_a_rise_without_a_trailer_setting(self) -> None:
+        before = self.text(BASELINE)
+        self.plant("warning\tsrc/main/scala/demo/Clean.scala\t5\tunused import")
+        code, out = self.run_gate("update")
+        self.assertEqual(1, code, out)
+        self.assertEqual(before, self.text(BASELINE))
+
+    def test_a_baseline_grown_in_a_range_is_refused_whatever_the_commit_says(self) -> None:
+        grown = self.text(BASELINE) + "unused-imports\tsrc/main/scala/demo/Clean.scala\t1\n"
+        head = self.commit({BASELINE: grown}, "turn on more\n\nScala-warnings: freeze the new rows")
+        self.plant("warning\tsrc/main/scala/demo/Clean.scala\t5\tunused import")
+        code, out = self.run_gate("check", f"{self.base}..{head}")
+        self.assertEqual(1, code, out)
+        self.assertIn("GREW", out)
+
+
+class Trailer(WarningsGate):
+    registry_extra = "setting\tscala-warnings-trailer\tScala-warnings\n"
+
+    def test_the_trailer_admits_a_grown_baseline_and_a_commit_without_it_does_not(self) -> None:
+        self.plant("warning\tsrc/main/scala/demo/Clean.scala\t5\tunused import")
+        code, out = self.run_gate("update")  # recorded, and said: a rise lands only with the trailer
+        self.assertEqual(1, code, out)
+        grown = self.text(BASELINE)
+        self.assertIn("unused-imports\tsrc/main/scala/demo/Clean.scala\t1\n", grown)
+        head = self.commit({BASELINE: grown}, "turn on more\n\nScala-warnings: freeze the rows -Wunused found")
+        code, out = self.run_gate("check", f"{self.base}..{head}")
+        self.assertEqual(0, code, out)
+        self.plant("warning\tsrc/main/scala/demo/Clean.scala\t5\tunused import", "warning\tsrc/main/scala/demo/Clean.scala\t6\tunused import")
+        self.assertEqual(1, self.run_gate("update")[0])
+        bare = self.commit({BASELINE: self.text(BASELINE)}, "one more, no trailer")
+        code, out = self.run_gate("check", f"{head}..{bare}")
+        self.assertEqual(1, code, out)
+
+
+class CouldNotMeasure(WarningsGate):
+    def test_no_warnings_file_is_could_not_measure(self) -> None:
+        os.remove(os.path.join(self.repo, CAPTURED))
+        code, out = self.run_gate("check")
+        self.assertEqual(2, code, out)
+        self.assertIn("no warnings file matches `target/ratchets/*.warnings.tsv`", out)
+
+    def test_a_second_file_reading_the_same_sources_is_could_not_measure(self) -> None:
+        self.write("target/ratchets/root.warnings.tsv", captured())
+        code, out = self.run_gate("check")
+        self.assertEqual(2, code, out)
+        self.assertIn("2 sources read by two warnings files", out)
+
+    def test_files_that_read_no_source_are_could_not_measure(self) -> None:
+        self.write(CAPTURED, warnings_file(sources=()))
+        code, out = self.run_gate("check")
+        self.assertEqual(2, code, out)
+        self.assertIn("read no source", out)
+
+    def test_fewer_sources_than_the_floor_is_could_not_measure(self) -> None:
+        self.write(CAPTURED, warnings_file(sources=(DEMO,)))
+        code, out = self.run_gate("check")
+        self.assertEqual(2, code, out)
+        self.assertIn("expected at least 2", out)
+
+    def test_the_listing_names_each_warning_with_its_kind(self) -> None:
+        code, out = self.run_gate("warnings")
+        self.assertEqual(0, code, out)
+        self.assertIn(f"{DEMO}:9: [wart-option-partial] [wartremover:OptionPartial] Option#get is disabled", out)
+        self.assertLess(out.index(f"{DEMO}:5:"), out.index(f"{DEMO}:10:"))  # by line, not as text
+
+
+if __name__ == "__main__":
+    unittest.main()
