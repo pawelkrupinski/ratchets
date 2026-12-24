@@ -487,6 +487,21 @@ marked. The page knows no project: everything comes from a local config and from
   The server stops its refresh timer and closes on SIGTERM.
 
 ## Changelog
+### v0.41.0
+
+- BEHAVIOUR CHANGE, counts only fall (false matches consumers reported, 2026-12-24; each beside a must-match test of the nearest
+  real duplicate). concept_gate, Python: every form of a `sys.path` edit (a slice assignment, `+=`, an `if` holding edits alone)
+  is script header; path arithmetic over `__file__` alone (`HERE = os.path.dirname(os.path.abspath(__file__))`, `REPO =
+  Path(__file__).resolve().parents[1]`) is header at the top level and one token inside a function; two or more consecutive
+  calls of one receiver's one method (an option table) keep their literals' texts in any function, so two mains adding other
+  options no longer match on their scaffold; a def whose body is one delegation, or a method that only stores values holding
+  no logic into its receiver's fields, is no unit (and so no fragment). JVM cyclomatic: a partial function of one unguarded
+  irrefutable case (`{ case (a, b) => ... }`) adds no path; `mixed` is unchanged. Re-run `update` for the rows that fell.
+- Not changed, the rules doing what they state: a flat `match`'s arms (one path per case, Sonar's switch), `[ -n "$x" ] ||
+  continue` (one decision, as the `if` it stands for), a Scala fragment of the same calls with the same literals, a
+  comprehension with an `if` over an effect's value (`mixed`, the owner's 2026-12-22 rule), and a module-level
+  `Path(__file__).resolve()` (no import-io: pathlib is no effect).
+
 ### v0.40.1
 
 - api_guard: a lost Python line whose function name another module also carries (`spec_for` is in nine) must be named in the
