@@ -487,6 +487,21 @@ marked. The page knows no project: everything comes from a local config and from
   The server stops its refresh timer and closes on SIGTERM.
 
 ## Changelog
+### v0.41.2
+
+- BEHAVIOUR CHANGE, counts only fall (two false matches consumers reported, 2026-12-24; each beside a must-match
+  test). Python concepts: a script's entry guard `if __name__ == "__main__":` over bare calls
+  (`sys.exit(main())`) is header, like imports, so it no longer lengthens a shared fragment past the threshold; a guard
+  holding a loop or other logic still counts. Python `effect`: `time.gmtime(secs)` and `time.strftime(fmt, t)` format
+  a value the caller passed and are pure; `time.gmtime()`, `time.gmtime(None)`, `time.strftime(fmt)` (they read the
+  clock) and `time.localtime` (it reads the time zone) stay effects. A filesystem existence test (`os.path.isdir`,
+  `os.path.exists`) stays a `files` effect: it reads disk state.
+- No behaviour change: the library's own duplicate concepts fall to zero in every language (py 12, js 8, scala 20 ->
+  0) and 58 of its own JVM self-measure exception rows are struck by splitting ClassReferences, Coupling,
+  MixedEffects and Families by responsibility; new helpers are package-private, so the public API is unchanged.
+- web tests: the scratch submodule commit turns signing off, so a global `commit.gpgsign=true` no longer makes the
+  test wait on a signing agent.
+
 ### v0.41.1
 
 - BEHAVIOUR CHANGE, counts only fall (two false matches a consumer reported, 2026-12-24; each beside a must-match test). JVM
