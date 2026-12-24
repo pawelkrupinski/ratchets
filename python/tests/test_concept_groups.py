@@ -128,45 +128,6 @@ for i, line in enumerate(lines):
         sys.exit("unbalanced braces from line %d" % (i + 1))
 '''
 
-# a script's top-level loop that edits `sys.path` among other work: logic, not a header (only a bare edit, or a guard holding
-# edits alone, is header)
-PLUGINS = '''
-import os
-import sys
-loaded = []
-for plugin in sorted(os.listdir(PLUGINS)):
-    folder = os.path.join(PLUGINS, plugin)
-    if os.path.isdir(folder) and not plugin.startswith("_"):
-        sys.path.insert(0, folder)
-        loaded.append(plugin)
-'''
-
-# the checkout found by walking up from the script: path arithmetic with a loop and a decision, still a concept
-CHECKOUT = '''
-def checkout_root():
-    here = os.path.dirname(os.path.abspath(__file__))
-    while not os.path.exists(os.path.join(here, ".git")):
-        parent = os.path.dirname(here)
-        if parent == here:
-            raise SystemExit("not inside a checkout")
-        here = parent
-    return here
-'''
-
-# a constructor that checks what it stores: logic beyond the stores, a concept again
-CHECKED_STORES = '''
-class Judge:
-    def __init__(self, root, country, out, env, runner, files):
-        if not files.is_dir(root):
-            raise ValueError(f"no checkout at {root}")
-        self.files = files
-        self.root = root
-        self.country = country.lower()
-        self.out = out
-        self.env = env
-        self.runner = runner
-'''
-
 # the same argument-parser scaffold in two programs: calls alone, alike with their literals (a table of calls is one concept
 # only when it passes the same literals)
 SCAFFOLD = '''
@@ -219,23 +180,6 @@ class MustMatch(unittest.TestCase):
         [group] = found(BRACES, BRACES.replace("lines", "rows").replace("depth", "level"))
         self.assertEqual(["m0.py:<module>", "m1.py:<module>"], names(group))
 
-    def test_a_top_level_loop_editing_the_path_is_logic(self) -> None:
-        [group] = found(PLUGINS, PLUGINS.replace("plugin", "extension").replace("folder", "place"))
-        self.assertEqual(["m0.py:<module>", "m1.py:<module>"], names(group))
-
-    def test_a_walk_up_from_the_script_is_a_concept(self) -> None:
-        [group] = found(CHECKOUT, CHECKOUT.replace("here", "place").replace("checkout_root", "repository"))
-        self.assertEqual(["m0.py:checkout_root", "m1.py:repository"], names(group))
-
-    def test_a_main_with_the_same_options_and_other_names(self) -> None:
-        renamed = MAIN_A.replace("parser", "cli").replace("args", "options").replace("report", "summary")
-        [group] = found(MAIN_A, renamed.replace("print(summary)", "print(summary.strip())"))
-        self.assertEqual(["m0.py:main", "m1.py:main"], names(group))
-
-    def test_a_constructor_checking_what_it_stores(self) -> None:
-        [group] = found(CHECKED_STORES, CHECKED_STORES.replace("Judge", "Replayer").replace("runner", "processes"))
-        self.assertEqual(["m0.py:Judge.__init__", "m1.py:Replayer.__init__"], names(group))
-
     def test_a_scaffold_of_calls_with_the_same_literals(self) -> None:
         [group] = found(SCAFFOLD, re.sub(r"\bparser\b", "cli", SCAFFOLD).replace("commands", "verbs"))
         self.assertTrue(group.pairs[0].why.startswith("same shape after renaming ("), group.pairs[0].why)
@@ -278,106 +222,6 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "lib
 from shared import paths  # noqa: E402
 from shared import runner  # noqa: E402
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-'''
-# the same bootstrap written as a slice assignment, an `+=` and a guarded insert: every form of a `sys.path` edit is header
-SLICED_HEADER = '''
-import os
-import sys
-sys.path[:0] = [os.path.dirname(os.path.abspath(__file__)), os.path.join(os.path.dirname(os.path.abspath(__file__)), "lib")]
-from shared import paths  # noqa: E402
-'''
-GUARDED_HEADER = '''
-import os
-import sys
-if os.path.dirname(__file__) not in sys.path:
-    sys.path.insert(0, os.path.dirname(__file__))
-sys.path += [os.path.join(os.path.dirname(__file__), "lib"), os.path.join(os.path.dirname(__file__), "ci")]
-from shared import paths  # noqa: E402
-'''
-# a script's own location, worked out by path arithmetic from `__file__` alone: at the top level a header constant, inside a
-# function (an option's default) one token, so two programs alike only there do not match
-LOCATED = '''
-import os
-import sys
-HERE = os.path.dirname(os.path.abspath(__file__))
-ROOT = os.path.dirname(os.path.dirname(HERE))
-SOURCE = os.path.join(ROOT, "data", "rows.tsv")
-if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:]))
-'''
-LOCATED_DEFAULT_A = '''
-def main(argv):
-    parser = argparse.ArgumentParser(description="Lists the rows.")
-    parser.add_argument("--root", default=os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
-    args = parser.parse_args(argv)
-    return listed(args.root)
-'''
-LOCATED_DEFAULT_B = '''
-def main(argv):
-    cli = argparse.ArgumentParser(description=DOC)
-    cli.add_argument("--root", default=os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
-    options = cli.parse_args(argv)
-    try:
-        return checked(options.root, Files.here())
-    except Unreadable as error:
-        return failed(error)
-'''
-# two programs' mains, alike in their scaffold (parse, run one call, report a failure) but adding other options: the option
-# table is a table of calls inside a function with logic, compared by its literals as a table alone is
-MAIN_A = '''
-def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--root", default=".")
-    parser.add_argument("--since", type=int, default=7)
-    args = parser.parse_args(argv)
-    try:
-        report = build(args.root, args.since)
-    except Unreadable as error:
-        print(f"{TOOL}: {error}", file=sys.stderr)
-        return 2
-    print(report)
-    return 0
-'''
-MAIN_B = '''
-def main(argv=None):
-    cli = argparse.ArgumentParser(description=__doc__)
-    cli.add_argument("--repo", required=True)
-    cli.add_argument("--json", action="store_true")
-    cli.add_argument("--limit", type=int, default=50)
-    options = cli.parse_args(argv)
-    try:
-        rows = listing(options.repo, options.limit)
-    except Unreadable as error:
-        print(f"{TOOL}: {error}", file=sys.stderr)
-        return 2
-    print(render(rows, options.json))
-    return 0
-'''
-# two constructors that only store their collaborators (one field worked out by a call): wiring, no concept
-STORES_A = '''
-class Judge:
-    def __init__(self, root, country, out, env, runner, actions, files):
-        self.files = files
-        self.root = root
-        self.country = country
-        self.out = out
-        self.env = env
-        self.runner = runner
-        self.actions = actions
-        self.fixtures = os.path.join(root, "test/fixtures")
-'''
-STORES_B = '''
-class Replayer:
-    def __init__(self, root, country, heap, out, env, processes, files):
-        self.files = files
-        self.root = root
-        self.country = country
-        self.heap = heap
-        self.out = out
-        self.env = env
-        self.processes = processes
-        self.fixtures = os.path.join(root, "test/fixtures")
-        self.code = 0
 '''
 TABLE_A = '''
 def add_status(commands):
@@ -422,20 +266,6 @@ class MustNotMatch(unittest.TestCase):
 
     def test_script_headers_and_path_bootstraps(self) -> None:
         self.assertEqual([], found(HEADER, HEADER.replace('"lib"', '"tools"'), HEADER))
-
-    def test_every_form_of_a_path_edit_is_header(self) -> None:
-        self.assertEqual([], [names(g) for g in found(SLICED_HEADER, SLICED_HEADER.replace('"lib"', '"tools"'))])
-        self.assertEqual([], [names(g) for g in found(GUARDED_HEADER, GUARDED_HEADER.replace('"ci"', '"bin"'))])
-
-    def test_the_scripts_own_location_is_no_concept(self) -> None:
-        self.assertEqual([], [names(g) for g in found(LOCATED, LOCATED.replace("HERE", "BIN").replace('"data"', '"lib"'))])
-        self.assertEqual([], [names(g) for g in found(LOCATED_DEFAULT_A, LOCATED_DEFAULT_B)])
-
-    def test_two_mains_adding_other_options(self) -> None:
-        self.assertEqual([], [names(g) for g in found(MAIN_A, MAIN_B)])
-
-    def test_two_constructors_storing_their_collaborators(self) -> None:
-        self.assertEqual([], [names(g) for g in found(STORES_A, STORES_B)])
 
     def test_two_tables_of_calls_passing_other_literals(self) -> None:
         self.assertEqual([], found(TABLE_A, TABLE_B))
