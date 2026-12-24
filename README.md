@@ -438,7 +438,7 @@ A consumer's CI adds one step after its gate step (`if: always()`, so a refused 
 ## The web page (`web/`, `bin/ratchets-web-install`)
 
 A page with one tab per project. Its first section, "per kind", shows for every ratchet kind first REMAINING (rows past the limit that no exception table keeps; frozen rows count: what is still unaddressed; from the CI results' `past_limit`, "not measured" where CI could not tell or ran no gate for the kind, never 0), then two counts side by side, never added together: FROZEN (rows a
-baseline holds: grandfathered past a limit, the ratchet only lets them fall) and EXCEPTIONS (rows an exception table keeps on purpose,
+baseline holds: grandfathered past a limit, the ratchet only lets them fall; a baseline row at or under its kind's limit is a guard row, listed as held at or under the limit and not counted; a kind with no limit row is a frozen kind, every row counts) and EXCEPTIONS (rows an exception table keeps on purpose,
 each with a reason), each now, a day ago and a week ago (the last commit of the main branch at or before that time; a past value shows
 only where it differs, a rise in red and a fall in green). Each kind row opens into its programming languages (never "unknown" for a registered table: see "A row's language" below), and a per-language table (each language opening into its kinds; folded at exactly 0 remaining) follows. Each count links to its row list; a key held both ways is counted in both and
 marked. The page knows no project: everything comes from a local config and from each repository.
@@ -490,6 +490,15 @@ marked. The page knows no project: everything comes from a local config and from
   The server stops its refresh timer and closes on SIGTERM.
 
 ## Changelog
+### v0.43.0
+
+- FIX (a displayed figure changes), web page: FROZEN counted every baseline row, so guard rows held at or under a kind's limit (a `family` kind
+  with limit 20 holding 98 rows all valued 0, `ce` rows at or under `new-package-ce`, `concepts-total` rows valued 0 at limit 0) inflated it. It now
+  counts only rows past the kind's limit (a kind with no limit row is a frozen kind: every row counts, a 0-valued one too, as `past_limit` has it).
+  The row list still shows the rows at or under the limit, under "held at or under the limit, not counted", and a kind whose rows are all held
+  links to that list. The measured-rows table's `frozen` column counts the same way. The results artifact is unchanged: `frozen` stays every
+  baseline row, the page applies the limit. BREAKING: none.
+
 ### v0.42.1
 
 - FIX, ratchets-bump: a run's sbt temp directory (`java.io.tmpdir`, `TMPDIR`) was `~/.cache/ratchets-bump/<tag>-<epoch>/<repo>/tmp`, which put
