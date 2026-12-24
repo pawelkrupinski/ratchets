@@ -558,6 +558,10 @@ object ClassReferences {
       n
     }
 
+    /** The instruction before `count` operands, the last ending at instruction `from` (-1 once one is not resolved). */
+    private def skipOperands(operand: Int => (String, Int), from: Int, count: Int): Int =
+      (0 until count).foldLeft(from)((before, _) => if (before >= 0) operand(before)._2 else before)
+
     /** Each invoke's offset -> its operands' text, for the instruction offsets `starts` of `code`. */
     def of(
         code: Array[Byte],
@@ -576,8 +580,7 @@ object ClassReferences {
       // the object a constructor call at instruction `i` made (`new C; dup; arguments; invokespecial C.<init>`): `N:C`,
       // its arguments skipped. Two objects of different classes are never the same value.
       def constructed(i: Int): (String, Int) = {
-        var before = i - 1
-        (1 until operandCount(starts(i))).foreach { _ => if (before >= 0) before = operand(before)._2 }
+        val before = skipOperands(operand, i - 1, operandCount(starts(i)) - 1)
         if (before >= 1 && u1(starts(before)) == 0x59 && u1(starts(before - 1)) == 0xbb)
           ("N:" + invoked(u2(starts(i) + 1))._1.stripSuffix("#<init>"), before - 2)
         else unknown
@@ -585,8 +588,7 @@ object ClassReferences {
       // the object a companion's `apply` at instruction `i` made (`C$.MODULE$; arguments; invokevirtual C$.apply`): `N:C`,
       // as for a constructor
       def applied(i: Int): (String, Int) = {
-        var before = i - 1
-        (1 until operandCount(starts(i))).foreach { _ => if (before >= 0) before = operand(before)._2 }
+        val before = skipOperands(operand, i - 1, operandCount(starts(i)) - 1)
         if (before >= 0 && u1(starts(before)) == 0xb2)
           ("N:" + invoked(u2(starts(i) + 1))._1.stripSuffix("$#apply"), before - 1)
         // a companion reached through a call (`Predef.Map.apply(..)`) is no made object: a call's result, its receiver skipped
@@ -626,9 +628,7 @@ object ClassReferences {
           case 0xb6 if invoked(u2(at + 1))._1.endsWith("$#apply") => applied(i)
           case 0xb6 | 0xb7 | 0xb8 | 0xb9 | 0xba                   =>
             // a call's result (a string concatenation's too) is unresolved, its own operands skipped
-            var before = i - 1
-            (0 until operandCount(at)).foreach { _ => if (before >= 0) before = operand(before)._2 }
-            ("?", before)
+            ("?", skipOperands(operand, i - 1, operandCount(at)))
           case _ => unknown
         }
       }

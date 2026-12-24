@@ -55,8 +55,8 @@ object MixedMethods {
 
   /** The effect sites of `sbt effectSites`' output (`path<TAB>line<TAB>method<TAB>how` a line). */
   def sites(lines: Seq[String]): Seq[MixedSite] =
-    lines.filter(_.nonEmpty).map(_.split("\t", 8)).collect {
-      case Array(path, line, method, reaches, rest @ _*) if line.forall(_.isDigit) && line.nonEmpty =>
+    TabLines.numbered(lines, limit = 8, lineColumn = 1).collect {
+      case Array(path, line, method, reaches, rest @ _*) =>
         MixedSite(
           path,
           line.toInt,

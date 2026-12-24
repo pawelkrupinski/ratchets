@@ -624,8 +624,7 @@ object MixedEffects {
     def how(owner: String, m: ClassReferences.Method, call: String, line: Int): Option[String] =
       reachesVia(index, reach, rules.judge.isIo, _ => true)(CallSite(owner, m, call, line))
     val found = for {
-      s <- sources if !rules.isAdapter(s.path) && !rules.isRoot(s.path)
-      c <- s.classes if !shaped(topOf(c.name))
+      (s, c) <- JudgedClasses.of(sources, rules, shaped)
       handedOn = index.deferredIn(c.name)
       m <- c.shape.methods if !handedOn(m.name)
       (call, line) <- m.sites if line > 0

@@ -164,8 +164,11 @@ object Families {
   def typesOf(source: Source, tree: Tree, sql: Knowledge.SqlNames): Seq[TypeDef] = {
     val methods = MethodMeasures.methods(tree, sql)
     val found = Vector.newBuilder[TypeDef]
-    def add(declaration: Declaration)(context: Context): Unit =
+    // the declaration added in `context`, then the statements of its template visited inside it (an unnamed one is no owner)
+    def add(declaration: Declaration)(context: Context): Unit = {
       found += typeDef(source, declaration, context, methods)
+      visitStats(declaration.templ.body.stats, if (declaration.name.isEmpty) context else context.inside(declaration.name))
+    }
     def visitStats(stats: Seq[Stat], context: Context): Unit =
       stats.foldLeft(context.imports) { (seen, stat) =>
         val now = seen ++ importsOf(stat)
@@ -180,7 +183,6 @@ object Families {
         val closed = c.mods.exists(m => m.is[Mod.Case] || m.is[Mod.Sealed])
         add(Declaration(c.name.value, c, shape, opennessOf(closed), c.templ, constructorTypes(c.ctor.paramClauses)))(
           context)
-        visitStats(c.templ.body.stats, context.inside(c.name.value))
       case declared: Defn.Trait =>
         val closed = declared.mods.exists(_.is[Mod.Sealed])
         add(
@@ -191,17 +193,13 @@ object Families {
             opennessOf(closed),
             declared.templ,
             constructorTypes(declared.ctor.paramClauses)))(context)
-        visitStats(declared.templ.body.stats, context.inside(declared.name.value))
       case o: Defn.Object =>
         add(Declaration(o.name.value, o, Shape.ObjectDef, opennessOf(o.mods.exists(_.is[Mod.Case])), o.templ, Nil))(context)
-        visitStats(o.templ.body.stats, context.inside(o.name.value))
       case g: Defn.Given =>
         // `given Name: T with { ... }` is an object implementing T; an unnamed one is read as an anonymous instance
         add(Declaration(g.name.value, g, Shape.ObjectDef, Openness.Open, g.templ, Nil))(context)
-        visitStats(g.templ.body.stats, if (g.name.value.isEmpty) context else context.inside(g.name.value))
       case n: Term.NewAnonymous =>
         add(Declaration("", n, Shape.Anonymous, Openness.Open, n.templ, Nil))(context)
-        visitStats(n.templ.body.stats, context)
       case e: Defn.Enum =>
         e.templ.children.foreach(visit(_, context.inside(e.name.value)))
       case other =>

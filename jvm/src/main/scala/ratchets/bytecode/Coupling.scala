@@ -310,6 +310,10 @@ object Coupling {
       packages.exists(p => pkg == p || pkg.startsWith(p + "."))
     }
 
+    /** The classes of each key, by name: the example a reason names is the first by name, whatever order the classes came in. */
+    private def byName(pairs: Seq[(String, ClassReferences.Compiled)]): Map[String, Seq[ClassReferences.Compiled]] =
+      pairs.groupBy(_._1).map { case (k, v) => k -> v.map(_._2).sortBy(_.name) }
+
     /** Every production type's verdict: its name -> why it is a collaborator, absent for a DATA type. `compiled`: every
       * production class file; `topOf`: a binary name's top-level production type (None: a library class);
       * `infrastructure`: the packages judged by no rule ([[infrastructureType]]).
@@ -322,15 +326,9 @@ object Coupling {
       val all: Map[String, ClassReferences.Compiled] = compiled.map(c => c.name -> c).toMap
       val infra: String => Boolean = infrastructureType(infrastructure)
       // an infrastructure type is judged by no rule (it is never a collaborator), and a field of one is state
-      val byTop: Map[String, Seq[ClassReferences.Compiled]] =
-        compiled.flatMap(c => topOf(c.name).filterNot(infra).map(_ -> c)).groupBy(_._1).map { case (k, v) =>
-          k -> v.map(_._2).sortBy(_.name) // the example a reason names is the first by name, whatever order the classes came in
-        }
+      val byTop = byName(compiled.flatMap(c => topOf(c.name).filterNot(infra).map(_ -> c)))
       // each production abstract class's direct implementations
-      val implementations: Map[String, Seq[ClassReferences.Compiled]] = compiled
-        .flatMap(c => (c.shape.superName +: c.shape.interfaces).filter(all.contains).map(_ -> c))
-        .groupBy(_._1)
-        .map { case (k, v) => k -> v.map(_._2).sortBy(_.name) }
+      val implementations = byName(compiled.flatMap(c => (c.shape.superName +: c.shape.interfaces).filter(all.contains).map(_ -> c)))
       // the interfaces a lambda implements (a type class's `x => ...` instances, a `JsonBodyExample`): implemented,
       // by a function value -- data, which captures nothing a class does not count itself
       val lambdaImplemented: Set[String] = compiled.flatMap(_.shape.lambdas).toSet

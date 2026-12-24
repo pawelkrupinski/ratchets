@@ -133,10 +133,9 @@ object TypedIds {
         case p: Term.Param
             if !overriding(p.mods) && !overrides(p) && !notAChoiceOfTheCode(p, path, serialisedClasses, rules) =>
           p.decltpe.toSeq.flatMap(found(p.name.value, _, p))
-        case v: Defn.Val if !overriding(v.mods) => v.decltpe.toSeq.flatMap(t => names(v.pats).flatMap(found(_, t, v)))
-        case v: Defn.Var if !overriding(v.mods) => v.decltpe.toSeq.flatMap(t => names(v.pats).flatMap(found(_, t, v)))
-        case v: Decl.Val if !overriding(v.mods) => names(v.pats).flatMap(found(_, v.decltpe, v))
-        case v: Decl.Var if !overriding(v.mods) => names(v.pats).flatMap(found(_, v.decltpe, v))
+        case v: (Defn.Val | Defn.Var) if !overriding(v.mods) =>
+          v.decltpe.toSeq.flatMap(t => names(v.pats).flatMap(found(_, t, v)))
+        case v: (Decl.Val | Decl.Var) if !overriding(v.mods) => names(v.pats).flatMap(found(_, v.decltpe, v))
       }
       .flatten
       .sortBy(_.line)
