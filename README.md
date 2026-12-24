@@ -54,6 +54,11 @@ read (the repository's own design baseline is empty); see the changelog.
   (`shell-limits`: lines 150, decisions 10, function lines 50, nesting 4) is frozen in `shell-baseline` and only falls, no trailer admits a
   rise; a case right as it stands is a dated row of the `shell-exceptions` table; `--rows-out` writes every row past a limit for a
   consumer's own exception-table check. Floor row: `floor<TAB><baseline>:shell-scripts<TAB>N`; no tracked script at all is exit 2.
+- `uncovered_gate` and `mutants_gate` (`check|update [--root DIR] [--range A..B]...`, exit 0 holds, 1 violation, 2 could not measure): the REPORT
+  GATES. Each ingests the report an external tool wrote into one row per source file, limit 0, frozen in its baseline where a row only falls
+  (coverage only rises, the tests only get sharper). Both tools are heavy, so they belong on CI (a scheduled or main job) which writes the report
+  and then runs the gate over it; they are never part of a push's fast check. A row is per FILE, not per module: a module row lets tests added for
+  one class pay for another's loss, and a file row names the class to cover. See "The report gates" below.
 - `concept_gate` (`check|update [--root DIR] [--range A..B]...`, `rows`, and `groups`: every group ranked by tokens x members,
   both places and why they match): CONCEPT DUPLICATION, the same concept written twice with other names, other literals or a few
   tokens more or less, which the `copies` clone groups (50 identical tokens, names as written) cannot see. OPT-IN: no
@@ -577,7 +582,60 @@ marked. The page knows no project: everything comes from a local config and from
   branch switch or rebase in this checkout cannot break the running page. `--upgrade` fetches the origin's tags, installs the latest and restarts. The watchdog probes `/healthz` over HTTP every 30 s and restarts after two failed probes.
   The server stops its refresh timer and closes on SIGTERM.
 
+## The report gates (uncovered, surviving mutants)
+
+`uncovered_gate` reads coverage reports, `mutants_gate` mutation reports. Neither runs the tool: the consumer's CI job does (heavy: coverage
+compiles with instrumentation and runs every suite, mutation reruns the suite per mutant), then runs the gate over the files it wrote and uploads
+the results artifact (`RATCHETS_RESULTS_DIR`) so the web page shows the rows. Rows, per file (key: the path relative to the checkout):
+
+    limit              uncovered | surviving-mutants      0
+    uncovered          <file>   its statements (Scala) or lines (Cobertura, lcov) no test ran
+    surviving-mutants  <file>   its Survived plus NoCoverage mutants (Killed, Timeout, CompileError, RuntimeError, Ignored are not counted)
+    scanned            coverage-files | mutated-files      the files the reports named (a file with none uncovered counts too)
+
+A file with nothing uncovered has no row. `update` records a fall; a row may only fall. A file new to the baseline, or a row raised, lands only in a
+commit carrying the registry's trailer (`uncovered-trailer`, default `Coverage:`; `mutants-trailer`, default `Mutation:`), which the consumer
+registers with a `trailer` row; a fall needs none. A file right as it stands is a dated row of `uncovered-exceptions` / `mutants-exceptions`
+(a registered `table` row, kinds `uncovered` / `surviving-mutants`).
+
+**Wiring coverage (sbt-scoverage).** In the consumer's `project/plugins.sbt`: `addSbtPlugin("org.scoverage" % "sbt-scoverage" % "2.2.0")`. The CI job
+runs `sbt coverage test coverageReport` (add `coverageAggregate` for a multi-module build), then the gate. Registry:
+
+    setting  uncovered-reports   target/scala-*/scoverage-report/scoverage.xml */target/scala-*/scoverage-report/scoverage.xml
+    setting  uncovered-skip      /target/|/src_managed/                (a regex over the file's path: generated sources are not held)
+    trailer  Coverage            admits a new or raised uncovered row
+    floor    quality/uncovered-baseline.tsv:coverage-files   <N, a little under today's file count>
+
+Three formats are read, told apart by their content: sbt-scoverage's `scoverage.xml` (per-statement, absolute `source` paths; the root's
+`statement-count` must equal the statements present, so a report cut short is exit 2), Cobertura XML (scoverage's `cobertura.xml`, coverage.py's
+`coverage xml`: lines of hits 0, the class's own `<lines>`, summed per file, resolved against `<sources>`) and lcov (`SF:` / `DA:`). Python and JavaScript
+consumers name their `coverage.xml` / `lcov.info` in the same `uncovered-reports` setting. Checked by running sbt-scoverage 2.2.0 (scoverage.xml,
+its Cobertura) and coverage.py 7.18 (Cobertura, lcov) over tiny projects (the library's fixtures); a JavaScript tool's lcov was not run here.
+
+**Wiring mutation (stryker4s).** In `project/plugins.sbt`: `addSbtPlugin("io.stryker-mutator" % "sbt-stryker4s" % "0.16.1")`, and a `stryker4s.conf`
+with `stryker4s { reporters: ["console", "json"] }` (the default reporters write HTML only, which the gate cannot read). The CI job runs `sbt stryker`
+(wipe `target/stryker4s-report` first: every run adds a timestamped directory), then the gate. Registry:
+
+    setting  mutants-reports     target/stryker4s-report/*/report.json
+    trailer  Mutation            admits a new or raised surviving-mutants row
+    floor    quality/mutants-baseline.tsv:mutated-files   <N>
+
+The report is the mutation-testing-elements schema (`schemaVersion` "2": `files` keyed by path under `projectRoot`, each with `mutants[].status`), so
+StrykerJS's JSON report is meant to read the same way (not run here: only stryker4s 0.16.1 was). A report with a `Pending` mutant, an unknown status, no `files` object or no JSON is exit 2.
+
+**Could not measure (exit 2, never 0).** No `*-reports` setting, no file matching it, an unreadable, cut-short or unfinished report, a run whose
+reports name no file (or all of them skipped), fewer files than the `floor` row. Where several reports name one file (a module's report beside an
+aggregate, an older run's directory beside a newer) the newest report by modification time wins. Settings: `<prefix>-reports`, `-baseline`,
+`-exceptions`, `-trailer`, `-skip` for `uncovered` and `mutants`.
+
 ## Changelog
+### v0.46.0
+
+- BREAKING: none (additions). The report gates `uncovered_gate` (scoverage.xml, Cobertura XML, lcov: uncovered statements or lines per file) and
+  `mutants_gate` (mutation-testing-elements JSON, stryker4s `report.json`: Survived plus NoCoverage mutants per file), each limit 0 and only falling,
+  a new or raised row admitted only by the `Coverage:` / `Mutation:` trailer; exit 2 for a missing, unreadable, cut-short or unfinished report, no
+  file read, or fewer files than the `floor` row. New settings `uncovered-reports`, `-baseline`, `-exceptions`, `-trailer`, `-skip` and the `mutants-`
+  twins (see "The report gates"); new modules `coverage_report`, `mutation_report`, `report_gate`.
 ### v0.45.0
 
 - NEW, BREAKING: none (additions). `scala_warnings`, the Scala warnings gate: a Scala 3 compile's lint and WartRemover warnings per
@@ -587,7 +645,6 @@ marked. The page knows no project: everything comes from a local config and from
   `RatchetsExport.warningsIn(config)` adds it to a consumer's `lint` configuration), writing `<module id>[.<configuration>].warnings.tsv`
   (format `ratchets-warnings 1`); a failed compile deletes the file. New settings `scala-warnings-files`, `scala-warnings-baseline`,
   `scala-warnings-trailer`. No consumer's rows or verdicts move: nothing reads the new file until a consumer wires the gate.
-
 ### v0.44.0
 
 - BREAKING: none (additive). `QualityReport` writes eight per-source Scala kinds (`SourceRules`, `CatchAlls`, `DurationLiterals`, `LoopQueries`): `catch-all`,

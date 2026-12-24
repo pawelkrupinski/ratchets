@@ -1305,6 +1305,16 @@ py config.split_list(value: 'str') -> 'Tuple[str, ...]'
 py config.table_config(path: 'str', cells: 'str') -> 'TableConfig'
 py config.table_options(cells: 'str') -> 'Dict[str, str]'
 py config.table_trailers(value: 'str') -> 'Dict[str, Tuple[str, ...]]'
+py coverage_report.Entry()
+py coverage_report.cobertura_entries(root: 'xml.Element') -> 'List[Entry]'
+py coverage_report.cobertura_sources(root: 'xml.Element') -> 'List[str]'
+py coverage_report.entries_of(text: 'str') -> 'List[Entry]'
+py coverage_report.is_absolute(path: 'str') -> 'bool'
+py coverage_report.lcov_entries(text: 'str') -> 'List[Entry]'
+py coverage_report.lcov_entry(block: 'str') -> 'Entry'
+py coverage_report.lcov_hits(lines: 'List[str]') -> 'int'
+py coverage_report.scoverage_entries(root: 'xml.Element') -> 'List[Entry]'
+py coverage_report.xml_entries(text: 'str') -> 'List[Entry]'
 py design_check.Run()
 py design_check.exemption_problems(table: 'exemptions.Table', text: 'str', measured: 'List[Row]', run: 'Run') -> 'List[str]'
 py design_check.fresh_of(registry: 'config.Config', introduced: 'design_scopes.Fresh') -> 'design_scopes.Fresh'
@@ -1793,6 +1803,12 @@ py model.DispatchHead()
 py model.Function()
 py model.Module()
 py model.Name()
+py mutants_gate.main(argv: 'List[str]') -> 'int'
+py mutants_gate.read(text: 'str') -> 'Sequence[report_gate.Counted]'
+py mutation_report.Entry()
+py mutation_report.count_of(path: 'str', mutants: 'Any') -> 'int'
+py mutation_report.document_of(text: 'str') -> 'Dict[str, Any]'
+py mutation_report.entries_of(text: 'str') -> 'List[Entry]'
 py naming.action_names(modules: 'Iterable[Module]') -> 'List[str]'
 py naming.naming_names(m: 'Module') -> 'List[Name]'
 py naming.permutations(modules: 'Iterable[Module]') -> 'Dict[Tuple[str, str], Dict[str, str]]'
@@ -2116,6 +2132,23 @@ py renames.moved_family(key: 'str', old: 'Rows', new: 'Rows', follows: "'Follows
 py renames.moved_from(key: 'str', value: 'N', before: 'Dict[str, N]', present: 'Dict[str, N]', renames: 'Follows') -> 'Optional[str]'
 py renames.moved_key(key: 'str', renames: 'Follows') -> 'Optional[str]'
 py renames.new_family_within_limit(kind: 'str', key: 'str', old: 'Rows', new: 'Rows', follows: "'Follows'") -> 'bool'
+py report_gate.Counted()
+py report_gate.Measure()
+py report_gate.ancestors(report: 'str') -> 'List[str]'
+py report_gate.counts(checkout: 'Checkout', measure: 'Measure') -> 'Dict[str, int]'
+py report_gate.expanded(candidates: 'Sequence[str]', report: 'str') -> 'List[str]'
+py report_gate.forms(path: 'str', checkout: 'Checkout') -> 'List[str]'
+py report_gate.header(measure: 'Measure', trailer: 'str') -> 'str'
+py report_gate.key_of(candidates: 'Sequence[str]', report: 'str', checkout: 'Checkout', roots: 'Sequence[str]') -> 'str'
+py report_gate.main(measure: 'Measure', doc: 'Optional[str]', argv: 'List[str]') -> 'int'
+py report_gate.ratchet_of_gate(measure: 'Measure', checkout: 'Checkout', command: 'str', ranges: 'List[str]') -> 'int'
+py report_gate.read_report(checkout: 'Checkout', measure: 'Measure', path: 'str') -> 'Sequence[Counted]'
+py report_gate.report_paths(checkout: 'Checkout', measure: 'Measure') -> 'List[str]'
+py report_gate.roots_of(checkout: 'Checkout') -> 'List[str]'
+py report_gate.rows_of(measure: 'Measure', found: 'Dict[str, int]') -> 'List[gate_run.Row]'
+py report_gate.setting(registry: 'config.Config', measure: 'Measure', name: 'str') -> 'str'
+py report_gate.spec_for(registry: 'config.Config', measure: 'Measure') -> 'baseline_ratchet.Spec'
+py report_gate.under(path: 'str', roots: 'Sequence[str]', checkout: 'Checkout') -> 'Optional[str]'
 py results.Gate()
 py results.arguments(argv: 'Sequence[str]') -> 'argparse.Namespace'
 py results.coupling_rows(text: 'str') -> 'Dict[Tuple[str, str], Json]'
@@ -2530,6 +2563,8 @@ py trailers.text_at(rev: 'str', path: 'str', repo: 'tool_git.GitRepo') -> 'str'
 py trailers.unjustified_rises(rng: 'str', path: 'str', key: 'str', rose: 'Callable[[str, str], List[str]]', repo: 'tool_git.GitRepo', net_grew: 'bool' = True, prefix: 'str' = '') -> 'List[str]'
 py trailers.unread_among(lines: 'List[str]', candidates: "List[Tuple[int, 're.Match[str]']]", read: 'Set[Tuple[str, str]]', keys: 'Iterable[str]') -> 'List[Misplaced]'
 py trailers.without_git_comments(text: 'str') -> 'str'
+py uncovered_gate.main(argv: 'List[str]') -> 'int'
+py uncovered_gate.read(text: 'str') -> 'Sequence[report_gate.Counted]'
 py workflow_runs.Reader()
 py workflow_runs.Reader.flush(self) -> 'None'
 py workflow_runs.Reader.leave_steps(self) -> 'None'
