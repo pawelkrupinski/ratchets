@@ -21,7 +21,7 @@ from typing import Dict, List, Sequence, Tuple
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 DESIGN_TESTS = ("tests.test_design_rules", "tests.test_design_mixed", "tests.test_design_languages", "tests.test_mobile_facts",
-                "tests.test_design_choices.PythonChoicesTest", "tests.test_design_choices.MobileChoicesTest", "tests.test_design_choices.MobileHeaderBlockTest",
+                "tests.test_design_choices.PythonChoicesTest", "tests.test_design_lazy_choices", "tests.test_design_choices.MobileChoicesTest", "tests.test_design_choices.MobileHeaderBlockTest",
                 "tests.test_js_facts.JsFactsTest.test_each_pure_twin_is_no_row_and_each_io_twin_is")
 WIDTH = 3  # each run is ~15 s of git-heavy tests: three at a time keep the laptop usable
 # name -> (file under python/ratchets, exact text in it, what replaces it)
@@ -113,11 +113,11 @@ MUTANTS: Dict[str, Tuple[str, str, str]] = {
     'an early stop is a plain loop': ('python_choices.py', 'None if id(n) in stopped and self.single_call_comprehension(n) else self.choice_of(n, id(n) in stopped)', 'self.choice_of(n, id(n) in stopped)'),
     'a function passed by name is never called': ('python_choices.py', 'return self.operands([*walked([reference]), called(reference)])', 'return self.operands(walked([reference]))'),
     "a choice's local calls reach nothing": ('python_choices.py', ', *sorted(f"local:{n}" for n in local if n))', ', *())'),
-    'a partial hides its function': ('python_choices.py', 'and qualified(function.func, names) == PARTIAL:', 'and False:'),
+    'a partial hides its function': ('python_choices.py', 'and resolved(function.func, names, qualified) == PARTIAL:', 'and False:'),
     'starmap is no higher-order call': ('python_choices.py', 'IMPORTED_HIGHER_ORDER = {"itertools.starmap": "starmap"}', 'IMPORTED_HIGHER_ORDER: Dict[str, str] = {}'),
     'a stopped map is the single-call loop': ('python_choices.py', 'and self.single_call_function(function) and not stopped:', 'and self.single_call_function(function):'),
     "a filter's values are not read": ('python_choices.py', '(*tests, *self.operands(walked(call.args[1:]))))', 'tests)'),
-    'a handed function is not called': ('python_facts.py', 'calling = [*own, *handed_calls(own, names)]', 'calling = own'),
+    'a handed function is not called': ('python_facts.py', 'calling = [*own, *python_choices.handed_calls(own, names, dotted)]', 'calling = own'),
     'python choices not read': ('python_facts.py', 'choices=python_choices.Reader(names, candidates, plain_value, dotted).choices(own)),', '),'),
     'mobile value choices not read': ('mobile_choices.py', '        if operators:\n', '        if False:\n'),
     'mobile closures not read': ('mobile_choices.py', '        if m.group(1) in methods and not (', '        if False and not ('),

@@ -312,13 +312,6 @@ def candidates(nodes: List[ast.AST], names: Dict[str, str]) -> Tuple[str, ...]:
     return (*kinds, *sorted(name for name in calls if name and not effect_of(name)))
 
 
-def handed_calls(nodes: List[ast.AST], names: Dict[str, str]) -> List[ast.Call]:
-    """The calls a `map` / `itertools.starmap` / `filter` among `nodes` makes of the function it is handed by name or member
-    (through `functools.partial` too): `any(map(read, xs))` calls `read`, so it reaches what `read` reaches."""
-    handed = (python_choices.function_argument(n, names, dotted) for n in nodes if isinstance(n, ast.Call))
-    return [python_choices.called(f) for f in handed if isinstance(f, (ast.Name, ast.Attribute))]
-
-
 def walked(trees: List[ast.AST]) -> List[ast.AST]:
     return [n for t in trees for n in ast.walk(t)]
 
@@ -467,7 +460,7 @@ def functions(tree: ast.Module, names: Dict[str, str]) -> Tuple[Function, ...]:
         for child in ast.iter_child_nodes(node):
             if isinstance(child, FUNCTIONS):
                 own = own_nodes(child)
-                calling = [*own, *handed_calls(own, names)]
+                calling = [*own, *python_choices.handed_calls(own, names, dotted)]
                 name = prefix + child.name
                 out.append((Function(name, child.lineno, effects_of(own, names), imported_calls(calling, names),
                                      cyclomatic(own), dispatch_heads(child, names),
