@@ -487,6 +487,18 @@ marked. The page knows no project: everything comes from a local config and from
   The server stops its refresh timer and closes on SIGTERM.
 
 ## Changelog
+### v0.41.1
+
+- BEHAVIOUR CHANGE, counts only fall (two false matches a consumer reported, 2026-12-24; each beside a must-match test). JVM
+  `mixed`: a partial-function lambda of exactly two arms, neither a last unguarded `case _` (`.flatMap { case true => a();
+  case false => b() }`), counts one decision, as the same two arms written as a `match` already did; a guard still counts,
+  and three arms or more count as before. Cyclomatic and cognitive are unchanged. JVM `mixed` thin dispatch: a library
+  name (`Success`, `Failure`, `Some`, `None`, `Left`, `Right` ...) qualified by an object that is not the standard
+  library's (an actor's `Status.Success(x)` / `Status.Failure(e)`) is the user's own type, so a `match` on a parameter
+  taking it apart can be a thin dispatch; bare and `scala.util.` / `util.` names stay the library's. The measure reads
+  source text with no symbols: a name imported from the user's object and written bare still reads as the library's.
+  Re-run `update` for the `mixed` rows that fell.
+
 ### v0.41.0
 
 - BEHAVIOUR CHANGE, counts only fall (false matches consumers reported, 2026-12-24; each beside a must-match test of the nearest

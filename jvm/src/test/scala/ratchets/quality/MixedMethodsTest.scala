@@ -648,6 +648,18 @@ class MixedMethodsTest extends AnyFlatSpec with Matchers {
       |      case Touched(at) => repo.touch(id, at + 1)
       |      case Changed(rating, at) => { repo.touch(id, at); repo.update(id, rating, at) }
       |    }
+      |  def actorReply(id: Int, reply: Any): Unit =
+      |    reply match {
+      |      case Status.Success(at) => repo.touch(id, at) // actorReply
+      |      case Status.Failure(error) => repo.update(id, 0, error)
+      |      case Stopped => ()
+      |    }
+      |  def utilReply(id: Int, reply: Try[Int]): Unit =
+      |    reply match {
+      |      case scala.util.Success(1) => repo.touch(id, 1) // utilReply
+      |      case util.Success(at) => repo.touch(id, at)
+      |      case scala.util.Failure(error) => repo.update(id, 0, error)
+      |    }
       |}
       |""".stripMargin
 
@@ -690,7 +702,12 @@ class MixedMethodsTest extends AnyFlatSpec with Matchers {
     effect(marked("swapSum") + 2, "Repo#touch"),
     effect(marked("swapSum") + 3, "Repo#update"),
     effect(marked("swapTwo") + 2, "Repo#touch"),
-    effect(marked("swapTwo") + 3, "Repo#update")
+    effect(marked("swapTwo") + 3, "Repo#update"),
+    effect(marked("actorReply"), "Repo#touch"),
+    effect(marked("actorReply") + 1, "Repo#update"),
+    effect(marked("utilReply"), "Repo#touch"),
+    effect(marked("utilReply") + 1, "Repo#touch"),
+    effect(marked("utilReply") + 2, "Repo#update")
   )
   private lazy val dispatching = MixedMethods
     .of(
@@ -715,6 +732,11 @@ class MixedMethodsTest extends AnyFlatSpec with Matchers {
     dispatching should not contain "parameter"
   }
 
+  it should "read a library name qualified by the user's own object as the user's type (an actor's `Status.Success`), and a `scala.util` one as the library's" in {
+    dispatching should not contain "actorReply"
+    rowOf("utilReply") shouldBe 4
+  }
+
   it should "stay a mixed row with a further decision, a guard, a decision on an effect's result or on a library type" in {
     dispatching shouldBe Set(
       "furtherDecision",
@@ -731,7 +753,8 @@ class MixedMethodsTest extends AnyFlatSpec with Matchers {
       "wholeFat",
       "swapImpure",
       "swapComputed",
-      "swapTwoCalls"
+      "swapTwoCalls",
+      "utilReply"
     )
   }
 
@@ -821,6 +844,12 @@ class MixedMethodsTest extends AnyFlatSpec with Matchers {
       |    repo.size(id) match { case 1 => 1; case 2 => 4; case _ => id * id }
       |  def threeArmsNoDefault(id: Int): Int =
       |    repo.either(id) match { case Left(e) => 0; case Right(1) => 1; case Right(n) => n + 1 }
+      |  def lambdaTwoArms(id: Int): Option[Int] =
+      |    repo.flag(id).flatMap { case true => repo.option(id + 1); case false => None }
+      |  def lambdaGuarded(id: Int): Option[Int] =
+      |    repo.flag(id).flatMap { case true if id > 0 => repo.option(id + 1); case false => None }
+      |  def lambdaThreeArms(id: Int): Option[Int] =
+      |    repo.level(id).map { case 1 => 1; case 2 => 4; case n => n * n }
       |}
       |""".stripMargin
 
@@ -862,5 +891,11 @@ class MixedMethodsTest extends AnyFlatSpec with Matchers {
     countedByShape("defaultDispatched") shouldBe 1 -> 2 // its default arm was never a decision, so it leaves none
     countedByShape("threeArms") shouldBe 3 -> 3
     countedByShape("threeArmsNoDefault") shouldBe 4 -> 4
+  }
+
+  "a partial-function lambda" should "count its two arms as one decision, as the match it is, and a guard or a third arm as before" in {
+    countedByShape("lambdaTwoArms") shouldBe 2 -> 3
+    countedByShape("lambdaGuarded") shouldBe 3 -> 4 // the guard still counts
+    countedByShape("lambdaThreeArms") shouldBe 4 -> 4
   }
 }
