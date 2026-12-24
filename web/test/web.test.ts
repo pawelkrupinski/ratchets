@@ -163,7 +163,7 @@ test("a pin is read from a submodule, a vendored copy, or neither, and counted a
     ".gitmodules": '[submodule "vendor/ratchets"]\n\tpath = vendor/ratchets\n\turl = https://example.test/o/ratchets.git\n',
   });
   execFileSync("git", ["update-index", "--add", "--cacheinfo", `160000,${"c".repeat(40)},vendor/ratchets`], { cwd: submodule });
-  execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@e.test", "commit", "-q", "-m", "pin"], { cwd: submodule });
+  execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@e.test", "-c", "commit.gpgsign=false", "commit", "-q", "-m", "pin"], { cwd: submodule });
   const vendored = repositoryWith({ "vendor/ratchets/VENDORED.tsv": "tag\tv0.18.0\nsource\tx\n" });
   const bare = repositoryWith({ "README.md": "x\n" });
   const views = [];
