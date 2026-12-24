@@ -82,25 +82,31 @@ def xml_entries(text: str) -> List[Entry]:
 DA = re.compile(r"DA:\d+,(-?\d+)")
 
 
+def lcov_hits(lines: List[str]) -> int:
+    """The `DA` lines of hits 0 among an lcov record's lines; ValueError for a `DA` line that is none."""
+    found = [(line, DA.fullmatch(line)) for line in lines if line.startswith("DA:")]
+    for line, match in found:
+        if match is None:
+            raise ValueError(f"an lcov line that is no DA of a file: {line!r}")
+    return sum(1 for _, match in found if match is not None and match.group(1) == "0")
+
+
+def lcov_entry(block: str) -> Entry:
+    """One lcov record (the text before an `end_of_record`): its `SF` file and its `DA` lines of hits 0."""
+    lines = [line.strip() for line in block.splitlines() if line.strip()]
+    paths = [line[3:] for line in lines if line.startswith("SF:")]
+    if len(paths) != 1:
+        raise ValueError(f"lcov: a record with {len(paths)} SF lines")
+    return Entry((paths[0],), lcov_hits(lines))
+
+
 def lcov_entries(text: str) -> List[Entry]:
-    """The files of an lcov report with their `DA` lines of hits 0."""
-    entries: List[Entry] = []
-    current, count = "", 0
-    for line in text.splitlines():
-        if line.startswith("SF:"):
-            current, count = line[3:].strip(), 0
-        elif line.startswith("DA:"):
-            found = DA.match(line)
-            if not found or not current:
-                raise ValueError(f"an lcov line that is no DA of a file: {line!r}")
-            count += found.group(1) == "0"
-        elif line.strip() == "end_of_record":
-            if current:
-                entries.append(Entry((current,), count))
-            current = ""
-    if current:
-        raise ValueError(f"lcov: the record of {current} has no end_of_record: cut short")
-    return entries
+    """The files of an lcov report with their `DA` lines of hits 0; ValueError for a record cut short (text after the last
+    `end_of_record`)."""
+    *blocks, tail = text.split("end_of_record")
+    if tail.strip():
+        raise ValueError("lcov: text after the last end_of_record, or none: cut short")
+    return [lcov_entry(block) for block in blocks]
 
 
 def entries_of(text: str) -> List[Entry]:

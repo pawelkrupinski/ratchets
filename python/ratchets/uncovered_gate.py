@@ -18,15 +18,11 @@ fewer files than the baseline's `floor<TAB><baseline>:coverage-files<TAB>N` row.
   python3 -m ratchets.uncovered_gate check|update [--root DIR] [--range A..B]...    exit 0 holds, 1 violation, 2 could not measure"""
 from __future__ import annotations
 
-import argparse
 import sys
 from typing import List, Sequence
 
 from ratchets import coverage_report
-from ratchets import gate_run
 from ratchets import report_gate
-from ratchets import tool_git
-from ratchets.checkout import Checkout
 
 KIND = "uncovered"
 HINT = "cover the statements the file's row counts (the report's own HTML or `coverageReport` lists them); a row never rises"
@@ -41,12 +37,8 @@ MEASURE = report_gate.Measure(
     explain="Every source file with statements no test ran, frozen at today's count (the number of uncovered statements).", reader=read)
 
 
-def run(git: tool_git.Git, checkout: Checkout, args: argparse.Namespace) -> int:
-    return report_gate.ratchet_of_gate(MEASURE, checkout, args.command, args.range)
-
-
 def main(argv: List[str]) -> int:
-    return gate_run.run_in("uncovered", gate_run.arguments(__doc__, argv, ("check", "update"), False), run)
+    return report_gate.main(MEASURE, __doc__, argv)
 
 
 if __name__ == "__main__":

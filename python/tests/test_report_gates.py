@@ -8,16 +8,11 @@ import re
 import unittest
 from typing import Dict, Optional, Tuple
 
+from report_fixtures import fixture, older
 from scratch_git import ScratchRepositoryCase
 
-FIXTURES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtures", "reports")
 CALC = "src/main/scala/demo/Calc.scala"
 SOURCES = {CALC: "package demo\n", "src/main/scala/demo/Full.scala": "package demo\n"}
-
-
-def fixture(name: str, root: str) -> str:
-    with open(os.path.join(FIXTURES, name), encoding="utf-8") as handle:
-        return handle.read().replace("@ROOT@", root)
 
 
 class ReportGate(ScratchRepositoryCase):
@@ -47,6 +42,20 @@ class ReportGate(ScratchRepositoryCase):
         self.assertEqual(0, code, out)
         self.commit({self.baseline: self.text(self.baseline)}, "baseline")
 
+    def assert_fall_waits_for_update(self) -> None:
+        """The measure fell below the baseline: `check` refuses it as unrecorded, `update` records it."""
+        code, out = self.gate("check")
+        self.assertEqual(1, code, out)
+        self.assertIn("UNRECORDED", out)
+        self.assertEqual(0, self.gate("update")[0])
+
+    def assert_not_measured_without_a_report(self) -> None:
+        """The registry names reports, the CI job that writes them did not run: exit 2, not a pass."""
+        self.commit({"ratchets.tsv": self.registry(), **SOURCES}, "no report")
+        code, out = self.gate("check")
+        self.assertEqual(2, code, out)
+        self.assertIn("did not run", out)
+
     def refused_as_unmeasured(self, report: str, why: str, extra: str = "", floor: int = 1) -> None:
         self.project(report, extra, floor=floor)
         for command in ("check", "update"):
@@ -70,10 +79,7 @@ class Uncovered(ReportGate):
         self.frozen(fixture("scoverage.xml", self.repo))
         covered = fixture("scoverage.xml", self.repo).replace('invocation-count="0"', 'invocation-count="2"', 1)
         self.commit({self.report_path: covered}, "tested")
-        code, out = self.gate("check")
-        self.assertEqual(1, code, out)
-        self.assertIn("UNRECORDED", out)
-        self.assertEqual(0, self.gate("update")[0])
+        self.assert_fall_waits_for_update()
         self.assertIn(f"uncovered\t{CALC}\t7\n", self.text(self.baseline))
 
     def test_a_file_covered_in_full_has_no_row(self) -> None:
@@ -130,10 +136,7 @@ class Uncovered(ReportGate):
         self.assertIn("no `setting uncovered-reports`", out)
 
     def test_no_report_found_is_not_a_pass(self) -> None:
-        self.commit({"ratchets.tsv": self.registry(), **SOURCES}, "no report")
-        code, out = self.gate("check")
-        self.assertEqual(2, code, out)
-        self.assertIn("did not run", out)
+        self.assert_not_measured_without_a_report()
 
     def test_an_unreadable_report_is_not_a_pass(self) -> None:
         self.refused_as_unmeasured("<scoverage><oops", "unreadable XML")
@@ -155,21 +158,19 @@ class Uncovered(ReportGate):
 
     def test_the_newest_of_two_reports_naming_a_file_wins(self) -> None:
         self.reports = "target/*/report.xml"
-        older = fixture("scoverage.xml", self.repo)
-        newer = older.replace('invocation-count="0"', 'invocation-count="1"')
-        self.project(older, files={"target/a/report.xml": older, "target/b/report.xml": newer})
-        os.utime(os.path.join(self.repo, "target/a/report.xml"), (1, 1))
+        earlier = fixture("scoverage.xml", self.repo)
+        newer = earlier.replace('invocation-count="0"', 'invocation-count="1"')
+        self.project(earlier, files={"target/a/report.xml": earlier, "target/b/report.xml": newer})
+        older(os.path.join(self.repo, "target/a/report.xml"))
         self.assertEqual(0, self.gate("update")[0])
         self.assertNotIn(CALC, self.text(self.baseline))
 
     def test_a_results_directory_records_the_measured_rows(self) -> None:
         self.project(fixture("scoverage.xml", self.repo))
-        results = os.path.join(self.dir, "results")
-        os.environ["RATCHETS_RESULTS_DIR"] = results
+        os.environ["RATCHETS_RESULTS_DIR"] = os.path.join(self.repo, "results")
         self.addCleanup(os.environ.pop, "RATCHETS_RESULTS_DIR", None)
         self.assertEqual(0, self.gate("update")[0])
-        with open(os.path.join(results, self.baseline), encoding="utf-8") as handle:
-            recorded = handle.read()
+        recorded = self.text(f"results/{self.baseline}")
         self.assertIn(f"gate=uncovered\tbaseline={self.baseline}", recorded)
         self.assertIn(f"uncovered\t{CALC}\t8\n", recorded)
         self.assertIn("scanned\tcoverage-files\t1\n", recorded)
@@ -200,10 +201,7 @@ class SurvivingMutants(ReportGate):
         self.frozen(fixture("mutation-report.json", self.repo))
         killed = fixture("mutation-report.json", self.repo).replace('"status":"Survived"', '"status":"Killed"', 1)
         self.commit({self.report_path: killed}, "sharper tests")
-        code, out = self.gate("check")
-        self.assertEqual(1, code, out)
-        self.assertIn("UNRECORDED", out)
-        self.assertEqual(0, self.gate("update")[0])
+        self.assert_fall_waits_for_update()
         self.assertIn(f"surviving-mutants\t{CALC}\t8\n", self.text(self.baseline))
 
     def with_new_survivor(self, message: str) -> Tuple[str, str]:
@@ -234,10 +232,7 @@ class SurvivingMutants(ReportGate):
         self.refused_as_unmeasured('{"schemaVersion":"2"}', "no `files` object")
 
     def test_no_report_found_is_not_a_pass(self) -> None:
-        self.commit({"ratchets.tsv": self.registry(), **SOURCES}, "no report")
-        code, out = self.gate("check")
-        self.assertEqual(2, code, out)
-        self.assertIn("did not run", out)
+        self.assert_not_measured_without_a_report()
 
     def test_the_vacuity_floor_refuses_a_report_that_read_too_few_files(self) -> None:
         self.refused_as_unmeasured(fixture("mutation-report.json", self.repo), "read 2 mutated-files, expected at least 9", floor=9)

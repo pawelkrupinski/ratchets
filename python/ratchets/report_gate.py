@@ -14,6 +14,7 @@ A file read by several reports (a module's report and an aggregate, an old run's
 report's value. The scanned row counts the files read, held to the registry's `floor<TAB><baseline>:<scanned name><TAB>N` rows."""
 from __future__ import annotations
 
+import argparse
 import os
 import re
 from dataclasses import dataclass
@@ -22,6 +23,7 @@ from typing import Callable, Dict, List, Optional, Sequence, Tuple
 from ratchets import baseline_ratchet
 from ratchets import config
 from ratchets import gate_run
+from ratchets import tool_git
 from ratchets.checkout import Checkout
 
 
@@ -83,31 +85,31 @@ def roots_of(checkout: Checkout) -> List[str]:
     return [base] + [real for real in (checkout.files.physical("."),) if real and real != base]
 
 
+def forms(path: str, checkout: Checkout) -> List[str]:
+    """`path` as written, and (its directory exists) with the directory's links resolved: the tool saw `/var/...`, the checkout is
+    `/private/var/...`."""
+    directory = checkout.files.physical(os.path.dirname(path))
+    return [os.path.normpath(path)] + ([os.path.join(directory, os.path.basename(path))] if directory else [])
+
+
 def under(path: str, roots: Sequence[str], checkout: Checkout) -> Optional[str]:
-    """`path` relative to the first root holding it, the path as written or with its directory's links resolved (the tool saw
-    `/var/...`, the checkout is `/private/var/...`); None for a path outside every root."""
-    real_directory = checkout.files.physical(os.path.dirname(path))
-    for candidate in (os.path.normpath(path), os.path.join(real_directory, os.path.basename(path)) if real_directory else ""):
-        for root in roots:
-            relative = os.path.relpath(candidate, root) if candidate else ".."
-            if not relative.startswith(".."):
-                return relative
-    return None
+    """`path` relative to the first root holding it; None for a path outside every root."""
+    relatives = (os.path.relpath(form, root) for form in forms(path, checkout) for root in roots)
+    return next((relative for relative in relatives if not relative.startswith("..")), None)
+
+
+def expanded(candidates: Sequence[str], report: str) -> List[str]:
+    """The paths a file may be at: each absolute candidate, each relative one against the report's directory and every one above."""
+    return [path for candidate in candidates for path in (
+        [candidate] if os.path.isabs(candidate) else [os.path.join(directory, candidate) for directory in ancestors(report)] + [candidate])]
 
 
 def key_of(candidates: Sequence[str], report: str, checkout: Checkout, roots: Sequence[str]) -> str:
-    """The checkout path of a file a report names: the first candidate (an absolute path, or one relative to the report's
-    directory or any directory above it) that is a file of the checkout; else the first inside the checkout; else the name as given."""
-    expanded: List[str] = []
-    for candidate in candidates:
-        if os.path.isabs(candidate):
-            expanded.append(candidate)
-        else:
-            expanded += [os.path.join(directory, candidate) for directory in ancestors(report)] + [candidate]
-    inside = [(under(path, roots, checkout) if os.path.isabs(path) else os.path.normpath(path)) for path in expanded]
+    """The checkout path of a file a report names: the first candidate that is a file of the checkout; else the first inside the
+    checkout; else the name as given."""
+    inside = [under(path, roots, checkout) if os.path.isabs(path) else os.path.normpath(path) for path in expanded(candidates, report)]
     kept = [relative for relative in inside if relative is not None]
-    exist = [relative for relative in kept if checkout.files.is_file(relative)]
-    return (exist or kept or [candidates[0]])[0]
+    return next((relative for relative in kept if checkout.files.is_file(relative)), (kept or [candidates[0]])[0])
 
 
 def ancestors(report: str) -> List[str]:
@@ -145,6 +147,13 @@ def counts(checkout: Checkout, measure: Measure) -> Dict[str, int]:
 def rows_of(measure: Measure, found: Dict[str, int]) -> List[gate_run.Row]:
     """The kind's limit row (0), then a row for each file with a count (a file with none has no row)."""
     return [("limit", measure.kind, 0.0)] + [(measure.kind, path, float(value)) for path, value in sorted(found.items()) if value]
+
+
+def main(measure: Measure, doc: Optional[str], argv: List[str]) -> int:
+    """The command line of a report gate: `check|update [--root DIR] [--range A..B]...`; exit 2 on an error."""
+    def run(git: tool_git.Git, checkout: Checkout, args: argparse.Namespace) -> int:
+        return ratchet_of_gate(measure, checkout, args.command, args.range)
+    return gate_run.run_in(measure.tool, gate_run.arguments(doc, argv, ("check", "update"), False), run)
 
 
 def ratchet_of_gate(measure: Measure, checkout: Checkout, command: str, ranges: List[str]) -> int:

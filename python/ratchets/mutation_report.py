@@ -13,7 +13,7 @@ from __future__ import annotations
 import json
 import os
 from dataclasses import dataclass
-from typing import Any, List, Tuple
+from typing import Any, Dict, List, Tuple
 
 SURVIVING = ("Survived", "NoCoverage")
 NOT_SURVIVING = ("Killed", "Timeout", "CompileError", "RuntimeError", "Ignored")
@@ -36,9 +36,8 @@ def count_of(path: str, mutants: Any) -> int:
     return sum(1 for s in statuses if s in SURVIVING)
 
 
-def entries_of(text: str) -> List[Entry]:
-    """The files of one mutation report, each with its surviving and no-coverage mutants; ValueError for unreadable JSON or a
-    document of another shape."""
+def document_of(text: str) -> Dict[str, Any]:
+    """The report's JSON object, its `files` a dict of file objects; ValueError for unreadable JSON or a document of another shape."""
     try:
         document: Any = json.loads(text)
     except ValueError as e:
@@ -46,10 +45,17 @@ def entries_of(text: str) -> List[Entry]:
     files: Any = document.get("files") if isinstance(document, dict) else None
     if not isinstance(files, dict):
         raise ValueError("no `files` object: not a mutation-testing-elements report")
-    root = document.get("projectRoot")
-    base = root if isinstance(root, str) and os.path.isabs(root) else ""
     bad = sorted(path for path, body in files.items() if not isinstance(body, dict))
     if bad:
         raise ValueError(f"{', '.join(bad)}: not a file object of the schema")
+    return document
+
+
+def entries_of(text: str) -> List[Entry]:
+    """The files of one mutation report, each with its surviving and no-coverage mutants (its projectRoot, when absolute, first
+    among the paths it may be at); ValueError for unreadable JSON or a document of another shape."""
+    document = document_of(text)
+    root = document.get("projectRoot")
+    base = root if isinstance(root, str) and os.path.isabs(root) else ""
     return [Entry(((os.path.join(base, path),) if base else ()) + (path,), count_of(path, body.get("mutants")))
-            for path, body in sorted(files.items())]
+            for path, body in sorted(document["files"].items())]
