@@ -1018,7 +1018,7 @@ py baseline_ratchet.update(spec: 'Spec', current: 'Rows', files: 'Files') -> 'No
 py baseline_ratchet.update_saying_rises(spec: 'Spec', measured: 'Rows', files: 'Files') -> 'bool'
 py baseline_ratchet.vacuous(spec: 'Spec', current: 'Rows', checkout: 'Checkout') -> 'Optional[str]'
 py baseline_ratchet.violations(spec: 'Spec', current: 'Rows', baseline: 'Rows', renames: 'Follows') -> 'List[str]'
-py bump_cli.bump_all(host: 'Host', table: 'Table', requested: 'Optional[str]', only: 'Sequence[str]', land: 'bool', *, now: 'Callable[[], float]', say: 'Callable[[str], None]', library_url: 'str', runs_root: 'str', owner: 'str' = '', classes: 'Sequence[bump_paths.Rule]' = ()) -> 'int'
+py bump_cli.bump_all(host: 'Host', table: 'Table', requested: 'Optional[str]', only: 'Sequence[str]', land: 'bool', *, now: 'Callable[[], float]', say: 'Callable[[str], None]', library_url: 'str', runs_root: 'str', owner: 'str' = '', classes: 'Sequence[bump_paths.Rule]' = (), scratch_root: 'str' = '/tmp/rb') -> 'int'
 py bump_cli.judge_tag(host: 'Host', requested: 'Optional[str]', url: 'str', say: 'Callable[[str], None]') -> 'Tuple[Optional[str], Mapping[str, str], str]'
 py bump_cli.library_classes(files: 'Files') -> 'List[bump_paths.Rule]'
 py bump_cli.load_table(path: 'str', home: 'str', files: 'Files', only: 'Sequence[str]') -> 'Table'
@@ -1121,6 +1121,7 @@ py bump_run.Bump.steps(self, scripts: 'Sequence[str]') -> 'Optional[Failure]'
 py bump_run.Bump.stopped(self, failure: 'Failure', parity: 'str', checks: 'str' = '-') -> 'Row'
 py bump_run.Failure()
 py bump_run.Run()
+py bump_run.fork_socket_length(scratch: 'str') -> 'int'
 py bump_table.Consumer()
 py bump_table.Table()
 py bump_table.consumer_of(name: 'str', facts: 'Dict[str, List[str]]', home: 'str') -> 'Consumer'
