@@ -98,11 +98,36 @@ def locates(node: ast.expr, known: Set[str]) -> bool:
     return reads and path_arithmetic(node, known)
 
 
+def table_key(statement: ast.stmt) -> Optional[str]:
+    """What a statement calls when it is one row of a table of calls: a bare call of a receiver's method, holding no logic."""
+    call = statement.value if isinstance(statement, ast.Expr) else None
+    if not isinstance(call, ast.Call) or not isinstance(call.func, ast.Attribute) or any(isinstance(n, LOGIC) for n in ast.walk(call)):
+        return None
+    return ast.dump(call.func)
+
+
+def table_rows(holder: ast.AST) -> Set[int]:
+    """The ids of the statements in a run of two or more consecutive calls of one receiver's one method (`parser.add_argument(...)`
+    ...): a TABLE of calls, which keeps its literals' texts in the shape, as a function of calls alone is compared by them (two
+    mains adding other options are not one concept for their scaffold alone)."""
+    blocks = [block for node in ast.walk(holder) for field in ("body", "orelse", "finalbody")
+              for block in [getattr(node, field, None)] if isinstance(block, list)]
+    return {id(row) for block in blocks for row in rows_of(block)}
+
+
+def rows_of(block: List[ast.stmt]) -> List[ast.stmt]:
+    """A block's statements that call what a neighbour calls (table_key)."""
+    keys = [table_key(statement) for statement in block] + [None]
+    return [block[n] for n, key in enumerate(keys[:-1]) if key is not None and key in (keys[n - 1] if n else None, keys[n + 1])]
+
+
 class Shaper:
     """One def's shape, walked once."""
 
-    def __init__(self, bound: Set[str]) -> None:
+    def __init__(self, bound: Set[str], tables: Optional[Set[int]] = None) -> None:
         self.bound = bound
+        self.tables: Set[int] = tables or set()
+        self.in_table = False
         self.order: List[str] = []
         self.literals: List[str] = []
 
@@ -114,6 +139,8 @@ class Shaper:
         return f"${self.order.index(text)}"
 
     def literal(self, node: ast.Constant) -> str:
+        if self.in_table:
+            return repr(node.value)  # a table row's literal is its meaning: its text, no placeholder
         self.literals.append(repr(node.value))
         value = node.value
         if value is None or value is Ellipsis:
@@ -139,12 +166,14 @@ class Shaper:
         if leaf is not None:
             yield leaf, line
             return
+        outer, self.in_table = self.in_table, self.in_table or id(node) in self.tables
         yield type(node).__name__, line
         for child in self.children(node):
             if isinstance(child, str):
                 yield child, line
             else:
                 yield from self.tokens(child, line)
+        self.in_table = outer
 
     def anonymous(self, node: ast.AST) -> Tuple[str, ...]:
         """A node's shape with every bound name one placeholder: an order of operands two renamed copies agree on."""
@@ -205,7 +234,7 @@ def span_of(holder: ast.AST, body: List[ast.stmt]) -> Tuple[int, int]:
 
 
 def unit_of(path: str, qualified: str, holder: ast.AST, body: List[ast.stmt], parameters: List[ast.arg]) -> Unit:
-    shaper = Shaper(bound_names(holder))
+    shaper = Shaper(bound_names(holder), table_rows(holder))
     for argument in parameters:
         shaper.name(argument.arg)
     start, end = span_of(holder, body)

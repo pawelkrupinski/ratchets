@@ -213,6 +213,11 @@ class MustMatch(unittest.TestCase):
         [group] = found(CHECKOUT, CHECKOUT.replace("here", "place").replace("checkout_root", "repository"))
         self.assertEqual(["m0.py:checkout_root", "m1.py:repository"], names(group))
 
+    def test_a_main_with_the_same_options_and_other_names(self) -> None:
+        renamed = MAIN_A.replace("parser", "cli").replace("args", "options").replace("report", "summary")
+        [group] = found(MAIN_A, renamed.replace("print(summary)", "print(summary.strip())"))
+        self.assertEqual(["m0.py:main", "m1.py:main"], names(group))
+
     def test_a_scaffold_of_calls_with_the_same_literals(self) -> None:
         [group] = found(SCAFFOLD, re.sub(r"\bparser\b", "cli", SCAFFOLD).replace("commands", "verbs"))
         self.assertTrue(group.pairs[0].why.startswith("same shape after renaming ("), group.pairs[0].why)
@@ -299,6 +304,37 @@ def main(argv):
     except Unreadable as error:
         return failed(error)
 '''
+# two programs' mains, alike in their scaffold (parse, run one call, report a failure) but adding other options: the option
+# table is a table of calls inside a function with logic, compared by its literals as a table alone is
+MAIN_A = '''
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--root", default=".")
+    parser.add_argument("--since", type=int, default=7)
+    args = parser.parse_args(argv)
+    try:
+        report = build(args.root, args.since)
+    except Unreadable as error:
+        print(f"{TOOL}: {error}", file=sys.stderr)
+        return 2
+    print(report)
+    return 0
+'''
+MAIN_B = '''
+def main(argv=None):
+    cli = argparse.ArgumentParser(description=__doc__)
+    cli.add_argument("--repo", required=True)
+    cli.add_argument("--json", action="store_true")
+    cli.add_argument("--limit", type=int, default=50)
+    options = cli.parse_args(argv)
+    try:
+        rows = listing(options.repo, options.limit)
+    except Unreadable as error:
+        print(f"{TOOL}: {error}", file=sys.stderr)
+        return 2
+    print(render(rows, options.json))
+    return 0
+'''
 TABLE_A = '''
 def add_status(commands):
     status = commands.add_parser("status", help="the current holder and since when")
@@ -350,6 +386,9 @@ class MustNotMatch(unittest.TestCase):
     def test_the_scripts_own_location_is_no_concept(self) -> None:
         self.assertEqual([], [names(g) for g in found(LOCATED, LOCATED.replace("HERE", "BIN").replace('"data"', '"lib"'))])
         self.assertEqual([], [names(g) for g in found(LOCATED_DEFAULT_A, LOCATED_DEFAULT_B)])
+
+    def test_two_mains_adding_other_options(self) -> None:
+        self.assertEqual([], [names(g) for g in found(MAIN_A, MAIN_B)])
 
     def test_two_tables_of_calls_passing_other_literals(self) -> None:
         self.assertEqual([], found(TABLE_A, TABLE_B))
