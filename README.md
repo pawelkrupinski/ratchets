@@ -207,7 +207,7 @@ with `submodules: true`.
 
 An auto plugin on every JVM module: `<module> / ratchetsExport` compiles the module and writes its Compile analysis to
 `<build root>/target/ratchets/<module id>.tsv` (`<module> / ratchetsExportTest` writes the Test analysis to `<module id>.test.tsv`), so the bytecode measures read a plain file instead of Zinc's API (which
-differs between sbt 1 and 2). The same source compiles in sbt 1 (Scala 2.12) and sbt 2 (Scala 3). `ExportedModule.read(file)`
+differs between sbt 1 and 2). The same source compiles in sbt 1 (Scala 2.12) and sbt 2 (Scala 3). Each file is written beside its target and renamed over it in one atomic move, so a measure reading it meanwhile sees the old export or the new one, never none. `ExportedModule.read(file)`
 (in `jvm/`, `ratchets.bytecode.ExportedModule.read`) gives an `ExportedModule` back and refuses (fails the task) a file of another format or a malformed row.
 
     ratchets-export<TAB>1                  first line; the format's version
