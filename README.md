@@ -490,6 +490,13 @@ marked. The page knows no project: everything comes from a local config and from
   The server stops its refresh timer and closes on SIGTERM.
 
 ## Changelog
+### v0.42.1
+
+- FIX, ratchets-bump: a run's sbt temp directory (`java.io.tmpdir`, `TMPDIR`) was `~/.cache/ratchets-bump/<tag>-<epoch>/<repo>/tmp`, which put
+  sbt 2.1.3's forked-test socket (`<tmpdir>/.sbt-fork-ipc/fork-<random long>.sock`, `WorkerExchange.newIpcSocketPath`) at 105 bytes against
+  macOS's 104-byte limit, so every forked `testOnly` in the bump's server failed with `Unix domain path too long`. It is now
+  `/tmp/rb/<epoch>-<consumer index>`, and a consumer whose scratch would put that socket over 104 bytes is refused (`stopped`, naming the path).
+
 ### v0.42.0
 
 - BEHAVIOUR CHANGE, concept_gate: a concept group whose members ALL sit in files the baseline holds no row for (the `--range` start's

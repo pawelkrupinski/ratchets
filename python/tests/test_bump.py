@@ -5,7 +5,7 @@ import json
 import unittest
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
-from ratchets import bump_cli, bump_plan, bump_table
+from ratchets import bump_cli, bump_plan, bump_run, bump_table
 from ratchets.bump_host import RunnerHost
 from ratchets.release_tags import judge_ci, latest_release, release_commits, tag_of_commit
 from ratchets.seams.tool_files import Files
@@ -201,10 +201,11 @@ def host_of(runner: FakeRunner, files: Optional[Files] = None) -> RunnerHost:
 
 
 def bump(runner: FakeRunner, tag: Optional[str] = "v0.10.0", only: Sequence[str] = (), land: bool = False, table_text: str = TABLE,
-         files: Optional[Files] = None, owner: str = ""):
+         files: Optional[Files] = None, owner: str = "", scratch_root: str = bump_run.SCRATCH_ROOT):
     said: List[str] = []
     code = bump_cli.bump_all(host_of(runner, files), bump_table.parse_table(table_text, "/h"), tag, only, land, now=lambda: 1000.0,
-                             say=said.append, library_url="https://example.invalid/lib", runs_root="/runs", owner=owner)
+                             say=said.append, library_url="https://example.invalid/lib", runs_root="/runs", owner=owner,
+                             scratch_root=scratch_root)
     return code, "\n".join(said)
 
 
@@ -367,8 +368,35 @@ class MoveTest(unittest.TestCase):
         steps = [command for command in runner.commands if command.argv[:2] == ["bash", "-c"]]
         self.assertTrue(steps)
         for command in steps:
-            self.assertEqual(command.env["TMPDIR"], "/runs/v0.10.0-1000/service-b/tmp")
-            self.assertEqual(command.env["JAVA_TOOL_OPTIONS"], "-Djava.io.tmpdir=/runs/v0.10.0-1000/service-b/tmp")
+            self.assertEqual(command.env["TMPDIR"], f"{bump_run.SCRATCH_ROOT}/1000-1")
+            self.assertEqual(command.env["JAVA_TOOL_OPTIONS"], f"-Djava.io.tmpdir={bump_run.SCRATCH_ROOT}/1000-1")
+
+
+class ScratchPathTest(unittest.TestCase):
+    """sbt binds its forked-test socket at <java.io.tmpdir>/.sbt-fork-ipc/fork-<20 digits>.sock; macOS refuses a path over 104 bytes."""
+
+    def test_the_old_layout_under_the_cache_was_over_the_limit(self):
+        old = "/Users/someone/.cache/ratchets-bump/v0.42.0-1766534400/service-b/tmp"
+        self.assertGreater(bump_run.fork_socket_length(old), bump_run.SOCKET_PATH_LIMIT)
+
+    def test_the_scratch_of_the_largest_run_fits(self):
+        worst = f"{bump_run.SCRATCH_ROOT}/{10 ** 10 - 1}-99"
+        self.assertLessEqual(bump_run.fork_socket_length(worst), bump_run.SOCKET_PATH_LIMIT)
+
+    def test_a_scratch_root_whose_socket_is_too_long_refuses_the_consumer_naming_the_path(self):
+        runner = at("v0.8.1")
+        long_root = "/tmp/" + "x" * 80
+        code, said = bump(runner, only=["service-b"], scratch_root=long_root)
+        self.assertEqual(code, 1)
+        self.assertIn(f"{long_root}/1000-1", said)
+        self.assertIn("Unix domain path too long", said)
+        self.assertEqual(runner.ran_text("worktree add"), [])
+
+    def test_a_scratch_root_at_the_limit_is_accepted(self):
+        probe = bump_run.fork_socket_length("/1000-1")
+        root = "/" + "x" * (bump_run.SOCKET_PATH_LIMIT - probe - 1)
+        self.assertEqual(bump_run.fork_socket_length(f"{root}/1000-1"), bump_run.SOCKET_PATH_LIMIT)
+        self.assertEqual(bump(at("v0.8.1"), only=["service-b"], scratch_root=root)[0], 0)
 
 
 HOLDER_TEXT = "pid=777\nhost=laptop\ntag=v0.9.9\nstart=500\nowner=other-session\n"
