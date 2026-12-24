@@ -347,6 +347,29 @@ row: `measure-rules.tsv` (`root-package`, `controller-type`, `route-interpreter`
 `total-get-holder`, `abstractness`, `id-name`, `test-tree`, `test-method-lines`, `parameters-rule`; each `kind<TAB>value<TAB>why`) and the `task-armer` and `route-builder` rows of the effect rules.
 `jvm/build.sbt` builds and tests the measures on their own.
 
+### The per-source Scala rules (`SourceRules`)
+
+`QualityReport` writes eight more per-source kinds, each over the production sources' parsed trees (a comment, a string literal or an
+`import` never counts), limit 0, one row `<kind> <path> <count>` a source: a consumer's first `update` freezes today's rows and a row only
+falls. A site that must stay (a composition root, a command-line main) is a dated row of the consumer's exception table with its reason.
+
+| kind | counts |
+|---|---|
+| `catch-all` | an arm of a `catch`, `.recover`, `.recoverWith`, `.handle`, `.handleWith` or `.catchSome` that catches every error: `case _`, `case e`, `case _: Throwable`, `case e: Throwable`. `NonFatal(_)`, a named type, `Exception` and a guarded arm are not counted; a `case _ =>` of an ordinary `match` never is. Not read: ZIO `.catchAll`/`.catchAllCause` and cats `.handleError`, which take a function (whether it catches a `Throwable` is a type the source does not hold). `swallowed-error` is the different question (the arm drops the error); one arm can be both |
+| `impl-suffix` | a class, trait, object or enum named `...Impl` |
+| `magic-duration` | a number-built duration (`30.seconds`, `Duration(5, SECONDS)`, `FiniteDuration(5, ...)`, `Duration.ofMillis(250)`) anywhere but as the whole right-hand side of a `val` (any modifiers) naming it |
+| `println` | `println`, `print`, `printf` (also `Console.`/`Predef.`, or passed as a function: `foreach(println)`) and `System.out` / `System.err`. A method of your own named `print` is counted |
+| `await-unsafe` | `Await.result`, `Await.ready`, `Unsafe.unsafe` and any `unsafeRun*` |
+| `raw-sql` | the `sql` and `infix` interpolators, and `executeQuery` / `prepareStatement` called with an argument (a prepared statement's own `executeQuery()` is not) |
+| `pool-creation` | `Executors.new*`, `new ThreadPoolExecutor`, `new ScheduledThreadPoolExecutor`, `new Thread` (also anonymous). One count a site: a consumer exempts a source once it has verified that its pool has a shutdown path (stop taking work, `shutdown`, `awaitTermination` with a bound) |
+| `loop-query` | an N+1 heuristic: a call on a value named `...Repo`, `...Repository` or `...Dao` (or declared in the same source with such a type) inside the lambda of `foreach`, `foreachZIO`, `foreachPar`, `traverse`, `traverse_`, `parTraverse`, `mapAsync`, `ZIO.foreach*`, `Future.traverse`, or of `map`, `flatMap`, `collect`, `filter`, `exists`, `forall` on a receiver spelled as a collection (`.toList`, `.toSeq`, `.toVector`, `.toSet`, `.zipWithIndex`, `.grouped(...)`, `.iterator`, `.view`, `.keys`, `.values`) |
+
+`loop-query` reads the source alone, so it counts sites to look at, not proven N+1 queries. False positives: a `foreach` or `traverse`
+over an Option, a name that only looks like a repository, a batch call inside a loop. False negatives: a `map`/`flatMap` on a collection
+held in a variable (the source holds no type), every `for` comprehension (over a collection or a monad: the source cannot tell them
+apart, and counting each would flag `for { a <- repo.find(x); b <- repo.get(a) } yield b`), a repository whose type another file declares,
+and a query reached through a method the lambda calls.
+
 ### Every main on a minimal and a maximal consumer (`bin/measure-consumers`)
 
 `bin/test` (so CI) runs every report and measure main (`jvm/consumers/mains.tsv`) as a forked JVM over the library's own code, once as a
@@ -490,6 +513,13 @@ marked. The page knows no project: everything comes from a local config and from
   The server stops its refresh timer and closes on SIGTERM.
 
 ## Changelog
+### v0.44.0
+
+- BREAKING: none (additive). `QualityReport` writes eight per-source Scala kinds (`SourceRules`, `CatchAlls`, `DurationLiterals`, `LoopQueries`): `catch-all`,
+  `impl-suffix`, `magic-duration`, `println`, `await-unsafe`, `raw-sql`, `pool-creation` and `loop-query`, each limit 0, one row a production source,
+  with the `scanned source-rule-sources` floor and `--explain` lines (see "The per-source Scala rules"). A consumer's first `update` freezes today's rows;
+  a consumer that cannot cut a site (a composition root's `Await`, a command-line `println`, a pool with a verified shutdown path) adds a dated row to its
+  exception table. `SafetyRows.perKind` / `perKindExplained` are the shared rows of several per-source kinds (`PortDecorators` uses them too).
 ### v0.43.0
 
 - FIX (a displayed figure changes), web page: FROZEN counted every baseline row, so guard rows held at or under a kind's limit (a `family` kind
