@@ -150,6 +150,17 @@ class CollaboratorTest(unittest.TestCase):
         self.assertEqual({"env": 1}, py("a.py", "import os\nHOME = os.environ\n").effects)
         self.assertEqual({"clock": 1}, py("a.py", "from datetime import datetime\ndef now():\n    return datetime.now()\n").effects)
 
+    def test_time_formatting_of_a_given_value_is_pure_and_of_the_clock_is_not(self) -> None:
+        pure = "import time\ndef stamp(t):\n    return time.strftime('%H:%M', time.gmtime(t))\n"
+        self.assertEqual({}, py("a.py", pure).effects)
+        self.assertEqual({}, py("a.py", "from time import gmtime\ndef f(t):\n    return gmtime(secs=t)\n").effects)
+        self.assertEqual({"clock": 1}, py("a.py", "import time\ndef f():\n    return time.gmtime()\n").effects)
+        self.assertEqual({"clock": 1}, py("a.py", "import time\ndef f():\n    return time.gmtime(None)\n").effects)
+        self.assertEqual({"clock": 1}, py("a.py", "import time\ndef f():\n    return time.strftime('%H')\n").effects)
+        self.assertEqual({"clock": 1}, py("a.py", "import time\ndef f():\n    return time.strftime('%H', time.localtime())\n").effects)
+        self.assertEqual({"clock": 1}, py("a.py", "import time\ndef f(t):\n    return time.strftime('%H', time.localtime(t))\n").effects)
+        self.assertEqual({"files": 1}, py("a.py", "import os\ndef f(p):\n    return os.path.isdir(p)\n").effects)
+
     def test_fan_out_counts_collaborators_only(self) -> None:
         data = [py(f"a/d{n}.py", PURE) for n in range(4)]
         users = [py(f"a/c{n}.py", RUNNER) for n in range(3)]

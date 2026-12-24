@@ -1882,6 +1882,7 @@ py ps_table.ProcessTable.read(self) -> 'Table'
 py ps_table.clock_seconds(text: 'str') -> 'float'
 py ps_table.descendants(table: 'Table', of: 'Set[int]') -> 'Set[int]'
 py ps_table.parse(text: 'str') -> 'Table'
+py pure_calls.pure(name: 'str', call: 'ast.Call') -> 'bool'
 py py_clones.groups(sources: 'Dict[str, str]') -> 'List[Group]'
 py py_clones.tokens_of(source: 'str') -> 'List[Token]'
 py py_functions.Function()
