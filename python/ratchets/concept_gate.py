@@ -310,6 +310,22 @@ def say_migration(before: str, totals: List[gate_run.Row], covered: Callable[[],
               "baseline committed), then extract the new copies; a language v0.39.0 did not read joins frozen.")
 
 
+def fresh_places(spec: baseline_ratchet.Spec, found: Sequence[Group], rows: Dict[str, float], args: argparse.Namespace,
+                 checkout: Checkout, before: str) -> bool:
+    """Whether a group sits wholly in new places (said when it does), against each baseline the commit is judged from."""
+    olds = baselines_before(args.command, args.range, before, checkout, spec.baseline)
+    return say_new_places(spec, sorted({line for old in olds for line in new_places(found, rows, old)}))
+
+
+def verdict(spec: baseline_ratchet.Spec, found: Sequence[Group], rows: Dict[str, float], refused: List[str], totals: List[gate_run.Row],
+            read: Dict[str, int], args: argparse.Namespace, checkout: Checkout, before: str) -> int:
+    """The worst of: a group in new places, the engine's verdict on the totals, a kept file past its limit. A group in new places
+    turns an `update` into a `check` (it writes nothing: the engine writes the baseline only for an update it allows)."""
+    blocked = fresh_places(spec, found, rows, args, checkout, before)
+    command = {False: args.command, True: "check"}[blocked]
+    return max(int(blocked), gate_run.judge(spec, totals, scanned(read), command, args.range, checkout), say_kept(spec, refused))
+
+
 def judged(spec: baseline_ratchet.Spec, found: Sequence[Group], read: Dict[str, int], args: argparse.Namespace,
            checkout: Checkout, covered: Callable[[], Tuple[str, ...]]) -> int:
     """The engine's verdict on each language's total, the kept files' limits, then its follow-up (follow_up)."""
@@ -317,11 +333,7 @@ def judged(spec: baseline_ratchet.Spec, found: Sequence[Group], read: Dict[str, 
     rows, refused = kept_apart(file_rows(found), baseline_ratchet.exception_text(spec, files))
     before = baseline_ratchet.file_text(spec.baseline, files) or ""
     totals = total_rows(rows, language_of(found), languages_of(checkout.registry))
-    fresh = sorted({line for old in baselines_before(args.command, args.range, before, checkout, spec.baseline)
-                    for line in new_places(found, rows, old)})
-    if say_new_places(spec, fresh) and args.command == "update":
-        return 1
-    code = max(int(bool(fresh)), gate_run.judge(spec, totals, scanned(read), args.command, args.range, checkout), say_kept(spec, refused))
+    code = verdict(spec, found, rows, refused, totals, read, args, checkout, before)
     if code == 1:
         say_migration(before, totals, covered)
     FOLLOW_UPS[follow_up(code, args.command)](spec, rows, before, files)

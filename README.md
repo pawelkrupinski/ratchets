@@ -506,7 +506,13 @@ marked. The page knows no project: everything comes from a local config and from
   companion `parse`) is now `ratchets.bytecode.Layers`. `Families.Place`, `Source`, `Shape`, `Helper`, `OverLimit`, `Openness`,
   `Origin`, `TypeDef`, `Resolver`, `read`, `typesOf`, `logicPlaces`, `PointMarker`, `pointBlocks` and `isPointMarker` are now
   `ratchets.quality.FamilyTypes.*`; `Families.sources`, `readAll`, `measure`, `measureWith`, `productionRead` and `testRead` are now
-  `ratchets.quality.FamilyMeasure.*`. A consumer fixes its imports and qualified names.
+  `ratchets.quality.FamilyMeasure.*`. A consumer fixes its imports and qualified names. Members that moved with their types:
+  `Exemptions` (`fanOutLimit`, `isRoot`, `moduleFoundations`, `AllKinds`, `SingleKinds`, `DataKinds`, `DistanceKinds`, `FanOutKinds`,
+  `ContractKinds`, `ContractSizeKind`, `CeKind`, `CeFoundationKind`, `ModuleFoundationKind`, `ModulePairKind`), `Layers` (`layerOf`,
+  `rankOf`, `ordered`, `units`), `Shape` (`Trait`, `AbstractClass`, `ConcreteClass`, `ObjectDef`, `Anonymous`, `isAbstract`), `Openness`
+  (`Open`, `Closed`), `Origin` (`Production`, `Test`), `Place.isBefore`, `TypeDef` (`where`, `production`, `pointLines`, `logicLines`,
+  `scenario`) and `Resolver.resolve`. Signatures that name `Exemptions` as a parameter type changed with it:
+  `CouplingSimulation.simulate`/`Simulated`/`Inputs`/`report`/`exempted` and `ExemptionSlack.subjects`/`target`.
 ### v0.41.3
 
 - BEHAVIOUR CHANGE, counts may rise (a consumer lane kept helpers at cyclomatic 2 this way, 2026-12-24). Python
