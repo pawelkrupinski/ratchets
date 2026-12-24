@@ -487,6 +487,21 @@ marked. The page knows no project: everything comes from a local config and from
   The server stops its refresh timer and closes on SIGTERM.
 
 ## Changelog
+### v0.41.3
+
+- BEHAVIOUR CHANGE, counts may rise (a consumer lane kept helpers at cyclomatic 2 this way, 2026-12-24). Python
+  `mixed` and cyclomatic: a function that does IO, handed to `map`, `filter`, `any`, `all`, `next` or
+  `itertools.starmap` (directly or through `functools.partial`), now counts as the loop and decision it replaces, as
+  the v0.36.0 anti-gaming rule says; `next(filter(None, map(read_x, xs)), None)` scores like its `for`/`if`/`return`.
+  A function handed in by name also counts as called for reach. A pure predicate over plain data
+  (`sorted(filter(str.isdigit, names))`) is unchanged. Measured on the maximal consumers: a few new `mixed` rows,
+  each a real hit; rewrite them as plain loops rather than exempting them.
+- JVM export: each `target/ratchets/<module>.tsv` is replaced by one atomic move, so a reader sees the old file or the
+  new one, never none (sbt's `IO.move` deleted the target first; a 20,000-replacement probe read the file missing
+  1,318,972 times before, 0 after).
+- No behaviour change: 8 more of the library's own JVM self-measure rows are struck by splitting long methods into
+  private named steps; output is byte-identical on the maximal consumers.
+
 ### v0.41.2
 
 - BEHAVIOUR CHANGE, counts only fall (two false matches consumers reported, 2026-12-24; each beside a must-match
