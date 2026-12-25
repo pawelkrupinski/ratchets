@@ -78,12 +78,17 @@ object DefaultArguments {
   }
 
   /** A default that is no call names the world only by what it ends in: `SomeClient.DefaultPath` or `SomeClient.Programme` is
-    * a constant or an enum case selected off a role-named object, and `Clients.HttpClient` is a role-named member. A call
-    * (`SomeClient.default()`, `new X(..)`) reads its whole head chain.
+    * a constant or an enum case selected off a role-named object, and `Clients.HttpClient` is a role-named member. A call anywhere
+    * in it (`SomeClient.default()`, `SomeClient.live(config).get`, `new X(..)`) reads its whole head chain.
     */
-  private def namesOf(default: Term): Seq[String] = default match {
-    case _: Term.Select | _: Term.Name => chain(default).takeRight(1)
-    case _                             => chain(default)
+  private def namesOf(default: Term): Seq[String] =
+    if (isPath(default)) chain(default).takeRight(1) else chain(default)
+
+  /** A stable path of names with no call anywhere in it: `a.b.C`, not `a.b(c).d`. */
+  private def isPath(term: Term): Boolean = term match {
+    case _: Term.Name              => true
+    case Term.Select(qualifier, _) => isPath(qualifier)
+    case _                         => false
   }
 
   private def reachesWorld(default: Term): Boolean = {
