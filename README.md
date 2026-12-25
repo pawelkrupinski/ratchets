@@ -695,6 +695,10 @@ aggregate, an older run's directory beside a newer) the newest report by modific
 `-exceptions`, `-trailer`, `-skip` for `uncovered` and `mutants`.
 
 ## Changelog
+### v0.55.1
+
+The specs and their fixtures now compile under the same strict flags as the main sources (`consumerStrictness`), because a consumer compiles them too. A v0.55.0 fixture had an unused parameter that the library's own build let through, and it failed a consumer's `-Werror` test compile. Rows don't change.
+
 ### v0.55.0
 
 - BREAKING: Scala `clock-reads` and `repeat-reads` rows can fall, and roots can MERGE: two or more roots of one weight whose

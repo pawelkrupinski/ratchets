@@ -23,7 +23,7 @@ trait Observer {
 final class Cursor(stamps: Sequence, liveness: Liveness) {
   private val subscribed = new AtomicBoolean(false)
 
-  def open(resumeFrom: Option[String]): Unit = {
+  def open(): Unit = {
     val floor = stamps.next()
     subscribe(
       floor,
@@ -60,10 +60,10 @@ final class Stream(cursor: Cursor, clock: Clock) {
   }
 
   private def ensureWatching(): Unit = changeReopen.serially {
-    if (attached.get()) open(Some("token"))
+    if (attached.get()) openCursor()
   }
 
-  private def open(resumeFrom: Option[String]): Unit = cursor.open(resumeFrom)
+  private def openCursor(): Unit = cursor.open()
 }
 
 final class Ticker(clock: Clock) {
