@@ -21,19 +21,21 @@ private[bytecode] object ControlFlow {
     */
   def exclusiveLines(code: Array[Byte], starts: Seq[Int], handlers: Seq[Handler], calls: Seq[(Int, Int)]): Map[Int, Set[Int]] = {
     val lines: Map[Int, Seq[Int]] = calls.filter(_._2 > 0).groupMap(_._2)(_._1)
-    if (lines.size < 2) Map.empty
-    else {
-      val graph = new Graph(code, starts, handlers)
-      val reaches: Map[Int, Set[Int]] = lines.map { case (line, offsets) =>
-        val reached = graph.reachedFrom(offsets)
-        line -> lines.collect { case (other, at) if other != line && at.exists(reached) => other }.toSet
-      }
-      lines.keys.toSeq.flatMap { line =>
-        val exclusive = lines.keySet.filter(other => other != line && !reaches(line)(other) && !reaches(other)(line))
-        if (exclusive.isEmpty) None else Some(line -> exclusive)
-      }.toMap
-    }
+    if (lines.size < 2) Map.empty else apart(lines, reachedLines(new Graph(code, starts, handlers), lines))
   }
+
+  /** Each line -> the other lines holding a call some run reaches after one of its own. */
+  private def reachedLines(graph: Graph, lines: Map[Int, Seq[Int]]): Map[Int, Set[Int]] =
+    lines.map { case (line, offsets) =>
+      val reached = graph.reachedFrom(offsets)
+      line -> lines.collect { case (other, at) if other != line && at.exists(reached) => other }.toSet
+    }
+
+  /** Each line -> the lines neither reaching the other; a line with none left out. */
+  private def apart(lines: Map[Int, Seq[Int]], reaches: Map[Int, Set[Int]]): Map[Int, Set[Int]] =
+    lines.keys.toSeq.map { line =>
+      line -> lines.keySet.filter(other => other != line && !reaches(line)(other) && !reaches(other)(line))
+    }.filter(_._2.nonEmpty).toMap
 
   /** The instructions of one body as a graph: each instruction's successors, by its index in `starts`. */
   final private class Graph(code: Array[Byte], starts: Seq[Int], handlers: Seq[Handler]) {

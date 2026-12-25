@@ -28,13 +28,13 @@ final class Arms(store: Store) {
       refund(id)
   }
   // each arm builds a lambda reading: one run builds one of them, so runs one of them
-  def lambdaArms(id: String, kind: Kind): Option[Boolean] = kind match {
+  def lambdaArms(id: String, kind: Kind): Boolean = kind match {
     case Kind.Deposit =>
-      Option(id).map { x =>
+      Option(id).exists { x =>
         store.find(x)
       }
     case Kind.Refund =>
-      Option(id).map { x =>
+      Option(id).exists { x =>
         !store.find(x)
       }
   }

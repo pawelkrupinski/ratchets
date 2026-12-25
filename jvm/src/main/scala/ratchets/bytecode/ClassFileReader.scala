@@ -158,11 +158,13 @@ private[bytecode] final class ClassFileReader private (in: DataInputStream, pool
   }
 
   /** Each lambda method built on ONE source line -> that line (one built on two lines is left out). */
-  private def builtLines(indys: Seq[(Int, String, Int)], table: Seq[(Int, Int)]): Map[String, Int] =
-    lineOfOffset(indys.collect { case (bootstrap, _, at) if bootstrapBodies.contains(bootstrap) => at }, table)
-      .flatMap { case (at, line) => indys.find(_._3 == at).flatMap(i => bootstrapBodies.get(i._1)).map(_ -> line) }
+  private def builtLines(indys: Seq[(Int, String, Int)], table: Seq[(Int, Int)]): Map[String, Int] = {
+    val sorted = table.sortBy(_._1)
+    indys
+      .flatMap { case (bootstrap, _, at) => bootstrapBodies.get(bootstrap).map(_ -> lineAt(sorted, at)) }
       .groupMap(_._1)(_._2)
-      .collect { case (lambda, lines) if lines.distinct.size == 1 && lines.head > 0 => lambda -> lines.head }
+      .collect { case (lambda, lines) if lines.distinct.size == 1 && lines.forall(_ > 0) => lambda -> lines.max }
+  }
 
   /** The lambda methods built as one of the interfaces `returned` (internal names). */
   private def bodiesOf(indys: Seq[(Int, String, Int)], returned: String*): Seq[String] =
@@ -320,11 +322,12 @@ private[bytecode] final class ClassFileReader private (in: DataInputStream, pool
       handler
     }
     attributes(code = true)
+    val sorted = method.lineStarts.toSeq.sortBy(_._1)
     method.exclusive = ControlFlow.exclusiveLines(
       code,
       method.starts.toSeq,
       handlers,
-      lineOfOffset((method.callOffsets.map(_._2) ++ method.indys.map(_._3)).distinct.toSeq, method.lineStarts.toSeq))
+      (method.callOffsets.map(_._2) ++ method.indys.map(_._3)).distinct.toSeq.map(at => at -> lineAt(sorted, at)))
     method.branches ++= byLine(method.lineStarts.toSeq, method.branchesAt.toSeq)
     method.operandsAt = ClassReferences.Operands.of(
       code,
@@ -375,20 +378,16 @@ private[bytecode] object ClassFileReader {
       .sortBy(_.line)
   }
 
-  /** Each offset with its source line ([[lineOf]]'s placing). */
-  private def lineOfOffset(offsets: Seq[Int], table: Seq[(Int, Int)]): Seq[(Int, Int)] = {
-    val sorted = table.sortBy(_._1)
-    offsets.map(offset => offset -> sorted.takeWhile(_._1 <= offset).lastOption.map(_._2).getOrElse(0))
-  }
-
-  /** Each call at a code offset, placed on its source line: the line of the last line-table entry starting at or before
-    * it (0 when none does).
+  /** The source line of a code offset: the line of the last entry of the line table `sorted` (by offset) starting at or
+    * before it (0 when none does).
     */
+  private def lineAt(sorted: Seq[(Int, Int)], offset: Int): Int =
+    sorted.takeWhile(_._1 <= offset).lastOption.map(_._2).getOrElse(0)
+
+  /** Each call at a code offset, placed on its source line ([[lineAt]]). */
   private def lineOf(calls: Seq[(String, Int)], table: Seq[(Int, Int)]): Seq[(String, Int)] = {
     val sorted = table.sortBy(_._1)
-    calls.map { case (call, offset) =>
-      call -> sorted.takeWhile(_._1 <= offset).lastOption.map(_._2).getOrElse(0)
-    }.distinct
+    calls.map { case (call, offset) => call -> lineAt(sorted, offset) }.distinct
   }
 
   /** Each call's descriptors by its `(owner#name, line)`: which overload it calls (two calls of one name on a line may be two). */
@@ -396,7 +395,7 @@ private[bytecode] object ClassFileReader {
     val sorted = table.sortBy(_._1)
     calls
       .map { case (call, offset, descriptor) =>
-        (call, sorted.takeWhile(_._1 <= offset).lastOption.map(_._2).getOrElse(0)) -> descriptor
+        (call, lineAt(sorted, offset)) -> descriptor
       }
       .groupMap(_._1)(_._2)
       .map { case (key, descriptors) => key -> descriptors.toSet }
@@ -411,7 +410,7 @@ private[bytecode] object ClassFileReader {
       at: Map[Int, String]): Map[(String, Int), String] = {
     val sorted = table.sortBy(_._1)
     val found = calls.flatMap { case (call, offset) =>
-      at.get(offset).map(text => (call, sorted.takeWhile(_._1 <= offset).lastOption.map(_._2).getOrElse(0)) -> text)
+      at.get(offset).map(text => (call, lineAt(sorted, offset)) -> text)
     }
     found.groupBy(_._1).view.mapValues(_.map(_._2).distinct).collect { case (key, Seq(only)) => key -> only }.toMap
   }

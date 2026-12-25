@@ -380,9 +380,6 @@ jvm ratchets.bytecode.MixedEffects.AdapterShape enum
 jvm ratchets.bytecode.MixedEffects.AdapterShape.<init>(val name: String)
 jvm ratchets.bytecode.MixedEffects.AdapterShape.PortWithIo case
 jvm ratchets.bytecode.MixedEffects.AdapterShape.PortWithIo.<init>
-jvm ratchets.bytecode.MixedEffects.Branch case class
-jvm ratchets.bytecode.MixedEffects.Branch.<init>(method: String, line: Int, exclusive: Set[Int])
-jvm ratchets.bytecode.MixedEffects.Branch.text: String
 jvm ratchets.bytecode.MixedEffects.Construction case class
 jvm ratchets.bytecode.MixedEffects.Construction.<init>(typeName: String, path: String, line: Int, method: String, reaches: String)
 jvm ratchets.bytecode.MixedEffects.Construction.row: String
@@ -407,7 +404,7 @@ jvm ratchets.bytecode.MixedEffects.Rules.parse(lines: Seq[String]): Rules
 jvm ratchets.bytecode.MixedEffects.Rules.routeBuilders: Seq[String]
 jvm ratchets.bytecode.MixedEffects.Serving: String
 jvm ratchets.bytecode.MixedEffects.Site case class
-jvm ratchets.bytecode.MixedEffects.Site.<init>(path: String, line: Int, method: String, reaches: String, entry: String = _, entryRole: EntryRole = _, task: String = _, operands: String = _, dispatch: Dispatch = _, callee: String = _, branches: Seq[Branch] = _)
+jvm ratchets.bytecode.MixedEffects.Site.<init>(path: String, line: Int, method: String, reaches: String, entry: String = _, entryRole: EntryRole = _, task: String = _, operands: String = _, dispatch: Dispatch = _, callee: String = _, branches: Seq[SiteBranches.Branch] = _)
 jvm ratchets.bytecode.MixedEffects.Site.row: String
 jvm ratchets.bytecode.MixedEffects.SiteRule enum
 jvm ratchets.bytecode.MixedEffects.SiteRule.<init>(val name: String)
@@ -431,6 +428,10 @@ jvm ratchets.bytecode.MixedEffects.sites(sources: Seq[Source], rules: Rules): Se
 jvm ratchets.bytecode.MixedEffects.skippedTypes(sources: Seq[Source], of: String => Boolean): Set[String]
 jvm ratchets.bytecode.MixedEffects.taskOf(method: String, steps: Seq[String], taskBodies: Set[String]): String
 jvm ratchets.bytecode.MixedEffects.topOf(binary: String): String
+jvm ratchets.bytecode.SiteBranches object
+jvm ratchets.bytecode.SiteBranches.Branch case class
+jvm ratchets.bytecode.SiteBranches.Branch.<init>(method: String, line: Int, exclusive: Set[Int])
+jvm ratchets.bytecode.SiteBranches.Branch.text: String
 jvm ratchets.bytecode.WrittenCode object
 jvm ratchets.bytecode.WrittenCode.Language enum
 jvm ratchets.bytecode.WrittenCode.Language object

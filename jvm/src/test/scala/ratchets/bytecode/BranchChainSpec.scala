@@ -1,11 +1,8 @@
 package ratchets.bytecode
 
-import java.nio.file.Files
-
 import org.scalatest.matchers.should.Matchers
 import org.scalatest.wordspec.AnyWordSpec
-import ratchets.{LibraryTree, TestRules}
-import ratchets.quality.{MixedMethods, QualityReport}
+import ratchets.TestRules
 
 /** The `repeat-reads` chains of a class-file fixture (ratchets.bytecode.branchfixture) reading one entry twice, on
   * exclusive branches or on one path: two reads are a repeat only when one run executes both, as the method's
@@ -20,10 +17,9 @@ class BranchChainSpec extends AnyWordSpec with Matchers {
       MixedEffects.Source(path, CouplingFixtures.compiled("ratchets.bytecode.branchfixture")),
       MixedEffects.Source(s"$directory/repo/Store.scala", CouplingFixtures.compiled("ratchets.bytecode.branchfixture.repo")))
     val rules = MixedEffects.Rules(adapters = Seq("**/repo/**"), roots = Seq("**/Main.scala"), knowledge = TestRules.knowledge)
-    val sites = MixedMethods.sites(MixedEffects.sites(sources, rules).map(_.row))
+    val sites = FixtureChains.sitesOf(sources, rules)
     sites.count(_.entry.endsWith("Store#find")) should be >= 10
-    val measured = QualityReport.measure(Seq(QualityReport.SourceFile(path, Files.readString(LibraryTree.file(path)))))
-    MixedMethods.repeatReads(measured, sites).map { case (key, n) => key.substring(key.lastIndexOf(':') + 1) -> n }.toMap
+    FixtureChains.repeatRows(path, sites).toMap
   }
 
   "two reads of one entry on exclusive branches" should {

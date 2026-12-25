@@ -55,31 +55,39 @@ private[bytecode] object Instructions {
     if (Branching(op)) branch(pc)
   }
 
-  /** Where control may go after the instruction at `pc` (its offset `next` past it): a jump's targets, a switch's
-    * targets and default, the next instruction unless the instruction ends the flow (`goto`, a return, `athrow`, `ret`).
-    * A `jsr` goes to its subroutine and, as the subroutine's `ret` returns, on to the next. Thrown exceptions are the
-    * exception table's ([[ControlFlow]]).
+  /** The jumps by a two-byte offset: the conditional ones, `goto` and `jsr`. */
+  private val ShortJumps: BitSet = BitSet.fromSpecific(0x99 to 0xa8) ++ BitSet(0xc6, 0xc7)
+
+  /** `goto_w` and `jsr_w`, by a four-byte offset. */
+  private val WideJumps: BitSet = BitSet(0xc8, 0xc9)
+
+  /** The instructions after which control never falls to the next: the `goto`s, the returns, `athrow`, `ret`. */
+  private val EndsFlow: BitSet = BitSet.fromSpecific(0xac to 0xb1) ++ BitSet(0xa7, 0xc8, 0xbf, 0xa9)
+
+  /** Where control may go after the instruction at `pc`: its jump's or switch's targets, and the next instruction unless
+    * it ends the flow (a `goto`, a return, `athrow`, `ret`). A `jsr` goes to its subroutine and, as the subroutine's
+    * `ret` returns, on to the next. Thrown exceptions are the exception table's ([[ControlFlow]]).
     */
   def successors(code: Array[Byte], pc: Int): Seq[Int] = {
     val op: Int = u1(code, pc)
     val next = pc + (if (Lengths(op) > 0) Lengths(op) else variableLength(code, pc, op))
-    val fall = if (next < code.length) Seq(next) else Nil
-    op match {
-      case 0xa7                                       => Seq(pc + s2(code, pc + 1))
-      case 0xc8                                       => Seq(pc + s4(code, pc + 1))
-      case 0xa8                                       => (pc + s2(code, pc + 1)) +: fall
-      case 0xc9                                       => (pc + s4(code, pc + 1)) +: fall
-      case j if (0x99 to 0xa6).contains(j) || j == 0xc6 || j == 0xc7 => (pc + s2(code, pc + 1)) +: fall
-      case 0xaa =>
-        val at = pc + 1 + (3 - (pc % 4))
-        val (low, high) = (s4(code, at + 4), s4(code, at + 8))
-        (pc + s4(code, at)) +: (0 to high - low).map(i => pc + s4(code, at + 12 + 4 * i))
-      case 0xab =>
-        val at = pc + 1 + (3 - (pc % 4))
-        (pc + s4(code, at)) +: (0 until s4(code, at + 4)).map(i => pc + s4(code, at + 12 + 8 * i))
-      case r if (0xac to 0xb1).contains(r) || r == 0xbf || r == 0xa9 => Nil
-      case _                                          => fall
-    }
+    targets(code, pc, op) ++ (if (next < code.length && !EndsFlow(op)) Seq(next) else Nil)
+  }
+
+  /** A jump's target or a switch's targets and default (none for any other instruction). */
+  private def targets(code: Array[Byte], pc: Int, op: Int): Seq[Int] =
+    if (ShortJumps(op)) Seq(pc + s2(code, pc + 1))
+    else if (WideJumps(op)) Seq(pc + s4(code, pc + 1))
+    else if (op == 0xaa || op == 0xab) switchTargets(code, pc, op)
+    else Nil
+
+  /** A table switch's (`0xaa`: low, high, an offset each) or a lookup switch's (pairs of key and offset) targets and default. */
+  private def switchTargets(code: Array[Byte], pc: Int, op: Int): Seq[Int] = {
+    val at = pc + 1 + (3 - (pc % 4))
+    val offsets =
+      if (op == 0xaa) (0 to s4(code, at + 8) - s4(code, at + 4)).map(i => s4(code, at + 12 + 4 * i))
+      else (0 until s4(code, at + 4)).map(i => s4(code, at + 12 + 8 * i))
+    (s4(code, at) +: offsets).map(pc + _)
   }
 
   private def s2(code: Array[Byte], at: Int): Int = ((code(at) << 8) | u1(code, at + 1)).toShort.toInt

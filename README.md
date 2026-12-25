@@ -701,7 +701,7 @@ aggregate, an older run's directory beside a newer) the newest report by modific
   (`branches`: `method@line=l1 l2`, `;`-joined), read as empty from an older file (no line kept apart, rows as before). `update`
   records the falls. API: `MixedChains.ChainRule.weight` is handed which two reads one run makes both of
   (`(Set[Leaf], Together) => Int`); `MixedEffects.Site` and `MixedSite` gain `branches` (defaulted), new case classes
-  `MixedEffects.Branch` and `MixedSite.Branch`; `ClassReferences.Method` gains `exclusive` and `built` (defaulted).
+  `SiteBranches.Branch` (new object `SiteBranches`) and `MixedSite.Branch`; `ClassReferences.Method` gains `exclusive` and `built` (defaulted).
 - Fix: two reads of one entry in mutually exclusive branches -- the arms of one `match`, an `if`'s two sides, a switch's cases,
   or the callees and lambdas called or built there -- were one chain reading twice (a consumer, 2026-12-25: 14 of 28 excepted rows
   named arms "one run takes one of"). Two reads now repeat only when one run may make both: each method's control-flow graph

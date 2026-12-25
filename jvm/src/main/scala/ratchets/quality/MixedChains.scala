@@ -300,13 +300,13 @@ object MixedChains {
     val reach = chains.keys.map(k => k -> reached(chains, k)).toMap
     val ownPairs = scala.collection.mutable.Map.empty[String, Set[(Leaf, Leaf)]]
     def pairsIn(key: String): Set[(Leaf, Leaf)] = ownPairs.getOrElseUpdate(key, pairsOf(chains(key), unit => reach(unit)._2))
-    // the reads one run of a chain makes both of: a pair some node it reaches makes both of
-    def weightOf(key: String): Int = {
-      val (nodes, leaves) = reach(key)
-      weight(leaves, (a, b) => nodes.exists(n => pairsIn(n)((a, b))))
-    }
     val weights = scala.collection.mutable.Map.empty[String, Int]
-    def weighed(key: String): Int = weights.getOrElseUpdate(key, weightOf(key))
+    // the reads one run of a chain makes both of: a pair some node it reaches makes both of
+    def weighed(key: String): Int = weights.getOrElseUpdate(
+      key, {
+        val (nodes, leaves) = reach(key)
+        weight(leaves, (a, b) => nodes.exists(n => pairsIn(n)((a, b))))
+      })
     val callers = chains.toSeq.flatMap { case (k, c) => c.callees.map(_ -> k) }.groupMap(_._1)(_._2)
     reach
       .collect {

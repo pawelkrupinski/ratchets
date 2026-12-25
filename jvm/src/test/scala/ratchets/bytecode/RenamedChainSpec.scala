@@ -1,11 +1,8 @@
 package ratchets.bytecode
 
-import java.nio.file.Files
-
 import org.scalatest.matchers.should.Matchers
 import org.scalatest.wordspec.AnyWordSpec
-import ratchets.{LibraryTree, TestRules}
-import ratchets.quality.{MixedMethods, QualityReport}
+import ratchets.TestRules
 
 /** The `repeat-reads` and `clock-reads` chains of a class-file fixture whose two copies (ratchets.bytecode.renamefixture
   * `plain` and `prefixed`) differ only in one class's NAME: a rename changes no behaviour, so it moves no row. The effect
@@ -28,10 +25,9 @@ class RenamedChainSpec extends AnyWordSpec with Matchers {
       roots = Seq("**/Main.scala"),
       routeBuilderPrefixes = Seq(s"$fixture."),
       knowledge = TestRules.knowledge)
-    val sites = MixedMethods.sites(MixedEffects.sites(sources, rules).map(_.row))
+    val sites = FixtureChains.sitesOf(sources, rules)
     sites should not be empty
-    val measured = QualityReport.measure(Seq(QualityReport.SourceFile(path, Files.readString(LibraryTree.file(path)))))
-    MixedMethods.repeatReads(measured, sites).map { case (key, n) => key.substring(key.lastIndexOf(':') + 1) -> n }
+    FixtureChains.repeatRows(path, sites)
   }
 
   "a repeat-reads chain" should {
