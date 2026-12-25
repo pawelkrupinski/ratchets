@@ -1019,6 +1019,7 @@ py baseline_ratchet.kind_growth(spec: 'Spec', kind: 'str', old: 'Rows', new: 'Ro
 py baseline_ratchet.kind_violations(spec: 'Spec', current: 'Rows', baseline: 'Rows', kind: 'str', renames: 'Follows') -> 'List[str]'
 py baseline_ratchet.limit_of(rows: 'Rows', kind: 'str') -> 'float'
 py baseline_ratchet.of_kind(spec: 'Spec', rows: 'Rows', kind: 'str') -> 'Dict[str, float]'
+py baseline_ratchet.opted_in(kind: 'str', old: 'Rows', new: 'Rows') -> 'bool'
 py baseline_ratchet.parse(text: 'str') -> 'Rows'
 py baseline_ratchet.parse_rows(text: 'str', number: 'Callable[[str], N]') -> 'Dict[Tuple[str, str], N]'
 py baseline_ratchet.past_rows(base: 'Mapping[str, N]', now: 'Mapping[str, N]', limit: 'float', credited: 'Callable[[str, N], bool]') -> 'List[Tuple[str, N, Optional[N]]]'
