@@ -6,7 +6,7 @@ import os
 import unittest
 from typing import Tuple
 
-from scratch_git import ScratchRepositoryCase
+from scratch_git import ScratchRepositoryCase, scratch_git
 
 QUALITY_ROWS = "target/self/quality-rows.tsv"
 COUPLING_ROWS = "target/self/coupling-rows.tsv"
@@ -22,8 +22,8 @@ class JvmGate(ScratchRepositoryCase):
         """The rows the sbt task wrote, and the registry's floors, committed."""
         self.commit({"ratchets.tsv": FLOORS, QUALITY_ROWS: quality, COUPLING_ROWS: coupling}, "measured")
 
-    def gate(self, command: str) -> Tuple[int, str]:
-        done = self.run_python("-m", "ratchets.jvm_gate", command)
+    def gate(self, command: str, *more: str) -> Tuple[int, str]:
+        done = self.run_python("-m", "ratchets.jvm_gate", command, *more)
         return done.returncode, done.stdout + done.stderr
 
     def baseline(self, path: str) -> str:
@@ -59,6 +59,19 @@ class Verdicts(JvmGate):
         code, out = self.gate("check")
         self.assertEqual(1, code, out)
         self.assertIn("layer-violation a->b", out)
+
+    def test_a_kind_new_to_the_baseline_is_recorded_by_update_and_not_refused(self) -> None:
+        """A bump that adds a kind (v0.50.0's default-collaborator): its limit row and today's sites enter the baseline in one `update`, and
+        the push gate reads that as opting in, not as growth of a kind the baseline never held."""
+        self.frozen(LIMITS)
+        base = scratch_git(self.repo, "rev-parse", "HEAD")
+        self.commit({QUALITY_ROWS: LIMITS + "limit\tnewkind\t0\nnewkind\ta.scala\t2\n"}, "bump")
+        code, out = self.gate("update")
+        self.assertEqual(0, code, out)
+        self.commit({QUALITY: self.baseline(QUALITY)}, "record")
+        self.assertIn("newkind\ta.scala\t2\n", self.baseline(QUALITY))
+        code, out = self.gate("check", "--range", f"{base}..HEAD")
+        self.assertEqual(0, code, out)
 
 
 EXCEPTIONS = "quality/jvm-exceptions.tsv"
