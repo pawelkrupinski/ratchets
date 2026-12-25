@@ -103,7 +103,7 @@ function overviewHtml(projects: ProjectState[]): string {
   return `<section class="tab" id="tab-overview"><h2>overview <small>the ratchets library version each project pins</small></h2><table><tr><th>project</th><th>now</th>${labels}</tr>${rows.join("")}</table></section>`;
 }
 
-function rowListId(project: string, kind: string, measure: Measure | "remaining"): string {
+function rowListId(project: string, kind: string, measure: Measure | "remaining" | "not-held"): string {
   return `rows-${project}-${kind}-${measure}`.replace(/[^A-Za-z0-9_-]/g, "_");
 }
 
@@ -131,10 +131,10 @@ function unmeasuredNote(kinds: number): string {
 }
 
 /** `unmeasuredKinds` (a language's total): kinds CI could not tell are no figure here, and are said. */
-function remainingHtml(remaining: Remaining, anchor: string | null, unmeasuredKinds = 0): string {
+function remainingHtml(remaining: Remaining, anchor: string | null, unmeasuredKinds = 0, extra = ""): string {
   const derived = remaining.source === "committed" && remaining.now !== null;
   const title = derived ? ` title="derived from the committed baselines and exception tables: CI kept no results for this commit"` : "";
-  return `<td class="now remaining ${remainingClass(remaining)}${derived ? " derived" : ""}"${title}>${remainingHead(remaining, anchor)}${derived ? "<sup>c</sup>" : ""}${unmeasuredNote(unmeasuredKinds)}</td>${remaining.past.map(pastCellHtml).join("")}`;
+  return `<td class="now remaining ${remainingClass(remaining)}${derived ? " derived" : ""}"${title}>${remainingHead(remaining, anchor)}${derived ? "<sup>c</sup>" : ""}${unmeasuredNote(unmeasuredKinds)}${extra}</td>${remaining.past.map(pastCellHtml).join("")}`;
 }
 
 function sliceCells(slice: Slice): string {
@@ -156,6 +156,16 @@ function remainingListHtml(project: string, row: SummaryRow): string {
   return `<div class="rowlist" id="${rowListId(project, row.kind, "remaining")}"><h4>${escapeHtml(row.kind)}: remaining (${row.remaining.rows.length})</h4><ul>${items.join("")}</ul></div>`;
 }
 
+function notHeldNote(count: number, anchor: string | null): string {
+  return count === 0 ? "" : ` <span class="not-held" title="past the limit but outside the gate's held scope: reported, never gated, not in remaining">+ ${linkOrNumber(count, anchor)} reported, not held</span>`;
+}
+
+function notHeldListHtml(project: string, row: SummaryRow): string {
+  if (row.notHeld.now === 0) return "";
+  const items = row.notHeld.rows.map((entry) => `<li>${escapeHtml(entry)}</li>`);
+  return `<div class="rowlist" id="${rowListId(project, row.kind, "not-held")}"><h4>${escapeHtml(row.kind)}: reported, not held (${row.notHeld.now})</h4><ul>${items.join("")}</ul></div>`;
+}
+
 function rowListHtml(project: string, row: SummaryRow, measure: Measure): string {
   const count: Count = row[measure];
   if (count.rows.length === 0 && count.heldUnderLimit.length === 0) return "";
@@ -175,7 +185,7 @@ function summaryHead(project: ProjectState, first: string): string {
 function kindGroupHtml(project: ProjectState, row: SummaryRow): string {
   const languages = languageSlices(project.points, row.kind);
   const toggle = languages.length === 0 ? "" : toggleHtml(`${row.kind}: per language`, false);
-  const head = `<tr class="kind"><th>${toggle}${escapeHtml(row.kind)}</th>${remainingHtml(row.remaining, rowListId(project.name, row.kind, "remaining"))}${countHtml(row.frozen, rowListId(project.name, row.kind, "frozen"), row.both, "frozen")}${countHtml(row.exceptions, rowListId(project.name, row.kind, "exceptions"), row.both, "exceptions")}</tr>`;
+  const head = `<tr class="kind"><th>${toggle}${escapeHtml(row.kind)}</th>${remainingHtml(row.remaining, rowListId(project.name, row.kind, "remaining"), 0, notHeldNote(row.notHeld.now, rowListId(project.name, row.kind, "not-held")))}${countHtml(row.frozen, rowListId(project.name, row.kind, "frozen"), row.both, "frozen")}${countHtml(row.exceptions, rowListId(project.name, row.kind, "exceptions"), row.both, "exceptions")}</tr>`;
   const subs = languages.map(({ language, slice }) => subRowHtml(language, slice, "lang")).join("");
   return `<tbody class="group">${head}${subs}</tbody>`;
 }
@@ -191,8 +201,8 @@ function languageGroupHtml(group: LanguageGroup): string {
 export function summaryHtml(project: ProjectState): string {
   const rows = summaryRows(project.points, project.local);
   if (rows.length === 0) return "";
-  const lists = rows.flatMap((row) => [remainingListHtml(project.name, row), rowListHtml(project.name, row, "frozen"), rowListHtml(project.name, row, "exceptions")]);
-  const legend = "remaining = rows past the limit not covered by an exception; frozen rows count (from the CI results; <sup>c</sup> = derived from the committed tables where CI kept no results; not measured where CI could not tell); frozen = baseline rows past the kind's limit, grandfathered (the ratchet only lets them fall; rows held at or under the limit are listed, not counted); exceptions = rows an exception table keeps with a reason; never added together. Open a kind for its languages (a row's language is its file's extension; a package or module row is JVM; none known is unknown)";
+  const lists = rows.flatMap((row) => [remainingListHtml(project.name, row), notHeldListHtml(project.name, row), rowListHtml(project.name, row, "frozen"), rowListHtml(project.name, row, "exceptions")]);
+  const legend = "remaining = rows past the limit not covered by an exception; frozen rows count (from the CI results, rows inside the gate's held scope only: rows past the limit it reads but does not hold, e.g. test files, are shown beside it as \"reported, not held\" and are never remaining; <sup>c</sup> = derived from the committed tables where CI kept no results; not measured where CI could not tell); frozen = baseline rows past the kind's limit, grandfathered (the ratchet only lets them fall; rows held at or under the limit are listed, not counted); exceptions = rows an exception table keeps with a reason; never added together. Open a kind for its languages (a row's language is its file's extension; a package or module row is JVM; none known is unknown)";
   const perKind = `<article class="summary"><h3>per kind <small>${legend}</small></h3><table>${summaryHead(project, "kind")}${rows.map((row) => kindGroupHtml(project, row)).join("")}</table>${lists.join("")}</article>`;
   const groups = languageGroups(project.points, project.local);
   const note = "a language whose remaining is exactly 0 is folded; not measured is not 0 and stays open";
@@ -202,13 +212,13 @@ export function summaryHtml(project: ProjectState): string {
 
 export function measuredHtml(point: Point): string {
   if (point.measured === null) return "";
-  const heads = ["gate", "kind", "limit", "measured rows", "past the limit", "frozen", "exceptions"].map((label) => `<th>${label}</th>`).join("");
+  const heads = ["gate", "kind", "limit", "measured rows", "past the limit", "reported, not held", "frozen", "exceptions"].map((label) => `<th>${label}</th>`).join("");
   const lines = point.measured.rows.map((row) => {
     const unmeasured = row.measured.startsWith("could not measure") ? " unmeasured" : "";
-    const cells = [row.limit, row.measured, row.pastLimit, String(row.frozen), String(row.exceptions)].map((text, index) => `<td class="${index === 1 ? `now${unmeasured}` : "now"}">${escapeHtml(text)}</td>`);
+    const cells = [row.limit, row.measured, row.pastLimit, String(row.reportedNotHeld.length), String(row.frozen), String(row.exceptions)].map((text, index) => `<td class="${index === 1 ? `now${unmeasured}` : "now"}">${escapeHtml(text)}</td>`);
     return `<tr><th>${escapeHtml(row.gate)}</th><th>${escapeHtml(row.kind)}</th>${cells.join("")}</tr>`;
   });
-  const legend = `source: CI, measured by library ${escapeHtml(point.measured.library)}; past the limit counts every measured row above it, frozen and excepted ones included`;
+  const legend = `source: CI, measured by library ${escapeHtml(point.measured.library)}; past the limit counts every held measured row above it, frozen and excepted ones included; reported, not held counts those outside the gate's held scope`;
   return `<article class="measured"><h3>measured in CI <small>${legend}</small></h3><table><tr>${heads}</tr>${lines.join("")}</table></article>`;
 }
 

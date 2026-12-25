@@ -5,8 +5,11 @@ import type { KindStat, TableSource, TableStats } from "./baselines.ts";
 
 export const RESULTS_FILE = "ratchets-results.json";
 const SCHEMA = "ratchets-results";
-/** Version 2 adds `languages` to a gate; version 1 documents are read as before (the page then falls back to the registry's declaration). */
-const SCHEMA_VERSIONS = [1, 2];
+/** Version 2 adds `languages` to a gate (version 1: the page falls back to the registry's declaration); version 3 adds a kind's `reported_not_held` and `kept_by_family` (older: none). */
+const SCHEMA_VERSIONS = [1, 2, 3];
+
+/** The family kinds a kept `family` exception row keeps along with its score (python/ratchets/renames.py FAMILY_COMPONENTS, the gate's own list). */
+export const FAMILY_COMPONENTS = ["family-clones", "family-concepts", "family-bypass", "family-over-limit", "family-drift"];
 
 export interface SourceState {
   path: string | null;
@@ -30,7 +33,12 @@ export interface KindResult {
   limit: number | null;
   /** null: could not measure, never 0 */
   measured: { rows: number; total: number } | null;
+  /** version 3: the held rows only; older documents counted every measured row past the limit */
   past_limit: KeyValue[] | null;
+  /** version 3: rows past the limit outside the gate's held scope (reported, never gated); null when unmeasured; absent in older documents */
+  reported_not_held?: KeyValue[] | null;
+  /** version 3: the family roots whose rows of this component kind a kept `family` row keeps; absent in older documents */
+  kept_by_family?: string[];
   frozen: KeyValue[];
   exceptions: ExceptionRow[];
 }
@@ -120,6 +128,8 @@ export interface MeasuredRow {
   exceptions: number;
   /** the rows past the limit that no exception table keeps (`key`); null when past_limit is null (could not measure) */
   remaining: string[] | null;
+  /** the rows past the limit outside the gate's held scope: reported, not held, never remaining; [] where none (or an older document) */
+  reportedNotHeld: string[];
 }
 
 function measuredText(gate: GateResult, result: KindResult): string {
@@ -128,10 +138,19 @@ function measuredText(gate: GateResult, result: KindResult): string {
   return total === rows ? String(rows) : `${rows} (sum ${total})`;
 }
 
+/** The keys an exception table keeps for the kind: its own rows, and for a family component kind the family roots a kept `family` row keeps
+ * (the document's `kept_by_family`, the gate's rule with the row's limit; an older document: every kept family root). */
+export function keptKeys(gate: GateResult, kind: string, result: KindResult): Set<string> {
+  const own = (gate.exceptions.rows?.[kind] ?? result.exceptions).map((row) => row.key);
+  if (!FAMILY_COMPONENTS.includes(kind)) return new Set(own);
+  const families = result.kept_by_family ?? (gate.exceptions.rows?.family ?? []).map((row) => row.key);
+  return new Set([...own, ...families]);
+}
+
 /** Past-limit rows no exception table keeps (frozen rows still count: only an exception takes a row off), from the same lists the document carries (never re-measured). */
 function remainingOf(gate: GateResult, kind: string, result: KindResult): string[] | null {
   if (result.past_limit === null) return null;
-  const held = new Set((gate.exceptions.rows?.[kind] ?? result.exceptions).map((row) => row.key));
+  const held = keptKeys(gate, kind, result);
   return result.past_limit.map((row) => row.key).filter((key) => !held.has(key));
 }
 
@@ -148,6 +167,7 @@ export function measuredRows(document: ResultsDocument, declared: DeclaredLangua
       frozen: result.limit === null ? result.frozen.length : result.frozen.filter((row) => row.value > (result.limit as number)).length,
       exceptions: result.exceptions.length,
       remaining: remainingOf(gate, kind, result),
+      reportedNotHeld: (result.reported_not_held ?? []).map((row) => row.key),
     })),
   );
 }

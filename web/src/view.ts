@@ -2,6 +2,7 @@
 import type { KindStat, TableStats } from "./baselines.ts";
 import { limitOf } from "./baselines.ts";
 import type { Point } from "./monitor.ts";
+import { FAMILY_COMPONENTS } from "./results.ts";
 
 export interface PastCell {
   label: string;
@@ -131,9 +132,17 @@ export interface Remaining {
   past: PastCell[];
 }
 
+/** Rows past the limit the gate reads but does not hold (a test file of a language held on its production files): reported, never remaining. CI's only; no committed table says it. */
+export interface NotHeld {
+  now: number;
+  /** `gate: key` */
+  rows: string[];
+}
+
 export interface SummaryRow {
   kind: string;
   remaining: Remaining;
+  notHeld: NotHeld;
   frozen: Count;
   exceptions: Count;
   /** keys the kind holds both frozen and as an exception */
@@ -210,7 +219,8 @@ function derivedRows(point: Point, kind: string, gated: boolean): string[] | nul
   const tables = point.stats?.tables ?? [];
   const baselines = tables.filter((table) => table.role === "baseline" && kind in table.kinds);
   if (baselines.length === 0) return gated && point.stats?.onLibrary === true ? [] : null; // a gated kind its baseline holds no row of: nothing is frozen, so nothing remains
-  const excepted = new Set(tables.filter((table) => table.role === "exceptions").flatMap((table) => (table.kinds[kind]?.entries ?? []).map(([key]) => key)));
+  const keeping = FAMILY_COMPONENTS.includes(kind) ? [kind, "family"] : [kind]; // a kept family row keeps its components
+  const excepted = new Set(tables.filter((table) => table.role === "exceptions").flatMap((table) => keeping.flatMap((name) => (table.kinds[name]?.entries ?? []).map(([key]) => key))));
   return baselines.flatMap((table) => {
     const limit = limitOf(table, kind);
     const past = table.kinds[kind].entries.filter(([key, value]) => !excepted.has(key) && (limit === null || Number(value) > limit));
@@ -235,6 +245,12 @@ function allRemainingRows(point: Point, kind: string, gated: boolean): Remaining
   if (gates.some((row) => row.remaining === null && row.measured.startsWith("could not measure"))) return { rows: null, source: "ci" };
   if (gates.some((row) => row.remaining === null)) return { rows: derivedRows(point, kind, gated), source: "committed" }; // a library before 0.24.5 wrote no past_limit for a kind with no limit row
   return { rows: gates.flatMap((row) => (row.remaining ?? []).map((key) => `${row.gate}: ${key}`)), source: "ci" };
+}
+
+/** The kind's rows reported, not held, in CI's results at a point. */
+export function notHeldOf(point: Point, kind: string): NotHeld {
+  const rows = (point.measured?.rows ?? []).filter((row) => row.kind === kind).flatMap((row) => row.reportedNotHeld.map((key) => `${row.gate}: ${key}`));
+  return { now: rows.length, rows };
 }
 
 function remainingCell(point: Point, kind: string, now: number | null, keep: Keep): PastCell {
@@ -268,6 +284,6 @@ export function summaryRows(points: Point[], local: Point | null = null): Summar
     const frozen = countOf(points, local, kind, "frozen");
     const exceptions = countOf(points, local, kind, "exceptions");
     const exceptionKeys = keysOf(exceptions.rows);
-    return { kind, remaining: remainingOf(points, kind), frozen, exceptions, both: [...keysOf(frozen.rows)].filter((key) => exceptionKeys.has(key)) };
+    return { kind, remaining: remainingOf(points, kind), notHeld: notHeldOf(points[0], kind), frozen, exceptions, both: [...keysOf(frozen.rows)].filter((key) => exceptionKeys.has(key)) };
   });
 }

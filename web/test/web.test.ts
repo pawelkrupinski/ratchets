@@ -95,9 +95,9 @@ test("gh CI: results, not finished, no artifact, unavailable and an unsupported 
   const remote = "git@github.com:o/r.git";
   const ok = await ghCi(reply(artifacts, zipOf({ "ratchets-results.json": JSON.stringify(resultsDocument()) }))).results(project, remote, SHA);
   assert.deepEqual([ok.state, ok.runUrl, ok.results?.gates.length], ["ok", "https://github.com/o/r/actions/runs/99", 2]);
-  const newer = await ghCi(reply(artifacts, zipOf({ "ratchets-results.json": JSON.stringify(resultsDocument(3)) }))).results(project, remote, SHA);
+  const newer = await ghCi(reply(artifacts, zipOf({ "ratchets-results.json": JSON.stringify(resultsDocument(4)) }))).results(project, remote, SHA);
   assert.deepEqual([newer.state, newer.results], ["unreadable", null]);
-  assert.match(newer.detail, /version 3/);
+  assert.match(newer.detail, /version 4/);
   const second = await ghCi(reply(artifacts, zipOf({ "ratchets-results.json": JSON.stringify(resultsDocument(2)) }))).results(project, remote, SHA);
   assert.equal(second.state, "ok", "version 2 adds a gate's languages; the page reads it as it reads version 1");
   const tablesOnly = await ghCi(reply(artifacts, zipOf({ "q/baseline.tsv": FROZEN_TABLE }))).results(project, remote, SHA);
@@ -220,6 +220,35 @@ test("remaining = past the limit and in no exception row; frozen rows count, exc
   assert.deepEqual(row.remaining.rows, ["a.py:f", "a.py:g", "b.py:h", "z.py:z", "u0.py:u", "u1.py:u"].map((key) => `complexity: ${key}`));
   assert.deepEqual(row.remaining.past.map((cell) => cell.state), ["differs", "same"]);
   assert.equal(row.remaining.past[0].delta, 1);
+});
+
+test("rows reported, not held, are their own figure: never in remaining, never dropped", () => {
+  const document = resultsDocument(3);
+  const cognitive = document.gates[0].kinds.cognitive;
+  cognitive.reported_not_held = [{ key: "ios/AppTests/LedgerTests.swift:t", value: 40 }, { key: "ios/AppTests/Other.swift:u", value: 33 }];
+  const [row] = summaryRows([ciPoint("now", document)]);
+  assert.equal(row.remaining.now, 4, "the four frozen rows; the two not held are no remaining row");
+  assert.deepEqual([row.notHeld.now, row.notHeld.rows], [2, ["complexity: ios/AppTests/LedgerTests.swift:t", "complexity: ios/AppTests/Other.swift:u"]]);
+  const html = summaryHtml({ name: "p", path: "/p", points: [ciPoint("now", document)], local: null, refreshedAt: null });
+  assert.match(html, /\+ <a href="#rows-p-cognitive-not-held">2<\/a> reported, not held/);
+  assert.match(html, /<h4>cognitive: reported, not held \(2\)<\/h4><ul><li>complexity: ios\/AppTests\/LedgerTests.swift:t<\/li>/);
+  const [older] = summaryRows([ciPoint("now", resultsDocument(2))]);
+  assert.equal(older.notHeld.now, 0, "a version 2 document says nothing of it");
+  assert.doesNotMatch(summaryHtml({ name: "p", path: "/p", points: [ciPoint("now", resultsDocument(2))], local: null, refreshedAt: null }), /reported, not held<\/span>/);
+});
+
+test("a kept family row keeps its component kinds: a family-bypass row of a kept root is no remaining row", () => {
+  const document = resultsDocument(3);
+  const gate = document.gates[0];
+  gate.kinds["family-bypass"] = { limit: 0, measured: { rows: 2, total: 6 }, past_limit: [{ key: "x.Family", value: 4 }, { key: "y.Other", value: 2 }], kept_by_family: ["x.Family"], frozen: [], exceptions: [] };
+  const [bypass] = summaryRows([ciPoint("now", document)]).filter((row) => row.kind === "family-bypass");
+  assert.deepEqual(bypass.remaining.rows, ["complexity: y.Other"]);
+  delete gate.kinds["family-bypass"].kept_by_family; // version 2: the page keeps every root a `family` exception row names
+  const [older] = summaryRows([ciPoint("now", document)]).filter((row) => row.kind === "family-bypass");
+  assert.deepEqual(older.remaining.rows, ["complexity: y.Other"]);
+  gate.kinds["family-bypass"].kept_by_family = [];
+  const [held] = summaryRows([ciPoint("now", document)]).filter((row) => row.kind === "family-bypass");
+  assert.equal(held.remaining.now, 2, "a family past its row's limit is held again: its components remain");
 });
 
 test("remaining is unknown, never 0, where CI measured nothing or could not tell", () => {
