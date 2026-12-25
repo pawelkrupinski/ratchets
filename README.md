@@ -695,12 +695,30 @@ aggregate, an older run's directory beside a newer) the newest report by modific
 `-exceptions`, `-trailer`, `-skip` for `uncovered` and `mutants`.
 
 ## Changelog
+### v0.54.0
+
+- BREAKING: Scala `repeat-reads` rows can fall (no rise); `clock-reads` rows are unchanged. The effect sites file gains a column
+  (`branches`: `method@line=l1 l2`, `;`-joined), read as empty from an older file (no line kept apart, rows as before). `update`
+  records the falls. API: `MixedChains.ChainRule.weight` is handed which two reads one run makes both of
+  (`(Set[Leaf], Together) => Int`); `MixedEffects.Site` and `MixedSite` gain `branches` (defaulted), new case classes
+  `MixedEffects.Branch` and `MixedSite.Branch`; `ClassReferences.Method` gains `exclusive` and `built` (defaulted).
+- Fix: two reads of one entry in mutually exclusive branches -- the arms of one `match`, an `if`'s two sides, a switch's cases,
+  or the callees and lambdas called or built there -- were one chain reading twice (a consumer, 2026-12-25: 14 of 28 excepted rows
+  named arms "one run takes one of"). Two reads now repeat only when one run may make both: each method's control-flow graph
+  (jumps, switches, loops' way back, exception handlers) tells which lines' calls never reach each other, and a chain pairs reads
+  only through steps that are not such lines, in the innermost method both are in (a lambda's place is the line building it). A
+  read after the branch, in a loop taking both sides, or in a `try` and its handler still repeats; so do an `Either.fold`'s two
+  lambdas (both built on every run) and reads in two different lambdas of one method otherwise.
+- Not changed: reads of different rows whose key the bytecode does not resolve (a call's result, a loop's element) still repeat,
+  as do a request path and a later worker path the effect rules do not declare a task (`task-armer`).
+
 ### v0.53.0
 
 - BREAKING: none (additive). New kind `suppress-warnings` (`WarningSuppressions`; limit 0, a row a source, floor `scanned suppress-warnings-sources`):
   every `@SuppressWarnings` and `@nowarn` annotation in a main or test Scala source, refused outright (the repo owner, 2026-12-25); `@nowarn` shares the
   kind. A consumer's baseline gains the `limit` row and a row a source holding one, and those rows can RISE on its first `update`
   after the bump (frozen, then cut: fix the warning, or add a dated row to `scala-warnings-exceptions`). Java sources are not read.
+
 ### v0.52.0
 
 - BREAKING: Scala `clock-reads` and `repeat-reads` rows can fall (no rise); the effect sites file gains two columns (`polymorphic`,

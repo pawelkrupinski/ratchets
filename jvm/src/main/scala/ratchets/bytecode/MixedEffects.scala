@@ -52,6 +52,8 @@ object MixedEffects {
     * else `request:<handler>` or `serving` ([[requestOf]]). `operands`: what the call in `method` itself reads as its
     * receiver and arguments (ClassReferences.Operands; empty when none is resolved). `dispatch`: [[Dispatch]], `reaches`
     * following one implementation of a polymorphic call. `callee`: [[SiteCallees]], the overload the call runs.
+    * `branches`: where the site sits in its method's branches ([[Branch]]), its own method's first, then each method
+    * building the lambda the one before is.
     */
   final case class Site(
       path: String,
@@ -63,10 +65,49 @@ object MixedEffects {
       task: String = "",
       operands: String = "",
       dispatch: Dispatch = Dispatch.Single,
-      callee: String = "") {
+      callee: String = "",
+      branches: Seq[Branch] = Nil) {
     def row: String =
       s"$path\t$line\t$method\t$reaches\t$entry\t${if (entryRole == EntryRole.Stamping) "stamping" else ""}\t$task\t$operands" +
-        s"\t${if (dispatch == Dispatch.Polymorphic) "polymorphic" else ""}\t$callee"
+        s"\t${if (dispatch == Dispatch.Polymorphic) "polymorphic" else ""}\t$callee\t${branches.map(_.text).mkString(";")}"
+  }
+
+  /** A place in a method's branches: `line` of the class file method `method`, and the lines of it whose calls and
+    * lambdas no run of it executes together with that line's (the other arms of its `match`: [[ControlFlow]]). Written
+    * `method@line=l1 l2`.
+    */
+  final case class Branch(method: String, line: Int, exclusive: Set[Int]) {
+    def text: String = s"$method@$line=${exclusive.toSeq.sorted.mkString(" ")}"
+  }
+
+  /** Each lambda method of `c` built by exactly one of its methods on one line -> that method and line. */
+  private def builders(c: ClassReferences.Compiled): Map[String, (ClassReferences.Method, Int)] =
+    c.shape.methods
+      .flatMap(m => m.built.collect { case (lambda, line) if isLambda(lambda) => lambda -> (m, line) })
+      .groupMap(_._1)(_._2)
+      .collect { case (lambda, Seq(only)) => lambda -> only }
+
+  /** A site's [[Branch]]es: its own line's in its method, then the line building that method if it is a lambda, and so
+    * on out to a method no lambda.
+    */
+  private def branchesOf(
+      c: ClassReferences.Compiled,
+      method: String,
+      line: Int,
+      builders: Map[String, (ClassReferences.Method, Int)]): Seq[Branch] = {
+    def exclusiveAt(name: String, at: Int): Set[Int] =
+      c.shape.methods.filter(_.name == name).flatMap(_.exclusive.getOrElse(at, Set.empty)).toSet
+    val name = method.substring(method.indexOf('#') + 1)
+    val outward = Iterator
+      .iterate(Option(name -> line)) {
+        case Some((lambda, _)) => builders.get(lambda).map { case (m, at) => m.name -> at }
+        case None              => None
+      }
+      .takeWhile(_.nonEmpty)
+      .flatten
+      .take(builders.size + 1) // a cycle of builders (none in a compiled class) ends here
+      .toSeq
+    outward.map { case (n, at) => Branch(s"${c.name}#$n", at, exclusiveAt(n, at)) }
   }
 
   /** How a site relates to a TASK handed to a scheduler or executor: `body` when its own method is a task's, `through`
@@ -371,7 +412,8 @@ object MixedEffects {
       taskFor(index, rules, s"${c.name}#${m.name}", reaches),
       operands = m.operands.getOrElse((call, line), ""),
       dispatch = if (reaches != call && index.implementations(call, descriptors).size >= 2) Dispatch.Polymorphic else Dispatch.Single,
-      callee = callee
+      callee = callee,
+      branches = branchesOf(c, s"${c.name}#${m.name}", line, builders(c))
     )
     // one a line, called method and overload: a pure decision's call on a line is told from an effect's by the names there
     found

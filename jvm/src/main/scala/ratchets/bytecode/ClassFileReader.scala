@@ -48,6 +48,8 @@ private[bytecode] final class ClassFileReader private (in: DataInputStream, pool
     val starts = ArrayBuffer.empty[Int]
     val branchesAt = ArrayBuffer.empty[Int]
     val localNames = ArrayBuffer.empty[(Int, Int, Int, String)]
+    // the lines of its calls and lambdas built no run executes together (ControlFlow)
+    var exclusive: Map[Int, Set[Int]] = Map.empty
     // the offset of the instruction being read
     var pc = 0
   }
@@ -135,7 +137,8 @@ private[bytecode] final class ClassFileReader private (in: DataInputStream, pool
       state.branches.toList,
       lineOf(state.callOffsets.toSeq, state.lineStarts.toSeq),
       operands = operandsOf(state.callOffsets.toSeq, state.lineStarts.toSeq, state.operandsAt),
-      siteDescriptors = descriptorsOf(state.callDescriptors.toSeq, state.lineStarts.toSeq)
+      siteDescriptors = descriptorsOf(state.callDescriptors.toSeq, state.lineStarts.toSeq),
+      exclusive = state.exclusive
     )
     (read, state)
   }
@@ -149,9 +152,17 @@ private[bytecode] final class ClassFileReader private (in: DataInputStream, pool
       tasks = bodiesOf(indys, "java/lang/Runnable", "java/util/concurrent/Callable"),
       handedTo = ClassReferences.HandedTo.of(indys, state.callDescriptors.toSeq, bootstrapBodies.toMap),
       stored = storedBodies(indys, state.puts.toSeq),
-      lambdaTypes = lambdaTypes(indys)
+      lambdaTypes = lambdaTypes(indys),
+      built = builtLines(indys, state.lineStarts.toSeq)
     )
   }
+
+  /** Each lambda method built on ONE source line -> that line (one built on two lines is left out). */
+  private def builtLines(indys: Seq[(Int, String, Int)], table: Seq[(Int, Int)]): Map[String, Int] =
+    lineOfOffset(indys.collect { case (bootstrap, _, at) if bootstrapBodies.contains(bootstrap) => at }, table)
+      .flatMap { case (at, line) => indys.find(_._3 == at).flatMap(i => bootstrapBodies.get(i._1)).map(_ -> line) }
+      .groupMap(_._1)(_._2)
+      .collect { case (lambda, lines) if lines.distinct.size == 1 && lines.head > 0 => lambda -> lines.head }
 
   /** The lambda methods built as one of the interfaces `returned` (internal names). */
   private def bodiesOf(indys: Seq[(Int, String, Int)], returned: String*): Seq[String] =
@@ -302,10 +313,18 @@ private[bytecode] final class ClassFileReader private (in: DataInputStream, pool
     in.readFully(code)
     method.lineStarts.clear(); method.branchesAt.clear(); method.starts.clear(); method.localNames.clear()
     Instructions.walk(code, at => { method.pc = at; method.starts += at }, constant, written, at => method.branchesAt += at)
-    (0 until in.readUnsignedShort()).foreach { _ => // the exception table: the caught class is a use
-      in.readUnsignedShort(); in.readUnsignedShort(); in.readUnsignedShort(); classEntry(in.readUnsignedShort())
+    // the exception table: where each range throws to; the caught class is a use
+    val handlers = (0 until in.readUnsignedShort()).map { _ =>
+      val handler = ControlFlow.Handler(in.readUnsignedShort(), in.readUnsignedShort(), in.readUnsignedShort())
+      classEntry(in.readUnsignedShort())
+      handler
     }
     attributes(code = true)
+    method.exclusive = ControlFlow.exclusiveLines(
+      code,
+      method.starts.toSeq,
+      handlers,
+      lineOfOffset((method.callOffsets.map(_._2) ++ method.indys.map(_._3)).distinct.toSeq, method.lineStarts.toSeq))
     method.branches ++= byLine(method.lineStarts.toSeq, method.branchesAt.toSeq)
     method.operandsAt = ClassReferences.Operands.of(
       code,
@@ -354,6 +373,12 @@ private[bytecode] object ClassFileReader {
       .map { case (line, on) => LineBranches(line, on.size) }
       .toSeq
       .sortBy(_.line)
+  }
+
+  /** Each offset with its source line ([[lineOf]]'s placing). */
+  private def lineOfOffset(offsets: Seq[Int], table: Seq[(Int, Int)]): Seq[(Int, Int)] = {
+    val sorted = table.sortBy(_._1)
+    offsets.map(offset => offset -> sorted.takeWhile(_._1 <= offset).lastOption.map(_._2).getOrElse(0))
   }
 
   /** Each call at a code offset, placed on its source line: the line of the last line-table entry starting at or before
