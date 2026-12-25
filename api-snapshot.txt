@@ -2164,6 +2164,7 @@ py results.limit_for(kind: 'str', measured: 'Optional[Rows]', baseline: 'Optiona
 py results.load(text: 'str') -> 'Json'
 py results.main(argv: 'Sequence[str]') -> 'int'
 py results.measured_total(kind: 'str', measured: 'Optional[Rows]') -> 'Optional[Json]'
+py results.merged(tables: 'Sequence[Dict[str, List[Json]]]') -> 'Dict[str, List[Json]]'
 py results.number(value: 'float') -> 'float'
 py results.of_kind(rows: 'Mapping[Tuple[str, str], float]', kind: 'str') -> 'Dict[str, float]'
 py results.parse_gate(text: 'str') -> 'Gate'
