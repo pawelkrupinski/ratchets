@@ -1,8 +1,8 @@
-package ratchets.bytecode.renamefixture.after.repo
+package ratchets.bytecode.renamefixture.repo
 
 import java.nio.file.{Files, Path}
 
-// RenamedChainSpec's ADAPTER (a source under a `repo` directory): a store read by `find`, written by `save`.
+// RenamedChainSpec's ADAPTER (a source under a `repo` directory), shared by both copies: a store read by `find`, written by `save`.
 trait Store {
   def find(id: String): Boolean
   def save(id: String): Unit
