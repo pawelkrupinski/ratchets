@@ -968,6 +968,11 @@ jvm ratchets.quality.ValueClassLambdas.Hit.<init>(path: String, line: Int, text:
 jvm ratchets.quality.ValueClassLambdas.Result case class
 jvm ratchets.quality.ValueClassLambdas.Result.<init>(hits: Seq[Hit], declarations: Declarations, sources: Int)
 jvm ratchets.quality.ValueClassLambdas.of(sources: Seq[(String, String)]): Result
+jvm ratchets.quality.WarningSuppressions object
+jvm ratchets.quality.WarningSuppressions.Kind: String
+jvm ratchets.quality.WarningSuppressions.explained(hits: Seq[Hit]): Seq[String]
+jvm ratchets.quality.WarningSuppressions.of(sources: Seq[(String, String)]): Seq[Hit]
+jvm ratchets.quality.WarningSuppressions.rows(sources: Int, hits: Seq[Hit]): Seq[String]
 py api_guard.CouldNotMeasure(Exception)
 py api_guard.announced(base_changelog: 'str', head_changelog: 'str', lost: 'Sequence[str]' = (), shared: 'FrozenSet[str]' = frozenset()) -> 'Optional[str]'
 py api_guard.breaking_part(version: 'Version') -> 'Version'

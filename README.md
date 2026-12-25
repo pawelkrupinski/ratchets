@@ -464,6 +464,19 @@ no `limit` row of is opted in by the change that adds one (v0.51.1; before it, `
 site (`Wart.Var`, `Wart.Any`) that the dropped one was hiding: the first `ratchetsWarnings` run after the drop may show new rows. Freeze them
 in the same commit (`scala_warnings update`) rather than finding them one push later.
 
+### `suppress-warnings` (`WarningSuppressions`)
+
+One more per-source Scala kind, beside the rules above but over every MAIN AND TEST source (as `list-empty` does; scanned floor
+`suppress-warnings-sources`), limit 0, one row `suppress-warnings <path> <count>` a source. It counts every `@SuppressWarnings(...)` and `@nowarn`
+annotation, bare or qualified (`@scala.annotation.nowarn`), on a class, a def, a val or an expression (`(e: @nowarn)`) (the repo owner,
+2026-12-25: `@SuppressWarnings` is refused outright). A comment, a string and the `import scala.annotation.nowarn` never count. `@nowarn` is the
+same kind, not its own: it silences the same thing, a compiler warning at its site, so one row holds both and one table answers for both.
+Java sources are not read (the rules parse Scala with scalameta). Each `--explain` line names the remedy: fix the warning, or keep it as a dated
+row, with its reason, of the `scala-warnings-exceptions` table (above), the only way to keep one.
+
+Migration: the kind is new rows of `quality_ratchet`, so the first `update` after the bump freezes every annotation the sources hold today (rows
+can rise on that first update only); then cut them, each by fixing the warning or by a reviewed row of the warnings exceptions table.
+
 `await-unsafe` leaves out the sources the effect rules table (`quality/baselines/effect-rules.tsv`) declares adapters: its `adapter` and
 `repository` globs, the same ones `mixed` and `effect` already skip. A synchronous adapter over an async driver is the sanctioned blocking
 boundary at an IO leaf; blocking in business logic, a controller or an orchestrator is still a row. A per-source rule sees the parsed
@@ -682,6 +695,12 @@ aggregate, an older run's directory beside a newer) the newest report by modific
 `-exceptions`, `-trailer`, `-skip` for `uncovered` and `mutants`.
 
 ## Changelog
+### v0.53.0
+
+- BREAKING: none (additive). New kind `suppress-warnings` (`WarningSuppressions`; limit 0, a row a source, floor `scanned suppress-warnings-sources`):
+  every `@SuppressWarnings` and `@nowarn` annotation in a main or test Scala source, refused outright (the repo owner, 2026-12-25); `@nowarn` shares the
+  kind. A consumer's baseline gains the `limit` row and a row a source holding one, and those rows can RISE on its first `update`
+  after the bump (frozen, then cut: fix the warning, or add a dated row to `scala-warnings-exceptions`). Java sources are not read.
 ### v0.52.0
 
 - BREAKING: Scala `clock-reads` and `repeat-reads` rows can fall (no rise); the effect sites file gains two columns (`polymorphic`,
