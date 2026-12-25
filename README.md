@@ -430,7 +430,7 @@ row: `measure-rules.tsv` (`root-package`, `controller-type`, `route-interpreter`
 
 ### The per-source Scala rules (`SourceRules`)
 
-`QualityReport` writes eight more per-source kinds, each over the production sources' parsed trees (a comment, a string literal or an
+`QualityReport` writes ten more per-source kinds, each over the production sources' parsed trees (a comment, a string literal or an
 `import` never counts), limit 0, one row `<kind> <path> <count>` a source: a consumer's first `update` freezes today's rows and a row only
 falls. A site that must stay (a composition root, a command-line main) is a dated row of the consumer's exception table with its reason.
 
@@ -444,6 +444,18 @@ falls. A site that must stay (a composition root, a command-line main) is a date
 | `raw-sql` | the `sql` and `infix` interpolators, and `executeQuery` / `prepareStatement` called with an argument (a prepared statement's own `executeQuery()` is not) |
 | `pool-creation` | `Executors.new*`, `new ThreadPoolExecutor`, `new ScheduledThreadPoolExecutor`, `new Thread` (also anonymous). One count a site: a consumer exempts a source once it has verified that its pool has a shutdown path (stop taking work, `shutdown`, `awaitTermination` with a bound) |
 | `loop-query` | an N+1 heuristic: a call on a value named `...Repo`, `...Repository` or `...Dao` (or declared in the same source with such a type) inside the lambda of `foreach`, `foreachZIO`, `foreachPar`, `traverse`, `traverse_`, `parTraverse`, `mapAsync`, `ZIO.foreach*`, `Future.traverse`, or of `map`, `flatMap`, `collect`, `filter`, `exists`, `forall` on a receiver spelled as a collection (`.toList`, `.toSeq`, `.toVector`, `.toSet`, `.zipWithIndex`, `.grouped(...)`, `.iterator`, `.view`, `.keys`, `.values`) |
+| `default-collaborator` | a parameter (method, constructor, case class) whose default builds or names something that reaches the world, judged by NAME (the rule sees no types): the parameter's type, or a name in the default's head chain (`Clock.systemUTC()`, `new HttpClient(c)`), ends with a role (`Clock`, `Client`, `Repo`, `Repository`, `Dao`, `Executor`, `ExecutorService`, `ExecutionContext`, `Scheduler`, `Port`, `Gateway`, `Store`, `Sender`, `Publisher`, `Backend`, `Connection`, `DataSource`, `Pool`, `Random`, `Timer`, `Service`, `Provider`, `Executors`); or the default calls `now`, `randomUUID`, `currentTimeMillis`, `nanoTime`, `getenv` or `getProperty`; or it is `new X(...)` of any class but the plain data ones (strings, collections, arrays, `BigDecimal`, `Date`) |
+| `default-boolean` | a parameter typed `Boolean` (also `scala.Boolean`, `java.lang.Boolean`) with a default, whatever the default. `Option[Boolean]` is `optional-boolean`'s |
+
+`default-collaborator` and `default-boolean` replace WartRemover's `DefaultArguments` (the owner, 2026-12-25: only a collaborator or a Boolean
+default is a smell; a data default such as a JSON field's `= None` is fine). Not counted: `None`, `Nil`, literals, a named constant
+(`timeout: FiniteDuration = DefaultTimeout`), `Seq.empty`-like values, a case class's `apply` (`Money(1, EUR)`), and a pure value
+(`codec: Codec = Codec.UTF8`, `Duration.Zero`: no role name, so it is data). It is a heuristic over names: a domain case class named like a
+role (a `Client` entity, a `Store` value) is a false positive (a row of the consumer's exception table), and a default behind a name that
+carries no role (`= defaultThing` of a parameter typed `Thing`) is not seen. To move from WartRemover: drop `Wart.DefaultArguments` from
+`wartremoverWarnings` and re-run `Lint/ratchetsWarnings`; `scala_warnings check` then exits 1 with the old `wart-default-arguments` rows as
+falls to record (its `limit` row stays, so the kind simply has no rows), and `python3 -m ratchets.scala_warnings update` drops them. The two new kinds
+are new rows of `quality_ratchet`: its first `update` after the bump freezes today's sites, and they only fall.
 
 `await-unsafe` leaves out the sources the effect rules table (`quality/baselines/effect-rules.tsv`) declares adapters: its `adapter` and
 `repository` globs, the same ones `mixed` and `effect` already skip. A synchronous adapter over an async driver is the sanctioned blocking
@@ -663,6 +675,13 @@ aggregate, an older run's directory beside a newer) the newest report by modific
 `-exceptions`, `-trailer`, `-skip` for `uncovered` and `mutants`.
 
 ## Changelog
+### v0.50.0
+
+- BREAKING: none (additive). Two per-source Scala kinds, `default-collaborator` and `default-boolean` (`DefaultArguments`, `SourceRules.Kinds` grows to ten; a
+  consumer's baseline gains the two `limit` rows and one row a source holding one, frozen by its first `update`). Of a default argument they count only a
+  collaborator (by name: a role-suffixed type or head-chain name, a world call such as `now`, `new` of a non-data class) and a `Boolean`; a data default does
+  not. They replace WartRemover's `DefaultArguments` (`wart-default-arguments`, which counts every default): drop that wart, record the fall with `scala_warnings update`.
+
 ### v0.49.0
 
 - BREAKING: none (additive). New setting `scala-warnings-exceptions` (default none): the Scala warnings gate's exception table, the shared

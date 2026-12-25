@@ -204,6 +204,61 @@ class SourceRulesTest extends AnyWordSpec with Matchers {
     }
   }
 
+  "default-collaborator" should {
+    "count a default that builds or names something reaching the world" in {
+      val shapes = Seq(
+        "clock: Clock = Clock.systemUTC()",
+        "executor: ExecutorService = Executors.newFixedThreadPool(2)",
+        "context: ExecutionContext = ExecutionContext.global",
+        "client: HttpClient = new HttpClient(config)",
+        "repo: UserRepo = new UserRepo()",
+        "now: Instant = Instant.now()",
+        "id: UUID = UUID.randomUUID()",
+        "source: Source = new Source(1)",
+        "scheduler: Scheduler = defaultScheduler",
+        "random: Random = new Random(1)"
+      )
+      shapes.foreach(p => withClue(p)(kind("default-collaborator", s"def f($p) = 1") should have size 1))
+      kind("default-collaborator", "class C(val clock: Clock = Clock.systemUTC())") should have size 1
+      kind("default-collaborator", "def f(a: Int, clock: Clock = Clock.systemUTC(), b: Int = 1) = 1") should have size 1
+    }
+
+    "leave a data default, a named constant and a pure value alone" in {
+      val shapes = Seq(
+        "tags: List[String] = Nil",
+        "note: Option[String] = None",
+        "limit: Int = 100",
+        "name: String = \"x\"",
+        "timeout: FiniteDuration = DefaultTimeout",
+        "codec: Codec = Codec.UTF8",
+        "none: Seq[Int] = Seq.empty",
+        "money: Money = Money(1, EUR)",
+        "buffer: ArrayBuffer[Int] = new ArrayBuffer[Int]()",
+        "zero: Duration = Duration.Zero",
+        "retry: Boolean = false"
+      )
+      shapes.foreach(p => withClue(p)(kind("default-collaborator", s"def f($p) = 1") shouldBe empty))
+      kind("default-collaborator", "def f(clock: Clock) = 1") shouldBe empty
+      kind("default-collaborator", "def f() = Clock.systemUTC()") shouldBe empty
+    }
+  }
+
+  "default-boolean" should {
+    "count a Boolean parameter with a default" in {
+      kind("default-boolean", "def f(retry: Boolean = false) = 1") should have size 1
+      kind("default-boolean", "def f(retry: scala.Boolean = true) = 1") should have size 1
+      kind("default-boolean", "case class C(a: Int, strict: java.lang.Boolean = true)") should have size 1
+      kind("default-boolean", "def f(a: Boolean = false, b: Boolean = true) = 1") should have size 2
+    }
+
+    "leave a Boolean without a default and every other default alone" in {
+      kind("default-boolean", "def f(retry: Boolean) = 1") shouldBe empty
+      kind("default-boolean", "def f(retry: Option[Boolean] = None) = 1") shouldBe empty
+      kind("default-boolean", "def f(limit: Int = 1, tags: List[String] = Nil) = 1") shouldBe empty
+      kind("default-boolean", "def f(clock: Clock = Clock.systemUTC()) = 1") shouldBe empty
+    }
+  }
+
   "the rows" should {
     "write the floor, every kind's limit and a row a source" in {
       val tree = MethodMeasures.parse(Path, "object O { def f() = println(1); class AImpl }").fold(fail(_), identity)

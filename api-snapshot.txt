@@ -540,6 +540,10 @@ jvm ratchets.quality.DataTables.Verdict.lines: Int
 jvm ratchets.quality.DataTables.declared(root: Path): Set[String]
 jvm ratchets.quality.DataTables.of(path: String, text: String, keys: Set[String]): Seq[Verdict]
 jvm ratchets.quality.DataTables.offence(rhs: Tree): Option[Int]
+jvm ratchets.quality.DefaultArguments object
+jvm ratchets.quality.DefaultArguments.Boolean: String
+jvm ratchets.quality.DefaultArguments.Collaborator: String
+jvm ratchets.quality.DefaultArguments.of(tree: Tree): Seq[(String, Safety.Finding)]
 jvm ratchets.quality.DurationLiterals object
 jvm ratchets.quality.DurationLiterals.of(tree: Tree): Seq[Safety.Finding]
 jvm ratchets.quality.EffectMeasures case class
