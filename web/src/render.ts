@@ -150,20 +150,15 @@ function subRowHtml(name: string, slice: Slice, className: string): string {
   return `<tr class="${className}${zero}"><th>${escapeHtml(name)}</th>${sliceCells(slice)}</tr>`;
 }
 
-function remainingListHtml(project: string, row: SummaryRow): string {
-  if (row.remaining.rows.length === 0) return "";
-  const items = row.remaining.rows.map((entry) => `<li>${escapeHtml(entry)}</li>`);
-  return `<div class="rowlist" id="${rowListId(project, row.kind, "remaining")}"><h4>${escapeHtml(row.kind)}: remaining (${row.remaining.rows.length})</h4><ul>${items.join("")}</ul></div>`;
+/** A kind's list of `gate: key` rows under one heading (remaining, or reported, not held); nothing where there are none. */
+function keyListHtml(project: string, kind: string, id: "remaining" | "not-held", title: string, rows: string[]): string {
+  if (rows.length === 0) return "";
+  const items = rows.map((entry) => `<li>${escapeHtml(entry)}</li>`);
+  return `<div class="rowlist" id="${rowListId(project, kind, id)}"><h4>${escapeHtml(kind)}: ${title} (${rows.length})</h4><ul>${items.join("")}</ul></div>`;
 }
 
 function notHeldNote(count: number, anchor: string | null): string {
   return count === 0 ? "" : ` <span class="not-held" title="past the limit but outside the gate's held scope: reported, never gated, not in remaining">+ ${linkOrNumber(count, anchor)} reported, not held</span>`;
-}
-
-function notHeldListHtml(project: string, row: SummaryRow): string {
-  if (row.notHeld.now === 0) return "";
-  const items = row.notHeld.rows.map((entry) => `<li>${escapeHtml(entry)}</li>`);
-  return `<div class="rowlist" id="${rowListId(project, row.kind, "not-held")}"><h4>${escapeHtml(row.kind)}: reported, not held (${row.notHeld.now})</h4><ul>${items.join("")}</ul></div>`;
 }
 
 function rowListHtml(project: string, row: SummaryRow, measure: Measure): string {
@@ -201,7 +196,7 @@ function languageGroupHtml(group: LanguageGroup): string {
 export function summaryHtml(project: ProjectState): string {
   const rows = summaryRows(project.points, project.local);
   if (rows.length === 0) return "";
-  const lists = rows.flatMap((row) => [remainingListHtml(project.name, row), notHeldListHtml(project.name, row), rowListHtml(project.name, row, "frozen"), rowListHtml(project.name, row, "exceptions")]);
+  const lists = rows.flatMap((row) => [keyListHtml(project.name, row.kind, "remaining", "remaining", row.remaining.rows), keyListHtml(project.name, row.kind, "not-held", "reported, not held", row.notHeld.rows), rowListHtml(project.name, row, "frozen"), rowListHtml(project.name, row, "exceptions")]);
   const legend = "remaining = rows past the limit not covered by an exception; frozen rows count (from the CI results, rows inside the gate's held scope only: rows past the limit it reads but does not hold, e.g. test files, are shown beside it as \"reported, not held\" and are never remaining; <sup>c</sup> = derived from the committed tables where CI kept no results; not measured where CI could not tell); frozen = baseline rows past the kind's limit, grandfathered (the ratchet only lets them fall; rows held at or under the limit are listed, not counted); exceptions = rows an exception table keeps with a reason; never added together. Open a kind for its languages (a row's language is its file's extension; a package or module row is JVM; none known is unknown)";
   const perKind = `<article class="summary"><h3>per kind <small>${legend}</small></h3><table>${summaryHead(project, "kind")}${rows.map((row) => kindGroupHtml(project, row)).join("")}</table>${lists.join("")}</article>`;
   const groups = languageGroups(project.points, project.local);
