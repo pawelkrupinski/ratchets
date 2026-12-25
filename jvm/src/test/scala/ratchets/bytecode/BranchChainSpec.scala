@@ -6,7 +6,8 @@ import ratchets.TestRules
 
 /** The `repeat-reads` chains of a class-file fixture (ratchets.bytecode.branchfixture) reading one entry twice, on
   * exclusive branches or on one path: two reads are a repeat only when one run executes both, as the method's
-  * control-flow graph tells (2026-12-25: a consumer excepted rows whose two reads sat in two arms of one `match`).
+  * control-flow graph tells (2026-12-25: a consumer excepted rows whose two reads sat in two arms of one `match`), or
+  * a combinator's alternatives (2026-12-25: the two lambdas of one `fold`).
   */
 class BranchChainSpec extends AnyWordSpec with Matchers {
 
@@ -39,6 +40,21 @@ class BranchChainSpec extends AnyWordSpec with Matchers {
     "be no repeat through two callees called from two arms of a match" in {
       rows.get("Arms.matchArms") shouldBe None
     }
+
+    "be no repeat in the two lambdas of one fold, on two lines or one" in {
+      rows.get("Arms.foldSides") shouldBe None
+      rows.get("Arms.foldOneLine") shouldBe None
+      rows.get("Arms.optionFold") shouldBe None
+      rows.get("Arms.tryFold") shouldBe None
+    }
+
+    "be no repeat in a future's two-function transform: the success function or the failure's" in {
+      rows.get("Arms.transformed") shouldBe None
+    }
+
+    "be no repeat in two arms of a match inside one lambda" in {
+      rows.get("Arms.matchInLambda") shouldBe None
+    }
   }
 
   "two reads of one entry one run makes both of" should {
@@ -50,8 +66,12 @@ class BranchChainSpec extends AnyWordSpec with Matchers {
       rows.get("Joined.afterBranch") shouldBe Some(2)
     }
 
-    "repeat in the two lambdas of a fold, both built on every run" in {
-      rows.get("Joined.foldSides") shouldBe Some(2)
+    "repeat in lambdas handed to two calls, a map then a flatMap" in {
+      rows.get("Joined.mapThenFlatMap") shouldBe Some(2)
+    }
+
+    "repeat in a side of each of two folds" in {
+      rows.get("Joined.twoFolds") shouldBe Some(2)
     }
 
     "repeat when a loop's turns take both sides of an if" in {

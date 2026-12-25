@@ -1,12 +1,14 @@
 package ratchets.bytecode.branchfixture
 
 import scala.annotation.switch
+import scala.concurrent.{ExecutionContext, Future}
+import scala.util.Try
 
 import ratchets.bytecode.branchfixture.repo.Store
 
 // BranchChainSpec: each method reads one entry (`find` of one id) twice. Where no run executes both reads (the arms of a
-// `match`, the two sides of an `if`) it is no repeat; where one run does (a read after the branch, a loop, a `try` and
-// its handler) it is.
+// `match`, the two sides of an `if`, the two lambdas of one `fold`) it is no repeat; where one run does (a read after
+// the branch, a loop, a `try` and its handler, lambdas handed to two calls) it is.
 
 sealed trait Kind
 object Kind {
@@ -62,6 +64,51 @@ final class Arms(store: Store) {
       false
   }
 
+  // one fold runs one of its two lambdas
+  def foldSides(id: String, fresh: Boolean): Boolean =
+    Either
+      .cond(fresh, id, id)
+      .fold(
+        x =>
+          store.find(x),
+        x =>
+          !store.find(x))
+
+  def foldOneLine(id: String, fresh: Boolean): Boolean = Either.cond(fresh, 1, 2).fold(_ => store.find(id), _ => !store.find(id))
+
+  def optionFold(id: Option[String]): Boolean =
+    id.fold(
+      store.find("none"))(
+      _ =>
+        !store.find("none"))
+
+  def tryFold(id: String): Boolean =
+    Try(id.length).fold(
+      _ =>
+        store.find(id),
+      _ =>
+        !store.find(id))
+
+  def transformed(id: String)(implicit ec: ExecutionContext): Future[Boolean] =
+    Future
+      .successful(1)
+      .transform(
+        _ =>
+          store.find(id),
+        e => {
+          store.find(id)
+          e
+        })
+
+  // a match inside ONE lambda: its control-flow graph keeps the arms apart
+  def matchInLambda(id: String, kind: Option[Kind]): Boolean =
+    kind.exists {
+      case Kind.Deposit =>
+        store.find(id)
+      case Kind.Refund =>
+        !store.find(id)
+    }
+
   def deposit(id: String): Boolean = store.find(id)
   def refund(id: String): Boolean = !store.find(id)
 }
@@ -90,15 +137,20 @@ final class Joined(store: Store) {
     first && store.find(id)
   }
 
-  // both of a fold's lambdas are built on every run: which one runs is the library's business
-  def foldSides(id: String, fresh: Boolean): Boolean =
-    Either
-      .cond(fresh, id, id)
-      .fold(
-        x =>
-          store.find(x),
-        x =>
-          !store.find(x))
+  // two calls each run their lambda
+  def mapThenFlatMap(id: String): Option[Boolean] =
+    Option(1)
+      .map(_ =>
+        store.find(id))
+      .flatMap(found =>
+        Option(found && store.find(id)))
+
+  // two folds each run one of their lambdas: a side of the first and a side of the second both run
+  def twoFolds(id: String, fresh: Boolean): Boolean = {
+    val first = Either.cond(fresh, 1, 2).fold(_ => store.find(id), _ => false)
+    val second = Either.cond(fresh, 1, 2).fold(_ => true, _ => store.find(id))
+    first && second
+  }
 
   def inLoop(id: String, times: Int): Int = {
     var n = 0

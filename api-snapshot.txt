@@ -38,6 +38,10 @@ jvm ratchets.bytecode.ClassCyclesReport object
 jvm ratchets.bytecode.ClassCyclesReport.main --root
 jvm ratchets.bytecode.ClassCyclesReport.main(args: Array[String]): Unit
 jvm ratchets.bytecode.ClassReferences object
+jvm ratchets.bytecode.ClassReferences.Alternatives object
+jvm ratchets.bytecode.ClassReferences.Alternatives.Arm case class
+jvm ratchets.bytecode.ClassReferences.Alternatives.Arm.<init>(call: Int, index: Int)
+jvm ratchets.bytecode.ClassReferences.Alternatives.of(indys: Seq[(Int, String, Int)], calls: Seq[(String, Int, String)], bodies: Map[Int, String]): Map[String, Arm]
 jvm ratchets.bytecode.ClassReferences.Compiled case class
 jvm ratchets.bytecode.ClassReferences.Compiled.<init>(name: String, uses: Set[String], shape: Shape = _)
 jvm ratchets.bytecode.ClassReferences.Compiled.withoutBodies: Compiled
@@ -48,7 +52,7 @@ jvm ratchets.bytecode.ClassReferences.HandedTo.of(indys: Seq[(Int, String, Int)]
 jvm ratchets.bytecode.ClassReferences.LineBranches case class
 jvm ratchets.bytecode.ClassReferences.LineBranches.<init>(line: Int, branches: Int)
 jvm ratchets.bytecode.ClassReferences.Method case class
-jvm ratchets.bytecode.ClassReferences.Method.<init>(name: String, descriptor: String, isPrivate: Boolean, uses: Set[String], calls: Set[String], flags: Int = _, branches: Seq[LineBranches] = _, sites: Seq[(String, Int)] = _, thunks: Seq[String] = _, tasks: Seq[String] = _, operands: Map[(String, Int), String] = _, handedTo: Map[String, String] = _, stored: Seq[String] = _, lambdaTypes: Map[String, String] = _, siteDescriptors: Map[(String, Int), Set[String]] = _, exclusive: Map[Int, Set[Int]] = _, built: Map[String, Int] = _)
+jvm ratchets.bytecode.ClassReferences.Method.<init>(name: String, descriptor: String, isPrivate: Boolean, uses: Set[String], calls: Set[String], flags: Int = _, branches: Seq[LineBranches] = _, sites: Seq[(String, Int)] = _, thunks: Seq[String] = _, tasks: Seq[String] = _, operands: Map[(String, Int), String] = _, handedTo: Map[String, String] = _, stored: Seq[String] = _, lambdaTypes: Map[String, String] = _, siteDescriptors: Map[(String, Int), Set[String]] = _, exclusive: Map[Int, Set[Int]] = _, built: Map[String, Int] = _, alternatives: Map[String, Alternatives.Arm] = _)
 jvm ratchets.bytecode.ClassReferences.Method.lines: (Int, Int)
 jvm ratchets.bytecode.ClassReferences.Method.withoutBody: Method
 jvm ratchets.bytecode.ClassReferences.Operands object
@@ -430,7 +434,7 @@ jvm ratchets.bytecode.MixedEffects.taskOf(method: String, steps: Seq[String], ta
 jvm ratchets.bytecode.MixedEffects.topOf(binary: String): String
 jvm ratchets.bytecode.SiteBranches object
 jvm ratchets.bytecode.SiteBranches.Branch case class
-jvm ratchets.bytecode.SiteBranches.Branch.<init>(method: String, line: Int, exclusive: Set[Int])
+jvm ratchets.bytecode.SiteBranches.Branch.<init>(method: String, line: Int, exclusive: Set[Int], arm: Option[ClassReferences.Alternatives.Arm] = _)
 jvm ratchets.bytecode.SiteBranches.Branch.text: String
 jvm ratchets.bytecode.WrittenCode object
 jvm ratchets.bytecode.WrittenCode.Language enum
@@ -786,9 +790,12 @@ jvm ratchets.quality.MixedMethods.threshold(designRules: Seq[String]): Int
 jvm ratchets.quality.MixedSite case class
 jvm ratchets.quality.MixedSite object
 jvm ratchets.quality.MixedSite.<init>(path: String, line: Int, method: String, reaches: String, entry: String = _, stamping: Boolean = _, task: String = _, operands: String = _, dispatch: MixedSite.Dispatch = _, callee: String = _, branches: Seq[MixedSite.Branch] = _)
+jvm ratchets.quality.MixedSite.Arm case class
+jvm ratchets.quality.MixedSite.Arm.<init>(call: Int, index: Int)
 jvm ratchets.quality.MixedSite.Branch case class
 jvm ratchets.quality.MixedSite.Branch object
-jvm ratchets.quality.MixedSite.Branch.<init>(method: String, line: Int, exclusive: Set[Int])
+jvm ratchets.quality.MixedSite.Branch.<init>(method: String, line: Int, exclusive: Set[Int], arm: Option[Arm] = _)
+jvm ratchets.quality.MixedSite.Branch.excludes(other: Branch): Boolean
 jvm ratchets.quality.MixedSite.Branch.parse(text: String): Seq[Branch]
 jvm ratchets.quality.MixedSite.Dispatch enum
 jvm ratchets.quality.MixedSite.Dispatch.<init>

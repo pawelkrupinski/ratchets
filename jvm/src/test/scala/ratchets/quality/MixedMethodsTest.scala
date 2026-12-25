@@ -108,6 +108,18 @@ class MixedMethodsTest extends AnyFlatSpec with Matchers {
     an[IllegalStateException] should be thrownBy MixedMethods.threshold(Seq("limit\tcognitive\t10\tscala"))
   }
 
+  "an effect site's branches column" should "carry a combinator arm after the exclusive lines, and read without one" in {
+    MixedSite.Branch.parse("a.X#m$$anonfun$1@7=;a.X#m@6=9 a34.1") shouldBe Seq(
+      MixedSite.Branch("a.X#m$$anonfun$1", 7, Set.empty),
+      MixedSite.Branch("a.X#m", 6, Set(9), Some(MixedSite.Arm(34, 1))))
+    val left = MixedSite.Branch("a.X#m", 6, Set.empty, Some(MixedSite.Arm(34, 0)))
+    val right = MixedSite.Branch("a.X#m", 6, Set.empty, Some(MixedSite.Arm(34, 1)))
+    left.excludes(right) shouldBe true
+    left.excludes(right.copy(arm = Some(MixedSite.Arm(71, 1)))) shouldBe false
+    left.excludes(left) shouldBe false
+    left.copy(arm = None).excludes(right) shouldBe false
+  }
+
   "a long path to IO" should "be cut to its first two steps and its IO call" in {
     MixedMethods.shortened("a -> b -> c -> d") shouldBe "a -> b -> ... -> d"
   }

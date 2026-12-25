@@ -260,15 +260,16 @@ object MixedChains {
 
   /** Whether one run of a method can execute both steps: unless, in the innermost method both are in (their own, or one
     * building the lambda each is in), they sit on two lines its control-flow graph keeps apart (the arms of one `match`,
-    * an `if`'s two sides). A lambda built in one arm runs only in a run that took that arm; two lambdas built on one
-    * line (an `Either.fold`'s two sides) are together, which of them a library call runs is not in the bytecode.
+    * an `if`'s two sides), or in two lambdas one combinator call runs at most one of (an `Either.fold`'s two sides,
+    * `ClassReferences.Alternatives`). A lambda built in one arm runs only in a run that took that arm; two lambdas
+    * handed to any other call (`map` then `flatMap`), or to two calls, are together.
     */
   private def together(a: Step, b: Step): Boolean = {
     val common = for {
       x <- a.branches.iterator
       y <- b.branches.find(_.method == x.method)
     } yield (x, y)
-    common.nextOption().forall { case (x, y) => x.line == y.line || !x.exclusive(y.line) }
+    common.nextOption().forall { case (x, y) => !x.excludes(y) }
   }
 
   /** The pairs of reads (of one source) ONE RUN of a node may make both of, the node's own part: reads reached through two
