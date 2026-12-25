@@ -150,6 +150,28 @@ class SourceRulesTest extends AnyWordSpec with Matchers {
       kind("loop-query", "class C(store: OrderRepo) { def f(ids: Seq[Id]) = ids.foreach(id => store.find(id)) }") should have size 1
     }
 
+    "count a loop over a collection held in a val or built from a repository list call" in {
+      kind("loop-query", "def f() = { val rows = userRepo.all(); rows.foreach(r => orderRepo.forUser(r)) }") should have size 1
+      kind("loop-query", "def f(xs: List[Id]) = { val ids = xs.map(_.next); ids.foreach(i => orderRepo.get(i)) }") should have size 1
+      kind("loop-query", "def f(xs: Vector[Id]) = xs.toVector.foreach(i => orderRepo.get(i))") should have size 1
+      kind("loop-query", "def f(xs: Seq[Id]) = ZIO.foreach(xs.toList)(i => orderRepo.get(i))") should have size 1
+      kind("loop-query", "def f(xs: Seq[Id]) = { val first = xs.headOption; val first = xs.toList; first.foreach(i => orderRepo.get(i)) }") should have size 1
+    }
+
+    "leave a loop over an Option, Either, Try or effect alone" in {
+      val shapes = Seq(
+        "xs.headOption", "xs.lastOption", "xs.find(_.ok)", "xs.collectFirst { case a => a }", "byId.get(k)", "Option(x)", "Some(x)",
+        "None", "x.toOption", "Right(x)", "Try(x)", "xs.headOption.map(_.id)", "xs.find(_.ok).filter(_.live)", "ZIO.succeed(x)"
+      )
+      shapes.foreach { shape =>
+        kind("loop-query", s"def f(xs: List[A]) = $shape.foreach(a => userRepo.find(a))") shouldBe empty
+      }
+      kind("loop-query", "def f(xs: List[A]) = { val owner = xs.headOption; owner.foreach(a => userRepo.find(a)) }") shouldBe empty
+      kind("loop-query", "def f(x: A) = ZIO.foreach(Option(x))(a => userRepo.find(a))") shouldBe empty
+      kind("loop-query", "def f(x: A) = Future.traverse(Some(x))(a => userRepo.find(a))") shouldBe empty
+      kind("loop-query", "def f(xs: List[A]) = xs.find(_.ok).toList.map(a => userRepo.find(a))") should have size 1
+    }
+
     "leave a call outside a loop, a monadic chain and a non-repository alone" in {
       kind("loop-query", "def f(id: Id) = userRepo.find(id)") shouldBe empty
       kind("loop-query", "def f(id: Id) = userRepo.find(id).flatMap(u => orderRepo.forUser(u))") shouldBe empty
