@@ -695,6 +695,32 @@ aggregate, an older run's directory beside a newer) the newest report by modific
 `-exceptions`, `-trailer`, `-skip` for `uncovered` and `mutants`.
 
 ## Changelog
+### v0.55.0
+
+- BREAKING: Scala `clock-reads` and `repeat-reads` rows can fall, and roots can MERGE: two or more roots of one weight whose
+  whole chain is one callee they share (of that weight) become ONE row at the topmost such callee, keyed by it -- a new key
+  that replaces theirs (a consumer, 2026-12-25: a stream's `open`, `watch` and reopen driver were three rows of one pair
+  of clock reads made below them; now one row at the method they all call). A root adding a read of its own weighs more
+  and keeps its row (the shared pair stays in it too); a chain with one entry point stays at that entry point. Scala
+  `repeat-reads` rows can also fall for exclusive lambdas (below); no row's value rises, but a merged row is a new key the
+  ratchet sees as new (`update` records it with the falls). An excepted row of a merged root goes stale and its reason
+  moves to the callee's key. The effect sites file's `branches` column gains an arm token (`a<call>.<index>`) after a
+  place's exclusive lines, skipped by an older reader. API: new
+  `ClassReferences.Alternatives` (object, `Arm`, `of`), `MixedSite.Arm`, `MixedSite.Branch.excludes`;
+  `ClassReferences.Method`, `SiteBranches.Branch` and `MixedSite.Branch` gain `alternatives` / `arm` (defaulted).
+- Fix: a chain's reads were charged at every top root reaching them (each entry point of a shared callee its own row,
+  each counting the same reads). They are charged once: the rule is ONE ROW PER CHAIN, at the topmost callee its entry
+  points share -- where reading once fixes every entry point -- not once per entry point.
+- Fix: reads in two lambdas of one method were always together, which lambda a library call runs being outside the
+  bytecode, so an `Either.fold`'s two sides read twice (v0.54.0 named it). Lambdas handed, by order, to ONE call of a
+  listed combinator running at most one of them -- `Either` / `Option` / `Try` `fold` (and their subclasses'), a
+  `Future`'s two-function `transform` -- are exclusive. Any other call (`map` then `flatMap`, `recover` after a success
+  path that may fail) and two calls of one combinator stay together. A match inside one lambda was already exclusive
+  (v0.54.0; now pinned). Approximate by order, as `HandedTo` is: a lambda kept in a local and called directly before a
+  `fold` reads as one of its arms.
+- Not changed: `ClassReferences.HandedTo` still misses a primitive-specialised lambda
+  (`scala.runtime.java8.JFunction1$mcZI$sp`): changing it moves what the effect index runs; `Alternatives` reads them.
+
 ### v0.54.0
 
 - BREAKING: Scala `repeat-reads` rows can fall (no rise); `clock-reads` rows are unchanged. The effect sites file gains a column
