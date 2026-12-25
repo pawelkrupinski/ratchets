@@ -173,11 +173,16 @@ object MixedChains {
               rule.source(site))(site)))
     }.flatten.toSet
 
-  /** The units a unit's calls reach through callees that hold effect sites of their own. */
+  /** The units a unit's calls reach through callees that hold effect sites of their own. A call of the calling method's
+    * own lambda (a task's boxing bridge running the callback it wraps) is none: the lambda's reads are its own lines',
+    * already the method's, and linking a task to its definer would charge the definer's other reads to the task.
+    */
   private def calleesOf(steps: Seq[(MixedSite, Seq[String])], holders: Map[String, Set[String]]): Set[String] =
-    steps.collect { case (_, Seq(callee, _*)) if holders.contains(lambdaless(callee)) => holders(lambdaless(callee)) }
-      .flatten
-      .toSet
+    steps.collect {
+      case (site, Seq(callee, _*))
+          if holders.contains(lambdaless(callee)) && lambdaless(callee) != lambdaless(site.method) =>
+        holders(lambdaless(callee))
+    }.flatten.toSet
 
   private def readThrough(
       path: Seq[String],
