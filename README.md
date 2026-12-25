@@ -494,8 +494,11 @@ to make it, and nothing is counted twice:
 - A JVM build hands in the row files it already exported (sbt `qualityRows` / `couplingRows`) by name, one `--gate` per baseline
   judging them: one rows file may feed several baselines and one exception table several gates; each gate counts only its
   baseline's kinds (the measure's and the table's only when it has no baseline).
-- `python3 -m ratchets.results --out ratchets-results.json [--root DIR] [--from-dir DIR] [--gate name=N,baseline=PATH[,rows=FILE][,exceptions=PATH]]... [--commit SHA]`
-  writes the document (exit 0; 2 when no gate was recorded or named, or a file cannot be written). Every count is the engine's
+- `python3 -m ratchets.results --out ratchets-results.json [--root DIR] [--from-dir DIR] [--gate name=N,baseline=PATH[,rows=FILE][,exceptions=PATH[:PATH...]]]... [--commit SHA]`
+  (`exceptions=` takes one table or several joined by `:`, e.g. `exceptions=quality/a.tsv:quality/b.tsv`: `:` is not a comma or `=` of the
+  `--gate` spec, needs no shell quoting, and no table path holds one. The tables are one list in the artifact: `exceptions.path` is the
+  paths joined by `:`, `exceptions.rows` the merged rows; a key two tables keep is the first table's row, counted once; a table that is
+  missing makes the whole `exceptions` source could-not-measure.) Writes the document (exit 0; 2 when no gate was recorded or named, or a file cannot be written). Every count is the engine's
   own: `baseline_ratchet.parse_rows` and `past_rows`, `exemptions.parse`, `reasons.table_limits`.
 
 The schema, `{"schema": "ratchets-results", "version": 2, ...}` (`results.load` refuses another schema or a version it does not know
@@ -527,6 +530,9 @@ A consumer's CI adds one step after its gate step (`if: always()`, so a refused 
     - uses: actions/upload-artifact@v4
       if: always()
       with: {name: "ratchets-results-${{ github.sha }}", path: ratchets-results.json, retention-days: 30}
+
+A gate that needs a base commit (for example the Python strict-files rule, which reads the migration base) needs the job's
+`actions/checkout` step to use `fetch-depth: 0` and `filter: blob:none` (full history without the blobs), or the base is not there to read.
 
 ## The web page (`web/`, `bin/ratchets-web-install`)
 
@@ -629,6 +635,12 @@ aggregate, an older run's directory beside a newer) the newest report by modific
 `-exceptions`, `-trailer`, `-skip` for `uncovered` and `mutants`.
 
 ## Changelog
+### v0.46.1
+
+- BREAKING: none (addition). `ratchets.results --gate ...,exceptions=` takes several tables joined by `:` (one list in the artifact, a key
+  two tables keep counted once, first table's row); results schema unchanged (version 2, `exceptions.path` a string, versions 1 and 2 still read).
+  README: a gate that needs a base commit (the Python strict-files rule reads the migration base) needs `actions/checkout` with `fetch-depth: 0`
+  and `filter: blob:none` in the job that runs it.
 ### v0.46.0
 
 - BREAKING: none (additions). The report gates `uncovered_gate` (scoverage.xml, Cobertura XML, lcov: uncovered statements or lines per file) and
