@@ -710,7 +710,7 @@ aggregate, an older run's directory beside a newer) the newest report by modific
   read after the branch, in a loop taking both sides, or in a `try` and its handler still repeats; so do an `Either.fold`'s two
   lambdas (both built on every run) and reads in two different lambdas of one method otherwise.
 - Docs: v0.52.0's entry said its rows only fall; a row can move to a new key (an implementation reached only through a
-  polymorphic call roots its own chain, MixedMethodsTest pins it). The entry is corrected. v0.53.0 moves no key: a chain's
+  polymorphic call roots its own chain, MixedMethodsTest pins it). The entry is corrected. v0.54.0 moves no key: a chain's
   pairs are a subset of every caller's, so no caller falls below a callee.
 - Not changed: reads of different rows whose key the bytecode does not resolve (a call's result, a loop's element) still repeat,
   as do a request path and a later worker path the effect rules do not declare a task (`task-armer`).
@@ -724,7 +724,7 @@ aggregate, an older run's directory beside a newer) the newest report by modific
 
 ### v0.52.0
 
-- BREAKING: Scala `clock-reads` and `repeat-reads` rows can fall, and (corrected in v0.53.0) a row can MOVE to a new key: a
+- BREAKING: Scala `clock-reads` and `repeat-reads` rows can fall, and (corrected in v0.54.0) a row can MOVE to a new key: a
   method of 2 or more reads that only a polymorphic call (or a call of another overload) reached was under its caller's row; with
   that edge gone it is a root of its own, its reads charged there and no longer at the caller (a helper both reach is in both
   rows, as any callee shared by two roots is). The effect sites file gains two columns (`polymorphic`,
