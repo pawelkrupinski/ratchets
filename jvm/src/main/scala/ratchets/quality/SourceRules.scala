@@ -64,8 +64,7 @@ object SourceRules {
       */
     def of(ruleLines: Seq[String], paths: Iterable[String]): Adapters = {
       val matchers = TsvRows.of(ruleLines).collect {
-        case row if row.size > 1 && (row.head == "adapter" || row.head == "repository") =>
-          FileSystems.getDefault.getPathMatcher("glob:" + row(1))
+        case Seq("adapter" | "repository", glob, _*) => FileSystems.getDefault.getPathMatcher("glob:" + glob)
       }
       val adapters: Adapters = path => matchers.exists(_.matches(Paths.get(path)))
       if (paths.nonEmpty && paths.forall(adapters.isAdapter))
