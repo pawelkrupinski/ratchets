@@ -138,12 +138,12 @@ final class Joined(store: Store) {
   }
 
   // two calls each run their lambda
-  def mapThenFlatMap(id: String): Option[Boolean] =
+  def mapThenFlatMap(id: String): Option[String] =
     Option(1)
       .map(_ =>
         store.find(id))
       .flatMap(found =>
-        Option(found && store.find(id)))
+        Option.when(found && store.find(id))(id))
 
   // two folds each run one of their lambdas: a side of the first and a side of the second both run
   def twoFolds(id: String, fresh: Boolean): Boolean = {
