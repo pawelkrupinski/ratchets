@@ -92,20 +92,22 @@ object LoopQueries {
   }
 
   private def isSingleValueCall(fun: Term, arguments: Seq[Term]): Boolean = fun match {
-    case Term.Name(name)                                      => SingleValueConstructors(name)
-    case Term.ApplyType.After_4_6_0(inner, _)                 => isSingleValueCall(inner, arguments)
+    case Term.Name(name)                                            => SingleValueConstructors(name)
+    case Term.ApplyType.After_4_6_0(inner, _)                       => isSingleValueCall(inner, arguments)
     case Term.Select(Term.Name("Option" | "ZIO"), Term.Name(name)) => SingleValueEffects(name)
     case Term.Select(Term.Name("Some" | "Right" | "Left" | "Try"), _) => true
-    case Term.Select(_, Term.Name("get")) if arguments.size == 1 => true
-    case Term.Select(_, Term.Name(name)) if OptionMethods(name) => true
-    case Term.Select(inner, Term.Name(name)) if SingleValuePassThrough(name) => isSingleValue(inner, inner)
-    case _ => false
+    case Term.Select(inner, Term.Name(name))                        => isSingleValueMethod(inner, name, arguments.size)
+    case _                                                          => false
   }
+
+  /** `x.name(...)` with this many arguments: an Option-returning method, a Map's one-argument `get`, or a pass-through over a single value. */
+  private def isSingleValueMethod(inner: Term, name: String, argumentCount: Int): Boolean =
+    OptionMethods(name) || (name == "get" && argumentCount == 1) || (SingleValuePassThrough(name) && isSingleValue(inner, inner))
 
   /** The initializers of every val of this name in the method (or source) around a site. */
   private def valsNamed(name: String, site: Tree): Seq[Term] = {
     val ancestors = Iterator.iterate[Option[Tree]](Some(site))(_.flatMap(_.parent)).takeWhile(_.nonEmpty).flatten.toList
-    val scope = ancestors.collectFirst { case d: Defn.Def => d }.getOrElse(ancestors.last)
+    val scope = ancestors.collectFirst { case d: Defn.Def => d }.getOrElse(site)
     SourceRules.code(scope).collect { case v: Defn.Val if v.pats.exists { case Pat.Var(n) => n.value == name; case _ => false } => v.rhs }
   }
 
