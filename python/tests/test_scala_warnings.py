@@ -12,7 +12,7 @@ import os
 import unittest
 from typing import Optional, Tuple
 
-from ratchets import scala_warnings
+from ratchets import config, scala_warnings, tables
 import sbt_lint
 from scratch_git import ScratchRepositoryCase, entered_checkout
 
@@ -187,6 +187,72 @@ class Verdicts(WarningsGate):
         code, out = self.run_gate("check", f"{self.base}..{head}")
         self.assertEqual(1, code, out)
         self.assertIn("GREW", out)
+
+
+EXCEPTIONS = "quality/scala-warnings-exceptions.tsv"
+WHY = "Demo.get: reads the one option the loader guarantees is set, and the alternative would hide that guarantee behind a default"
+KEPT = f"wart-option-partial\t{DEMO}\t2026-12-25\t{WHY}\t1\n"
+
+
+class Exceptions(WarningsGate):
+    registry_extra = (f"setting\tscala-warnings-exceptions\t{EXCEPTIONS}\n"
+                      f"table\t{EXCEPTIONS}\ttrailers=Warnings:wart-option-partial,wart-null,unused-imports;limited=yes\n")
+
+    def keep(self, row: str = KEPT) -> None:
+        self.write(EXCEPTIONS, row)
+        self.assertEqual(0, self.run_gate("update")[0])
+
+    def test_a_dated_row_keeps_the_warning_out_of_the_baseline_and_holds_it_to_its_limit(self) -> None:
+        self.keep()
+        self.assertNotIn(f"wart-option-partial\t{DEMO}", self.text(BASELINE))
+        self.assertIn(f"safe-init\t{DEMO}\t1\n", self.text(BASELINE))  # the other kinds stay frozen
+        code, out = self.run_gate("check")
+        self.assertEqual(0, code, out)
+
+    def test_the_run_records_the_exception_table_for_the_results_artifact(self) -> None:
+        self.keep()
+        out_dir = os.path.join(self.repo, "results")
+        os.environ["RATCHETS_RESULTS_DIR"] = out_dir
+        self.addCleanup(os.environ.pop, "RATCHETS_RESULTS_DIR", None)
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(0, scala_warnings.main(["update", "--root", self.repo]))
+        self.assertIn(f"exceptions={EXCEPTIONS}", self.text(os.path.join("results", BASELINE)).splitlines()[0])
+
+    def test_without_the_row_the_same_warning_is_frozen(self) -> None:
+        self.assertIn(f"wart-option-partial\t{DEMO}\t1\n", self.text(BASELINE))
+
+    def test_more_warnings_than_the_limit_are_refused(self) -> None:
+        self.keep()
+        self.plant(f"warning\t{DEMO}\t30\t[wartremover:OptionPartial] Option#get is disabled")
+        code, out = self.run_gate("check")
+        self.assertEqual(1, code, out)
+        self.assertIn(f"wart-option-partial {DEMO}", out)
+
+    def test_fewer_warnings_than_the_limit_are_refused_until_it_is_lowered(self) -> None:
+        self.keep(KEPT.replace("\t1\n", "\t2\n"))
+        code, out = self.run_gate("check")
+        self.assertEqual(1, code, out)
+        self.assertIn(f"wart-option-partial {DEMO}", out)
+
+    def test_a_row_whose_warning_is_gone_is_stale(self) -> None:
+        self.keep()
+        self.plant(drop="[wartremover:OptionPartial]")
+        code, out = self.run_gate("check")
+        self.assertEqual(1, code, out)
+        self.assertIn("strike", out)
+
+    def test_a_generic_reason_is_refused_by_the_tables_check_and_a_specific_one_passes(self) -> None:
+        entry = config.parse(REGISTRY + self.registry_extra).table(EXCEPTIONS)
+        assert entry is not None
+        generic = tables.refusals(entry, f"wart-option-partial\t{DEMO}\t2026-12-25\tit is fine, needed here, kept for now\t1\n", None, [])
+        self.assertTrue(any("is generic" in problem or "role" in problem for problem in generic), generic)
+        self.assertEqual([], tables.refusals(entry, KEPT, None, []))
+
+    def test_a_row_the_baseline_also_holds_is_refused(self) -> None:
+        self.write(EXCEPTIONS, KEPT)
+        code, out = self.run_gate("check")
+        self.assertEqual(1, code, out)
+        self.assertIn("both hold", out)
 
 
 class Trailer(WarningsGate):

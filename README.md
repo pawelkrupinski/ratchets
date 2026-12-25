@@ -125,7 +125,7 @@ Everything repository-specific is a row of the consumer's `ratchets.tsv` at its 
                   python-extensionless       yes: a tracked extension-less file whose `#!` line names python is Python too (default no)
                   python-extra-rows | python-strict-files | pyright-python-env      <command>   opt-in commands, off by default: more quality rows
                   (a consumer's families), files held with no row past a limit, the directory of the python3 pyright resolves imports through
-                  scala-warnings-files | scala-warnings-baseline | scala-warnings-trailer      the Scala warnings gate (below)
+                  scala-warnings-files | scala-warnings-baseline | scala-warnings-trailer | scala-warnings-exceptions      the Scala warnings gate (below)
     trailer       <Key>  <what it admits>          (beside Coupling, Complexity, Duplication, Length, Typing, Design, Naming)
     plumbing      <path prefix>  <why>
     table         <path>  trailers=Design:k1,k2;kinds=..;limited=yes|no;reason=specific|data-table;key.<kind>=<form>;only-keys.<kind>=..
@@ -298,6 +298,16 @@ to `target/ratchets/*.lint.warnings.tsv` when Compile's export is written too). 
 (exit 2): no file matches, a file of another format or a malformed row, two files that read one source, no source read, or fewer
 sources than `floor<TAB><baseline>:scala-sources<TAB>N`. A compile that fails deletes its warnings file, so a red compile is exit
 2, never yesterday's rows.
+
+A warning that is right but whose alternative is worse (a reflection cast, a null a Java API requires, an enum name as a wire form, a
+guard-clause return) is kept on purpose, not frozen: `scala-warnings-exceptions` (default none) names the gate's exception table, the
+library's one exception model (`exemptions.py`, the same as `shell-exceptions`), registered with a `table` row (`limited=yes`, its
+`trailers=` naming the kinds it may hold). A row is `<kind><TAB><file><TAB><added YYYY-MM-DD><TAB><why><TAB><limit>`, keyed like the
+baseline's: it keeps up to `limit` warnings of that kind in that file, which then never reach the baseline. More is GREW, fewer is refused
+until the limit is lowered, none left is stale ("within its rule now: strike its exemption"), and the why is held specific by the one
+reason lint every table shares. A kind and file the table and the baseline both hold is refused (a row is frozen or exempted, never both).
+The results artifact lists the rows under `exceptions` for the kind, so the web page counts them as exempted. Unlike `@SuppressWarnings`,
+a row hides no future warning in its scope and carries a reviewed reason; a consumer reaches 0 frozen by moving each reviewed site here.
 
 ## Parity (`bin/parity`, `python/ratchets/parity.py` and `parity_run.py`)
 
@@ -653,6 +663,13 @@ aggregate, an older run's directory beside a newer) the newest report by modific
 `-exceptions`, `-trailer`, `-skip` for `uncovered` and `mutants`.
 
 ## Changelog
+### v0.49.0
+
+- BREAKING: none (additive). New setting `scala-warnings-exceptions` (default none): the Scala warnings gate's exception table, the shared
+  model (`<kind> <file> <added> <why> <limit>`, `exemptions.py`; the same engine path as `shell-exceptions`). A reviewed warning is kept up to its
+  limit and out of the baseline instead of frozen; GREW past the limit, refused below it, stale at none, reasons linted. No consumer's
+  rows or verdicts move until it sets the setting.
+
 ### v0.48.1
 
 - BREAKING: none (counts get correct; no schema change). `ratchetsWarnings` wrote a warning twice when an incremental lint compile made Zinc
