@@ -434,11 +434,16 @@ falls. A site that must stay (a composition root, a command-line main) is a date
 | `pool-creation` | `Executors.new*`, `new ThreadPoolExecutor`, `new ScheduledThreadPoolExecutor`, `new Thread` (also anonymous). One count a site: a consumer exempts a source once it has verified that its pool has a shutdown path (stop taking work, `shutdown`, `awaitTermination` with a bound) |
 | `loop-query` | an N+1 heuristic: a call on a value named `...Repo`, `...Repository` or `...Dao` (or declared in the same source with such a type) inside the lambda of `foreach`, `foreachZIO`, `foreachPar`, `traverse`, `traverse_`, `parTraverse`, `mapAsync`, `ZIO.foreach*`, `Future.traverse`, or of `map`, `flatMap`, `collect`, `filter`, `exists`, `forall` on a receiver spelled as a collection (`.toList`, `.toSeq`, `.toVector`, `.toSet`, `.zipWithIndex`, `.grouped(...)`, `.iterator`, `.view`, `.keys`, `.values`) |
 
-`loop-query` reads the source alone, so it counts sites to look at, not proven N+1 queries. False positives: a `foreach` or `traverse`
-over an Option, a name that only looks like a repository, a batch call inside a loop. False negatives: a `map`/`flatMap` on a collection
-held in a variable (the source holds no type), every `for` comprehension (over a collection or a monad: the source cannot tell them
-apart, and counting each would flag `for { a <- repo.find(x); b <- repo.get(a) } yield b`), a repository whose type another file declares,
-and a query reached through a method the lambda calls.
+`loop-query` reads the source alone, so it counts sites to look at, not proven N+1 queries. Not counted: a loop whose receiver (or, for
+`ZIO.foreach(x)(f)` / `Future.traverse(x)(f)`, first argument) is visibly one value at most: `Option(...)`, `Some(...)`, `None`, `Left`/`Right`,
+`Try(...)`, `.headOption`, `.lastOption`, `.toOption`, `.find(...)`, `.collectFirst(...)`, `.lift(...)`, a one-argument `.get(...)`,
+`Option.when`, `ZIO.succeed`/`attempt`/`fromOption`/`fromEither`/`fromTry`, such a value passed through `map`/`filter`/`flatMap`/`orElse`/
+`collect`/`flatten`, or a name whose every `val` in the enclosing method has such an initializer. False positives: an Option, Either or ZIO
+reached through a parameter, field or method call (its type is not in the source), a name that only looks like a repository, a batch call
+inside a loop. False negatives: a `map`/`flatMap` on a collection held in a variable (the source holds no type), every `for` comprehension
+(over a collection or a monad: the source cannot tell them apart, and counting each would flag
+`for { a <- repo.find(x); b <- repo.get(a) } yield b`), a repository whose type another file declares, a query reached through a method the
+lambda calls, and a user type whose `.get(x)` or `.find(x)` returns many rows (read as one value).
 
 ### Every main on a minimal and a maximal consumer (`bin/measure-consumers`)
 
@@ -635,6 +640,11 @@ aggregate, an older run's directory beside a newer) the newest report by modific
 `-exceptions`, `-trailer`, `-skip` for `uncovered` and `mutants`.
 
 ## Changelog
+### v0.46.2
+
+- BREAKING: none (a rule counts fewer rows). `loop-query` no longer counts a repository call in a loop over a visibly single value (`Option`, `Some`,
+  `.headOption`, `.find(...)`, `.get(k)`, `Try`, `Either`, `ZIO.succeed`, or a val so initialised in the same method); see the rule's README row.
+  A consumer's frozen `loop-query` rows can only fall: the change only removes sites and adds none (a consumer's exemption for an Option site becomes stale).
 ### v0.46.1
 
 - BREAKING: none (addition). `ratchets.results --gate ...,exceptions=` takes several tables joined by `:` (one list in the artifact, a key
