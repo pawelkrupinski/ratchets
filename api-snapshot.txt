@@ -887,9 +887,14 @@ jvm ratchets.quality.SourceHits.countRows(measure: String, hits: Seq[Hit]): Seq[
 jvm ratchets.quality.SourceHits.explained(measure: String, hits: Seq[Hit]): Seq[String]
 jvm ratchets.quality.SourceHits.in(measure: String, sources: Seq[(String, String)])(find: (String, Tree) => Seq[Hit]): Seq[Hit]
 jvm ratchets.quality.SourceRules object
+jvm ratchets.quality.SourceRules.Adapters object
+jvm ratchets.quality.SourceRules.Adapters trait
+jvm ratchets.quality.SourceRules.Adapters.None: Adapters
+jvm ratchets.quality.SourceRules.Adapters.isAdapter(path: String): Boolean
+jvm ratchets.quality.SourceRules.Adapters.of(ruleLines: Seq[String], paths: Iterable[String]): Adapters
 jvm ratchets.quality.SourceRules.Kinds: Seq[String]
 jvm ratchets.quality.SourceRules.explained(found: Map[String, Map[String, Seq[Safety.Finding]]]): Seq[String]
-jvm ratchets.quality.SourceRules.of(trees: Map[String, Tree]): Map[String, Map[String, Seq[Safety.Finding]]]
+jvm ratchets.quality.SourceRules.of(trees: Map[String, Tree], adapters: Adapters = _): Map[String, Map[String, Seq[Safety.Finding]]]
 jvm ratchets.quality.SourceRules.rows(sources: Int, found: Map[String, Map[String, Seq[Safety.Finding]]]): Seq[String]
 jvm ratchets.quality.TestCloneText object
 jvm ratchets.quality.TestCloneText.Code class

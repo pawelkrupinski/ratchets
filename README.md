@@ -654,7 +654,7 @@ aggregate, an older run's directory beside a newer) the newest report by modific
 ## Changelog
 ### v0.48.0
 
-- BREAKING: none (counted rows change: `await-unsafe` rows fall). The per-source `await-unsafe` rule no longer counts a site in a source the
+- BREAKING: `SourceRules.of` gains a second parameter `adapters` with a default (source-compatible); new `SourceRules.Adapters` and `SourceRules.Adapters.of` (counted rows change: `await-unsafe` rows fall). The per-source `await-unsafe` rule no longer counts a site in a source the
   effect rules table declares an adapter (`adapter` / `repository` globs of `quality/baselines/effect-rules.tsv`): the synchronous adapter over
   an async driver is the sanctioned blocking boundary. Business logic, controllers and orchestrators still count; `adapter-by-shape` is not read
   (a per-source rule has no compiled units). Adapter rows covering every production source are refused. A consumer's rows for adapter sources

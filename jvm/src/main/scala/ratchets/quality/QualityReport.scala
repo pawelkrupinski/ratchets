@@ -203,7 +203,7 @@ object QualityReport {
     private val sourceRules = SourceRules.of(
       measurement.trees,
       SourceRules.Adapters.of(
-        ratchets.bytecode.MixedEffects.Rules.parse(Files.readAllLines(root.resolve(EffectMeasures.RulesTable)).asScala.toSeq),
+        Files.readAllLines(root.resolve(EffectMeasures.RulesTable)).asScala.toSeq,
         measurement.trees.keys))
     private val listAppends = ListAppends.of(
       root,

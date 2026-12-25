@@ -1,5 +1,9 @@
 package ratchets.quality
 
+import ratchets.config.TsvRows
+
+import java.nio.file.{FileSystems, Paths}
+
 import scala.meta.*
 import scala.meta.prettyprinters.XtensionSyntax
 
@@ -54,14 +58,20 @@ object SourceRules {
     /** No source is an adapter: every site counts. */
     val None: Adapters = _ => false
 
-    /** The effect rules' adapter globs. A glob set that covers EVERY source is refused: it would silence the kinds
-      * that leave adapters out (a `**` row, a stale table read against the wrong tree).
+    /** The effect rules table's `adapter` and `repository` globs (the rows MixedEffects.Rules reads as adapters; read
+      * here by glob alone so the quality package takes no dependency on the bytecode one). Globs covering EVERY source
+      * are refused: they would silence the kinds that leave adapters out (a `**` row, a table read against the wrong tree).
       */
-    def of(rules: ratchets.bytecode.MixedEffects.Rules, paths: Iterable[String]): Adapters = {
-      if (paths.nonEmpty && paths.forall(rules.isAdapter))
+    def of(ruleLines: Seq[String], paths: Iterable[String]): Adapters = {
+      val matchers = TsvRows.of(ruleLines).collect {
+        case row if row.size > 1 && (row.head == "adapter" || row.head == "repository") =>
+          FileSystems.getDefault.getPathMatcher("glob:" + row(1))
+      }
+      val adapters: Adapters = path => matchers.exists(_.matches(Paths.get(path)))
+      if (paths.nonEmpty && paths.forall(adapters.isAdapter))
         throw new IllegalStateException(
           s"${EffectMeasures.RulesTable}: its adapter rows cover all ${paths.size} production sources, so no site would count")
-      path => rules.isAdapter(path)
+      adapters
     }
   }
 
