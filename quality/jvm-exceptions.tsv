@@ -24,3 +24,4 @@ println	jvm/src/main/scala/ratchets/quality/FamiliesRun.scala	2026-12-25	command
 println	jvm/src/main/scala/ratchets/quality/MethodSpans.scala	2026-12-25	command-line main: prints one summary line on stdout, which the measure logs read	1
 println	jvm/src/main/scala/ratchets/quality/QualityReport.scala	2026-12-25	command-line main: prints its summary and past-limit family lines on stdout, what bin/quality-report shows	2
 pool-creation	jvm/src/main/scala/ratchets/quality/QualityReport.scala	2026-12-25	command-line main: its two fixed pools (the CPD run and the parallel parse) are each shut down in a finally of the method that makes them, so no pool outlives the run	2
+default-boolean	jvm/src/main/scala/ratchets/quality/MixedSite.scala	2026-12-25	MixedSite.stamping = false: a case class of the effects measure, whose constructor sites (MixedMethods, its tests) another lane is changing; replace the Boolean by a named type there, then drop this row	1
