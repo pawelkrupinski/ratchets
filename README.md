@@ -506,8 +506,8 @@ to make it, and nothing is counted twice:
   missing makes the whole `exceptions` source could-not-measure.) Writes the document (exit 0; 2 when no gate was recorded or named, or a file cannot be written). Every count is the engine's
   own: `baseline_ratchet.parse_rows` and `past_rows`, `exemptions.parse`, `reasons.table_limits`.
 
-The schema, `{"schema": "ratchets-results", "version": 2, ...}` (`results.load` refuses another schema or a version it does not know
-(1 and 2 are read; version 2 added a gate's `languages`); a change to the shape is a new `version`):
+The schema, `{"schema": "ratchets-results", "version": 3, ...}` (`results.load` refuses another schema or a version it does not know
+(1, 2 and 3 are read; version 2 added a gate's `languages`, version 3 a kind's `reported_not_held` and `kept_by_family`); a change to the shape is a new `version`):
 
     library   the library's version (ratchets.version.VERSION, held equal to this changelog's newest)
     commit    the commit measured (the checkout's HEAD unless --commit)
@@ -515,8 +515,8 @@ The schema, `{"schema": "ratchets-results", "version": 2, ...}` (`results.load` 
               baseline, exceptions, measured: {path, state, reason}  (state read / measured / could-not-measure);
               exceptions.rows: {kind: [{key, added, why, limit}]}, the whole table (a table several gates share is whole in each)
               scanned: {name: N}, the measure's `scanned` rows (its vacuity evidence)
-              kinds: {kind: {limit, measured: {rows, total}, past_limit: [{key, value}], frozen: [{key, value}],
-                             exceptions: [{key, added, why, limit}]}}
+              kinds: {kind: {limit, measured: {rows, total}, past_limit: [{key, value}], reported_not_held: [{key, value}],
+                             kept_by_family: [root], frozen: [{key, value}], exceptions: [{key, added, why, limit}]}}
 
 `measured` counts the rows the measure emitted: a JVM build's row files hold every class or method, most Python and JS gates emit only
 the rows past a limit (their `measured` then equals `past_limit`).
@@ -524,8 +524,12 @@ the rows past a limit (their `measured` then equals `past_limit`).
 COULD NOT MEASURE IS A VALUE, never 0: a gate whose rows are missing or malformed is `measured.state: could-not-measure` with the
 reason, and its kinds' `measured` and `past_limit` are null, not 0 or `[]` (a kind with no limit row is a frozen kind: every row measured is past its limit, so `past_limit` lists them all; `ce` is held to the coupling measure's `new-package-ce` limit row).
 `frozen` is every baseline row of the kind, `exceptions` every exception-table row; `past_limit` every measured row above the
-kind's limit, held by the baseline or an exception or not (a gate's violations are `past_limit` rows neither holds, or rows past
-their frozen value).
+kind's limit INSIDE the gate's held scope, held by the baseline or an exception or not (a gate's violations are `past_limit` rows neither holds, or rows past
+their frozen value). A file-level language registered with `held-prefix` / `held-contains` / `held-suffix` reads files it does not hold (its tests):
+their rows past the limit are `reported_not_held` (null when unmeasured; [] where the gate holds every row it reads), never in `past_limit`, so never remaining, and
+shown on the page as their own figure. `kept_by_family` is, for a family component kind (`family-bypass`, `family-clones`, `family-concepts`, `family-drift`,
+`family-over-limit`), the family roots a kept `family` exception row keeps (`family_rows.left_to_table`, the gate's own rule: while the family's score is within
+the row's limit); [] for any other kind.
 
 A consumer's CI adds one step after its gate step (`if: always()`, so a refused gate still reports what it measured):
 
@@ -541,7 +545,7 @@ A gate that needs a base commit (for example the Python strict-files rule, which
 
 ## The web page (`web/`, `bin/ratchets-web-install`)
 
-A page with one tab per project. Its first section, "per kind", shows for every ratchet kind first REMAINING (rows past the limit that no exception table keeps; frozen rows count: what is still unaddressed; from the CI results' `past_limit`, "not measured" where CI could not tell or ran no gate for the kind, never 0), then two counts side by side, never added together: FROZEN (rows a
+A page with one tab per project. Its first section, "per kind", shows for every ratchet kind first REMAINING (rows past the limit that no exception table keeps; frozen rows count: what is still unaddressed; from the CI results' `past_limit`, held rows only, with a kept `family` row keeping its component kinds; beside it "reported, not held": rows past the limit outside the gate's held scope, from `reported_not_held`, never in REMAINING; "not measured" where CI could not tell or ran no gate for the kind, never 0), then two counts side by side, never added together: FROZEN (rows a
 baseline holds: grandfathered past a limit, the ratchet only lets them fall; a baseline row at or under its kind's limit is a guard row, listed as held at or under the limit and not counted; a kind with no limit row is a frozen kind, every row counts) and EXCEPTIONS (rows an exception table keeps on purpose,
 each with a reason), each now, a day ago and a week ago (the last commit of the main branch at or before that time; a past value shows
 only where it differs, a rise in red and a fall in green). Each kind row opens into its programming languages (never "unknown" for a registered table: see "A row's language" below), and a per-language table (each language opening into its kinds; folded at exactly 0 remaining) follows. Each count links to its row list; a key held both ways is counted in both and
@@ -640,6 +644,14 @@ aggregate, an older run's directory beside a newer) the newest report by modific
 `-exceptions`, `-trailer`, `-skip` for `uncovered` and `mutants`.
 
 ## Changelog
+### v0.47.0
+
+- BREAKING: none (a displayed figure changes; additive schema). Results artifact version 3: `past_limit` counts only rows inside the gate's held scope
+  (`held-prefix` / `held-contains` / `held-suffix` of a file-level `quality-language`); rows past the limit outside it are the new `reported_not_held` list
+  per kind, shown on the page as "reported, not held" beside REMAINING and never in it (README already said such rows are reported, never gated). A kept
+  `family` exception row now keeps its component kinds' rows in REMAINING too (new `kept_by_family`, computed by the gate's `family_rows.left_to_table`;
+  the page's committed-table derivation applies the same rule). Versions 1 and 2 are still read (no `reported_not_held`: none; no `kept_by_family`: every
+  root a `family` exception row names). JS/TS held scopes (areas file) and Python markers are not read by the artifact: only file-level languages.
 ### v0.46.2
 
 - BREAKING: none (a rule counts fewer rows). `loop-query` no longer counts a repository call in a loop over a visibly single value (`Option`, `Some`,
