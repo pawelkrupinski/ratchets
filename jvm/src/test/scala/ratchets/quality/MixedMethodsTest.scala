@@ -281,6 +281,39 @@ class MixedMethodsTest extends AnyFlatSpec with Matchers {
     MixedMethods.clockReads(measured, Seq(23, 24).map(site)) shouldBe empty
   }
 
+  it should "root an implementation's own chain when its only caller's call dispatches among implementations" in {
+    // a consumer, 2026-12-25: after v0.52.0 dropped the polymorphic edge, `open`'s two reads became a row of its own.
+    // Not a double count: the caller's row no longer holds them, so they are charged at `open` alone; the row moved.
+    val path = "worker/src/main/scala/a/Stream.scala"
+    val text =
+      """package a
+        |
+        |final class Stream(clock: java.time.Clock, port: Port) {
+        |  def changeReopen(): Unit = {
+        |    stamp()
+        |    port.open()
+        |  }
+        |  def open(): Unit = {
+        |    stamp()
+        |    queued()
+        |  }
+        |  def stamp(): java.time.Instant = clock.instant()
+        |  def queued(): java.time.Instant = clock.instant()
+        |}
+        |""".stripMargin
+    def reads(dispatch: MixedSite.Dispatch) = Seq(
+      MixedSite(path, 5, "a.Stream#changeReopen", "a.Stream#stamp -> java.time.Clock#instant"),
+      MixedSite(path, 6, "a.Stream#changeReopen", "a.Stream#open -> a.Stream#stamp -> java.time.Clock#instant", dispatch = dispatch),
+      MixedSite(path, 9, "a.Stream#open", "a.Stream#stamp -> java.time.Clock#instant"),
+      MixedSite(path, 10, "a.Stream#open", "a.Stream#queued -> java.time.Clock#instant"),
+      MixedSite(path, 12, "a.Stream#stamp", "java.time.Clock#instant"),
+      MixedSite(path, 13, "a.Stream#queued", "java.time.Clock#instant")
+    )
+    val measured = QualityReport.measure(Seq(QualityReport.SourceFile(path, text)))
+    MixedMethods.clockReads(measured, reads(MixedSite.Dispatch.Single)) shouldBe Seq(s"$path:Stream.changeReopen" -> 2)
+    MixedMethods.clockReads(measured, reads(MixedSite.Dispatch.Polymorphic)) shouldBe Seq(s"$path:Stream.open" -> 2)
+  }
+
   /** The repeated-read shapes: a source whose lines marked `// <name>` hold the reads of a repository's `find` or
     * `list`.
     */
