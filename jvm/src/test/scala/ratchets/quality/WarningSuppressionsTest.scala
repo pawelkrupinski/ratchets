@@ -39,7 +39,7 @@ class WarningSuppressionsTest extends AnyWordSpec with Matchers {
         "limit\tsuppress-warnings\t0",
         "suppress-warnings\tB.scala\t2"
       )
-      WarningSuppressions.explained(hits).head should (include("B.scala:2") and include("scala-warnings-exceptions table"))
+      WarningSuppressions.explained(hits).head should (include("B.scala:2") and include("scala-warnings-exceptions table") and include("suppress-warnings-exceptions table"))
     }
   }
 }

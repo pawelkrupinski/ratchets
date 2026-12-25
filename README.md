@@ -126,6 +126,7 @@ Everything repository-specific is a row of the consumer's `ratchets.tsv` at its 
                   python-extra-rows | python-strict-files | pyright-python-env      <command>   opt-in commands, off by default: more quality rows
                   (a consumer's families), files held with no row past a limit, the directory of the python3 pyright resolves imports through
                   scala-warnings-files | scala-warnings-baseline | scala-warnings-trailer | scala-warnings-exceptions      the Scala warnings gate (below)
+                  suppress-warnings-exceptions      the second exception table of the JVM quality rows, `suppress-warnings` rows alone (below)
     trailer       <Key>  <what it admits>          (beside Coupling, Complexity, Duplication, Length, Typing, Design, Naming)
     plumbing      <path prefix>  <why>
     table         <path>  trailers=Design:k1,k2;kinds=..;limited=yes|no;reason=specific|data-table;key.<kind>=<form>;only-keys.<kind>=..
@@ -472,7 +473,19 @@ annotation, bare or qualified (`@scala.annotation.nowarn`), on a class, a def, a
 2026-12-25: `@SuppressWarnings` is refused outright). A comment, a string and the `import scala.annotation.nowarn` never count. `@nowarn` is the
 same kind, not its own: it silences the same thing, a compiler warning at its site, so one row holds both and one table answers for both.
 Java sources are not read (the rules parse Scala with scalameta). Each `--explain` line names the remedy: fix the warning, or keep it as a dated
-row, with its reason, of the `scala-warnings-exceptions` table (above), the only way to keep one.
+row, with its reason, of the `scala-warnings-exceptions` table (above), or, for an annotation a fatal-warnings compile needs, of the
+`suppress-warnings-exceptions` table (next paragraph).
+
+`suppress-warnings-exceptions` (default none) names a second exception table of the JVM quality rows, for this kind alone. Some annotations
+silence a warning that the consumer's `-Werror` turns into a main-compile error, so neither removing them nor `scala-warnings-exceptions`
+(whose rows its Lint compile counts) can cover them: a deliberate catch of `Throwable` (`@nowarn("id=E235")`), unused imports in a
+compatibility copy that must import both an old and a new package. Register it with a `table` row (`trailers=Design:suppress-warnings;limited=yes`,
+and `key.suppress-warnings=source`), a `table-language` row and the `setting` row; `drift-exempt` it if the baselines directory holds it. A row is
+`suppress-warnings<TAB><file><TAB><added YYYY-MM-DD><TAB><why><TAB><limit>`, the limit the file's annotation count. More annotations than the
+limit is refused, fewer is stale until the limit is lowered, none left until the row is struck; the why is linted like every table's (role-led,
+specific, no generic phrase) by `tables check`, and the rows are listed in the weekly table report with the other tables'. Use it only for an
+annotation a fatal-warnings compile needs; anything else is fixed, or goes to `scala-warnings-exceptions`. A file the baseline and this table both
+hold is refused (frozen or exempted, never both).
 
 Migration: the kind is new rows of `quality_ratchet`, so the first `update` after the bump freezes every annotation the sources hold today (rows
 can rise on that first update only); then cut them, each by fixing the warning or by a reviewed row of the warnings exceptions table.
@@ -695,6 +708,14 @@ aggregate, an older run's directory beside a newer) the newest report by modific
 `-exceptions`, `-trailer`, `-skip` for `uncovered` and `mutants`.
 
 ## Changelog
+### v0.56.0
+
+- BREAKING: none (additive). New setting `suppress-warnings-exceptions` (default none): a second exception table of the JVM quality rows
+  for the `suppress-warnings` kind alone (`<kind> <file> <added> <why> <limit>`, the limit the file's annotation count), for the annotations a
+  fatal-warnings compile needs (a deliberate `Throwable` catch, unused imports of a compatibility copy). The engine reads several tables
+  (`Spec.exceptions` joined by `:`, as the results artifact already named them); past a row's limit is refused, below it stale, a missing file
+  stale, the why linted by `tables check`. No consumer's rows or verdicts move until it sets the setting.
+
 ### v0.55.1
 
 The specs and their fixtures now compile under the same strict flags as the main sources (`consumerStrictness`), because a consumer compiles them too. A v0.55.0 fixture had an unused parameter that the library's own build let through, and it failed a consumer's `-Werror` test compile. Rows don't change.

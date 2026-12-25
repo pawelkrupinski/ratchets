@@ -100,6 +100,87 @@ class Exceptions(JvmGate):
         self.assertIn("a.scala:A.run", out)
 
 
+SUPPRESS_EXCEPTIONS = "quality/suppress-warnings-exceptions.tsv"
+SUPPRESS_REGISTRY = (REGISTRY + f"setting\tsuppress-warnings-exceptions\t{SUPPRESS_EXCEPTIONS}\n"
+                     f"table\t{SUPPRESS_EXCEPTIONS}\ttrailers=Design:suppress-warnings;limited=yes;key.suppress-warnings=source\n")
+SUPPRESS_WHY = "compat copy: imports the old and the new package at once, so -Werror turns the unused one into a main-compile error"
+SUPPRESS_LIMITS = LIMITS + "limit\tsuppress-warnings\t0\n"
+
+
+def suppress_row(why: str = SUPPRESS_WHY, limit: int = 2) -> str:
+    return f"suppress-warnings\ta/Compat.scala\t2026-12-25\t{why}\t{limit}\n"
+
+
+class SuppressWarningsExceptions(JvmGate):
+    """The second table of the quality rows, `suppress-warnings-exceptions`: an annotation a fatal-warnings compile needs, held to the file's count."""
+    GENERAL = "cognitive\ta.scala:A.run\t14\n"
+    COMPAT = "suppress-warnings\ta/Compat.scala\t2\n"
+
+    def kept(self, table: str = "") -> None:
+        """Both tables committed over a measure at both limits, recorded: the baseline holds neither kept key."""
+        self.commit({"ratchets.tsv": SUPPRESS_REGISTRY, EXCEPTIONS: KEPT, SUPPRESS_EXCEPTIONS: table or suppress_row(),
+                     QUALITY_ROWS: SUPPRESS_LIMITS + self.GENERAL + self.COMPAT, COUPLING_ROWS: COUPLING_LIMITS}, "kept")
+        self.assertEqual(0, self.gate("update")[0])
+        self.commit({QUALITY: self.baseline(QUALITY), COUPLING: self.baseline(COUPLING)}, "baselines")
+
+    def measure(self, rows: str) -> Tuple[int, str]:
+        self.commit({QUALITY_ROWS: SUPPRESS_LIMITS + rows}, "measure")
+        return self.gate("check")
+
+    def tables(self) -> Tuple[int, str]:
+        done = self.run_python("-m", "ratchets.tables", "check", "--table", SUPPRESS_EXCEPTIONS)
+        return done.returncode, done.stdout + done.stderr
+
+    def test_a_file_within_its_limit_is_kept_and_never_reaches_the_baseline(self) -> None:
+        self.kept()
+        self.assertNotIn("a/Compat.scala", self.baseline(QUALITY))
+        code, out = self.gate("check")
+        self.assertEqual(0, code, out)
+
+    def test_a_file_above_its_limit_is_refused(self) -> None:
+        self.kept()
+        code, out = self.measure(self.GENERAL + "suppress-warnings\ta/Compat.scala\t3\n")
+        self.assertEqual(1, code, out)
+        self.assertIn("suppress-warnings a/Compat.scala: 3, past its exemption's limit 2", out)
+
+    def test_a_file_below_its_limit_is_stale_until_the_limit_is_lowered(self) -> None:
+        self.kept()
+        code, out = self.measure(self.GENERAL + "suppress-warnings\ta/Compat.scala\t1\n")
+        self.assertEqual(1, code, out)
+        self.assertIn("suppress-warnings a/Compat.scala: fell to 1, below its exemption's limit 2", out)
+
+    def test_a_file_the_measure_no_longer_holds_is_stale_until_its_row_is_struck(self) -> None:
+        self.kept()
+        code, out = self.measure(self.GENERAL)
+        self.assertEqual(1, code, out)
+        self.assertIn("suppress-warnings a/Compat.scala: within its rule now (or gone): strike its exemption", out)
+
+    def test_the_general_table_still_holds_its_own_rows_beside_it(self) -> None:
+        self.kept()
+        code, out = self.measure("cognitive\ta.scala:A.run\t15\n" + self.COMPAT)
+        self.assertEqual(1, code, out)
+        self.assertIn("cognitive a.scala:A.run: 15, past its exemption's limit 14", out)
+        self.assertNotIn("suppress-warnings a/Compat.scala:", out)
+
+    def test_a_key_both_the_baseline_and_the_table_hold_is_refused(self) -> None:
+        self.kept()
+        self.commit({QUALITY: self.baseline(QUALITY) + self.COMPAT}, "both")
+        code, out = self.gate("check")
+        self.assertEqual(1, code, out)
+        self.assertIn("jvm-quality.tsv and quality/suppress-warnings-exceptions.tsv both hold suppress-warnings a/Compat.scala", out)
+
+    def test_a_generic_why_is_refused_by_the_tables_check(self) -> None:
+        self.kept(suppress_row("compat copy: the annotation is needed for now"))
+        code, out = self.tables()
+        self.assertEqual(1, code, out)
+        self.assertIn("`needed` is generic", out)
+
+    def test_a_specific_why_passes_the_tables_check(self) -> None:
+        self.kept()
+        code, out = self.tables()
+        self.assertEqual(0, code, out)
+
+
 class NoMeasure(JvmGate):
     def test_missing_rows_are_could_not_measure(self) -> None:
         self.commit({"ratchets.tsv": FLOORS, "README": "x\n"}, "no rows")

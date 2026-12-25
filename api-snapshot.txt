@@ -1036,6 +1036,7 @@ py baseline_ratchet.carried(key: 'str', value: 'float', before: 'Rows1', after: 
 py baseline_ratchet.check(spec: 'Spec', measured: 'Rows', ranges: 'List[str]', checkout: 'Checkout') -> 'bool'
 py baseline_ratchet.commit_split_refusals(spec: 'Spec', sha: 'str', values: 'List[str]', renames: 'Follows', repo: 'tool_git.GitRepo') -> 'List[str]'
 py baseline_ratchet.excepted_split(spec: 'Spec', current: 'Rows', table: 'str') -> 'Tuple[Rows, List[str]]'
+py baseline_ratchet.exception_tables(spec: 'Spec') -> 'List[str]'
 py baseline_ratchet.exception_text(spec: 'Spec', files: 'Files') -> 'str'
 py baseline_ratchet.fallen_rows(base: 'Mapping[str, N]', now: 'Mapping[str, N]') -> 'List[Tuple[str, N, Optional[N]]]'
 py baseline_ratchet.falls(spec: 'Spec', current: 'Rows', baseline: 'Rows') -> 'List[str]'

@@ -29,8 +29,10 @@ quality-language	js	baseline=quality/js-quality-baseline.tsv;areas=web/ratchet-a
 floor	quality/baselines/jvm-quality.tsv:sources	40
 floor	quality/baselines/jvm-quality.tsv:methods	800
 setting	jvm-quality-exceptions	quality/jvm-exceptions.tsv
+setting	suppress-warnings-exceptions	quality/suppress-warnings-exceptions.tsv
 setting	jvm-coupling-exceptions	quality/baselines/coupling-exemptions.tsv
 table	quality/jvm-exceptions.tsv	trailers=Complexity:cognitive,cyclomatic,inner-defs|Length:method-lines,file-lines|Duplication:test-clone-lines,copies|Design:value-class-lambda,effect,mixed,parameters,repeat-reads,boolean-parameter,string-id,swallowed-error,partial-call,catch-all,impl-suffix,magic-duration,println,await-unsafe,raw-sql,pool-creation,loop-query,default-collaborator,default-boolean;limited=yes;distinct=yes
+table	quality/suppress-warnings-exceptions.tsv	trailers=Design:suppress-warnings;limited=yes;distinct=yes;key.suppress-warnings=source
 # What each registered table holds (table_languages.py): the web page reads these, `tables languages` refuses a table with none.
 table-language	quality/design-baseline.tsv	Python
 table-language	quality/design-exemptions.tsv	Python
@@ -42,6 +44,7 @@ table-language	quality/js-quality-baseline.tsv	JavaScript
 table-language	quality/baselines/jvm-quality.tsv	JVM
 table-language	quality/baselines/jvm-coupling.tsv	JVM
 table-language	quality/jvm-exceptions.tsv	JVM
+table-language	quality/suppress-warnings-exceptions.tsv	JVM
 # The concept duplication gate (ratchets.concept_gate): one concept written twice with other names or literals, in the library's own
 # Python, JS and Scala (target/self/concept-units.json, written by `sbt measureSelf`). Each language's total only falls; no trailer admits a rise.
 setting	concept-baseline	quality/concept-baseline.tsv
