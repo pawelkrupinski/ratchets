@@ -39,6 +39,7 @@ limit	println	0
 limit	raw-sql	0
 limit	repeat-reads	1
 limit	string-id	0
+limit	suppress-warnings	0
 limit	swallowed-error	0
 limit	test-clone-lines	0
 limit	test-clone-tokens	50
