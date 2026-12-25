@@ -142,6 +142,28 @@ class Schema(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "want name="):
             results.parse_gate("name=q,rows=r.tsv")
 
+    def test_the_gate_argument_takes_several_exception_tables(self) -> None:
+        gate = results.parse_gate("name=q,baseline=b.tsv,exceptions=a.tsv:b.tsv")
+        self.assertEqual("a.tsv:b.tsv", gate.exceptions)
+
+    def test_several_exception_tables_are_one_list_and_a_key_both_keep_counts_once(self) -> None:
+        files = jvm_checkout()
+        files.write_text("quality/more.tsv", f"cognitive\texample.Other\t2026-12-02\t{WHY}\nfamily\texample.Billing\t2026-12-02\t{WHY}\t3\n")
+        kept_by_first = keys_of(results.exception_rows(files.read_text(EXCEPTIONS))["cognitive"])
+        self.assertTrue(kept_by_first)
+        files.write_text("quality/more.tsv", files.read_text("quality/more.tsv") + f"cognitive\t{kept_by_first[0]}\t2026-12-03\tsecond table\n")
+        gate = results.gate_result(results.Gate("complexity", COMPLEXITY, "target/quality/rows.tsv", f"{EXCEPTIONS}:quality/more.tsv"), files)
+        self.assertEqual("read", gate["exceptions"]["state"])
+        self.assertEqual(["cognitive", "family"], sorted(gate["exceptions"]["rows"]))
+        cognitive = gate["kinds"]["cognitive"]["exceptions"]
+        self.assertEqual(sorted(kept_by_first + ["example.Other"]), keys_of(cognitive))
+        self.assertNotIn("second table", [row["why"] for row in cognitive])
+
+    def test_a_missing_second_table_is_could_not_measure_naming_it(self) -> None:
+        gate = results.gate_result(results.Gate("complexity", COMPLEXITY, None, f"{EXCEPTIONS}:quality/none.tsv"), jvm_checkout())
+        self.assertEqual("could-not-measure", gate["exceptions"]["state"])
+        self.assertIn("quality/none.tsv", gate["exceptions"]["reason"])
+
     def test_the_version_is_the_changelogs_newest(self) -> None:
         with open(os.path.join(ROOT, "README.md"), encoding="utf-8") as handle:
             newest = api_guard.newest_version(handle.read())
