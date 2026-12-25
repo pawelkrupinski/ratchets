@@ -48,7 +48,7 @@ jvm ratchets.bytecode.ClassReferences.HandedTo.of(indys: Seq[(Int, String, Int)]
 jvm ratchets.bytecode.ClassReferences.LineBranches case class
 jvm ratchets.bytecode.ClassReferences.LineBranches.<init>(line: Int, branches: Int)
 jvm ratchets.bytecode.ClassReferences.Method case class
-jvm ratchets.bytecode.ClassReferences.Method.<init>(name: String, descriptor: String, isPrivate: Boolean, uses: Set[String], calls: Set[String], flags: Int = _, branches: Seq[LineBranches] = _, sites: Seq[(String, Int)] = _, thunks: Seq[String] = _, tasks: Seq[String] = _, operands: Map[(String, Int), String] = _, handedTo: Map[String, String] = _, stored: Seq[String] = _, lambdaTypes: Map[String, String] = _)
+jvm ratchets.bytecode.ClassReferences.Method.<init>(name: String, descriptor: String, isPrivate: Boolean, uses: Set[String], calls: Set[String], flags: Int = _, branches: Seq[LineBranches] = _, sites: Seq[(String, Int)] = _, thunks: Seq[String] = _, tasks: Seq[String] = _, operands: Map[(String, Int), String] = _, handedTo: Map[String, String] = _, stored: Seq[String] = _, lambdaTypes: Map[String, String] = _, siteDescriptors: Map[(String, Int), Set[String]] = _)
 jvm ratchets.bytecode.ClassReferences.Method.lines: (Int, Int)
 jvm ratchets.bytecode.ClassReferences.Method.withoutBody: Method
 jvm ratchets.bytecode.ClassReferences.Operands object
@@ -384,6 +384,10 @@ jvm ratchets.bytecode.MixedEffects.Construction case class
 jvm ratchets.bytecode.MixedEffects.Construction.<init>(typeName: String, path: String, line: Int, method: String, reaches: String)
 jvm ratchets.bytecode.MixedEffects.Construction.row: String
 jvm ratchets.bytecode.MixedEffects.Constructors: Set[String]
+jvm ratchets.bytecode.MixedEffects.Dispatch enum
+jvm ratchets.bytecode.MixedEffects.Dispatch.<init>
+jvm ratchets.bytecode.MixedEffects.Dispatch.Polymorphic case
+jvm ratchets.bytecode.MixedEffects.Dispatch.Single case
 jvm ratchets.bytecode.MixedEffects.EntryRole enum
 jvm ratchets.bytecode.MixedEffects.EntryRole.<init>
 jvm ratchets.bytecode.MixedEffects.EntryRole.Plain case
@@ -400,7 +404,7 @@ jvm ratchets.bytecode.MixedEffects.Rules.parse(lines: Seq[String]): Rules
 jvm ratchets.bytecode.MixedEffects.Rules.routeBuilders: Seq[String]
 jvm ratchets.bytecode.MixedEffects.Serving: String
 jvm ratchets.bytecode.MixedEffects.Site case class
-jvm ratchets.bytecode.MixedEffects.Site.<init>(path: String, line: Int, method: String, reaches: String, entry: String = _, entryRole: EntryRole = _, task: String = _, operands: String = _)
+jvm ratchets.bytecode.MixedEffects.Site.<init>(path: String, line: Int, method: String, reaches: String, entry: String = _, entryRole: EntryRole = _, task: String = _, operands: String = _, dispatch: Dispatch = _, callee: String = _)
 jvm ratchets.bytecode.MixedEffects.Site.row: String
 jvm ratchets.bytecode.MixedEffects.SiteRule enum
 jvm ratchets.bytecode.MixedEffects.SiteRule.<init>(val name: String)
@@ -776,7 +780,12 @@ jvm ratchets.quality.MixedMethods.shortened(reaches: String): String
 jvm ratchets.quality.MixedMethods.sites(lines: Seq[String]): Seq[MixedSite]
 jvm ratchets.quality.MixedMethods.threshold(designRules: Seq[String]): Int
 jvm ratchets.quality.MixedSite case class
-jvm ratchets.quality.MixedSite.<init>(path: String, line: Int, method: String, reaches: String, entry: String = _, stamping: Boolean = _, task: String = _, operands: String = _)
+jvm ratchets.quality.MixedSite object
+jvm ratchets.quality.MixedSite.<init>(path: String, line: Int, method: String, reaches: String, entry: String = _, stamping: Boolean = _, task: String = _, operands: String = _, dispatch: MixedSite.Dispatch = _, callee: String = _)
+jvm ratchets.quality.MixedSite.Dispatch enum
+jvm ratchets.quality.MixedSite.Dispatch.<init>
+jvm ratchets.quality.MixedSite.Dispatch.Polymorphic case
+jvm ratchets.quality.MixedSite.Dispatch.Single case
 jvm ratchets.quality.OptionalBooleans object
 jvm ratchets.quality.OptionalBooleans.explained(hits: Seq[Hit]): Seq[String]
 jvm ratchets.quality.OptionalBooleans.of(sources: Seq[(String, String)]): Seq[Hit]

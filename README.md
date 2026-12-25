@@ -682,6 +682,20 @@ aggregate, an older run's directory beside a newer) the newest report by modific
 `-exceptions`, `-trailer`, `-skip` for `uncovered` and `mutants`.
 
 ## Changelog
+### v0.52.0
+
+- BREAKING: Scala `clock-reads` and `repeat-reads` rows can fall (no rise); the effect sites file gains two columns (`polymorphic`,
+  the callee overload's `path:line`), read as empty from an older file. `update` records the falls.
+- Fix: a call dispatching among two or more PRODUCTION implementations (a port, or a type parameter bounded by one) put ONE
+  implementation's reads in the caller's chain: the effect index follows the first implementation reaching IO, so a generic store
+  calling `codec.encode` charged one codec's clock read to every chain using the store, whichever codec it was built with (a
+  consumer, 2026-12-25: 3 -> 37 clock-reads rows after v0.51.0). Such a call now links no implementation; a call through a port
+  with ONE production implementation still reaches its reads (v0.51.0's "follows one of them" is withdrawn). The `mixed` measure's
+  sites are unchanged.
+- Fix: two overloads of one name (`round()`, `round(step)`) were one callee: a call of either reached both methods' reads. A call
+  now reaches the overload its descriptor names (bridges resolved by arity); chain frames and row keys stay the measured methods'
+  (`Owner.round`, `Owner.round#2`), already one per overload. Two overloads called on one line are two sites.
+
 ### v0.51.1
 
 - BREAKING: none (patch: false positives removed). Scala `default-collaborator` no longer counts a default that is no call and whose last

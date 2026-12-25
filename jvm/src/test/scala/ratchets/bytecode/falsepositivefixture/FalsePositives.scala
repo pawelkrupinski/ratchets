@@ -111,3 +111,53 @@ object Built {
     case _ => root
   }
 }
+
+/** A call through a port the caller was handed runs the implementation it was handed: when the port has two production
+  * implementations (here a type parameter bounded by it), one implementation's clock read is none of the caller's chain;
+  * when it has one, its read is -- as is a trait's own method that every class mixing it in runs.
+  */
+trait FixtureCodec {
+  def encode(value: String): String
+}
+final class PlainCodec extends FixtureCodec {
+  def encode(value: String): String = value.trim
+}
+final class StampingCodec(clock: Clock) extends FixtureCodec {
+  def encode(value: String): String = s"$value@${clock.instant()}"
+}
+final class GenericStore[C <: FixtureCodec](codec: C, root: Path) {
+  def put(value: String): Unit = { Files.writeString(root, codec.encode(value)); () }
+}
+trait FixtureTicker {
+  def stamp(label: String): String
+}
+final class ClockTicker(clock: Clock) extends FixtureTicker {
+  def stamp(label: String): String = s"$label@${clock.instant()}"
+}
+trait FixtureStamps {
+  def clock: Clock
+  def stampedAt(label: String): String = s"$label@${clock.instant()}"
+}
+final class LeftStamps(val clock: Clock) extends FixtureStamps
+final class RightStamps(val clock: Clock) extends FixtureStamps
+object Dispatching {
+  def stored(store: GenericStore[PlainCodec], clock: Clock): Unit = { // must not count: clock-reads
+    store.put(clock.instant().toString)
+  }
+  def stamped(ticker: FixtureTicker, clock: Clock): String = { // must count: clock-reads
+    ticker.stamp(clock.instant().toString)
+  }
+  def mixedIn(stamps: FixtureStamps, clock: Clock): String = { // must count: clock-reads
+    stamps.stampedAt(clock.instant().toString)
+  }
+}
+
+/** Two overloads are two methods: a call of one reaches its reads alone, never its namesake's. */
+final class Rounder(clock: Clock) {
+  def round(): Long = clock.millis() / 1000
+  def round(step: Long): Long = clock.millis() / step
+}
+object Rounding {
+  def once(rounder: Rounder): Long = rounder.round(60L) // must not count: clock-reads
+  def both(rounder: Rounder): Long = rounder.round() + rounder.round(60L) // must count: clock-reads
+}
