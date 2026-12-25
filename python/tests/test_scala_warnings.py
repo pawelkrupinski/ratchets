@@ -7,6 +7,7 @@ is exit 2."""
 from __future__ import annotations
 
 import contextlib
+import dataclasses
 import io
 import os
 import unittest
@@ -211,11 +212,10 @@ class Exceptions(WarningsGate):
 
     def test_the_run_records_the_exception_table_for_the_results_artifact(self) -> None:
         self.keep()
-        out_dir = os.path.join(self.repo, "results")
-        os.environ["RATCHETS_RESULTS_DIR"] = out_dir
-        self.addCleanup(os.environ.pop, "RATCHETS_RESULTS_DIR", None)
+        _, git, checkout = entered_checkout(self.repo)
+        args = scala_warnings.gate_run.arguments(None, ["check"], tuple(scala_warnings.COMMANDS), False)
         with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
-            self.assertEqual(0, scala_warnings.main(["update", "--root", self.repo]))
+            self.assertEqual(0, scala_warnings.ratchet_of_gate(git, dataclasses.replace(checkout, results=os.path.join(self.repo, "results")), args))
         self.assertIn(f"exceptions={EXCEPTIONS}", self.text(os.path.join("results", BASELINE)).splitlines()[0])
 
     def test_without_the_row_the_same_warning_is_frozen(self) -> None:
