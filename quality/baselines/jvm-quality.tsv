@@ -11,6 +11,8 @@ limit	clone-tokens	50
 limit	cognitive	10
 limit	copies	0
 limit	cyclomatic	10
+limit	default-boolean	0
+limit	default-collaborator	0
 limit	effect	0
 limit	family	20
 limit	family-bypass	0
