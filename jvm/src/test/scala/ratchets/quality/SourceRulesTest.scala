@@ -216,7 +216,12 @@ class SourceRulesTest extends AnyWordSpec with Matchers {
         "id: UUID = UUID.randomUUID()",
         "source: Source = new Source(1)",
         "scheduler: Scheduler = defaultScheduler",
-        "random: Random = new Random(1)"
+        "random: Random = new Random(1)",
+        "http: Client = Clients.HttpClient",
+        "client: Thing = PaymentClient.default()",
+        "client: Thing = PaymentClient.live()",
+        "client: Thing = PaymentClient.live(config).get",
+        "client: Thing = PaymentClient"
       )
       shapes.foreach(p => withClue(p)(kind("default-collaborator", s"def f($p) = 1") should have size 1))
       kind("default-collaborator", "class C(val clock: Clock = Clock.systemUTC())") should have size 1
@@ -235,7 +240,11 @@ class SourceRulesTest extends AnyWordSpec with Matchers {
         "money: Money = Money(1, EUR)",
         "buffer: ArrayBuffer[Int] = new ArrayBuffer[Int]()",
         "zero: Duration = Duration.Zero",
-        "retry: Boolean = false"
+        "retry: Boolean = false",
+        "path: String = PaymentClient.DefaultPath",
+        "kind: Programme = ShopClient.Programme",
+        "kind: Programme = Shop.Client.Programme",
+        "limit: Int = ShopService.MaxItems"
       )
       shapes.foreach(p => withClue(p)(kind("default-collaborator", s"def f($p) = 1") shouldBe empty))
       kind("default-collaborator", "def f(clock: Clock) = 1") shouldBe empty

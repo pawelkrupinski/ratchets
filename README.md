@@ -452,10 +452,17 @@ default is a smell; a data default such as a JSON field's `= None` is fine). Not
 (`timeout: FiniteDuration = DefaultTimeout`), `Seq.empty`-like values, a case class's `apply` (`Money(1, EUR)`), and a pure value
 (`codec: Codec = Codec.UTF8`, `Duration.Zero`: no role name, so it is data). It is a heuristic over names: a domain case class named like a
 role (a `Client` entity, a `Store` value) is a false positive (a row of the consumer's exception table), and a default behind a name that
-carries no role (`= defaultThing` of a parameter typed `Thing`) is not seen. To move from WartRemover: drop `Wart.DefaultArguments` from
+carries no role (`= defaultThing` of a parameter typed `Thing`) is not seen. A default that is no call is judged by its last name alone: a
+constant or enum case selected off a role-named object (`path: String = PaymentClient.DefaultPath`, `kind: Programme = ShopClient.Programme`) is
+data, while `Clients.HttpClient` (a role-named member) and any call (`PaymentClient.default()`) still count. To move from WartRemover: drop `Wart.DefaultArguments` from
 `wartremoverWarnings` and re-run `Lint/ratchetsWarnings`; `scala_warnings check` then exits 1 with the old `wart-default-arguments` rows as
 falls to record (its `limit` row stays, so the kind simply has no rows), and `python3 -m ratchets.scala_warnings update` drops them. The two new kinds
-are new rows of `quality_ratchet`: its first `update` after the bump freezes today's sites, and they only fall.
+are new rows of `quality_ratchet`: its first `update` after the bump freezes today's sites, and they only fall. A kind new to an existing
+baseline (the two `limit` rows and its first rows in one `update`) needs no trailer and no separate baseline file: a kind the old baseline held
+no `limit` row of is opted in by the change that adds one (v0.51.1; before it, `update` refused "newkind a.scala raised <=0 -> 2").
+**scalac reports one warning per source position**, so dropping `Wart.Null` / `Wart.DefaultArguments` can UNMASK another wart at the same
+site (`Wart.Var`, `Wart.Any`) that the dropped one was hiding: the first `ratchetsWarnings` run after the drop may show new rows. Freeze them
+in the same commit (`scala_warnings update`) rather than finding them one push later.
 
 `await-unsafe` leaves out the sources the effect rules table (`quality/baselines/effect-rules.tsv`) declares adapters: its `adapter` and
 `repository` globs, the same ones `mixed` and `effect` already skip. A synchronous adapter over an async driver is the sanctioned blocking
@@ -675,6 +682,18 @@ aggregate, an older run's directory beside a newer) the newest report by modific
 `-exceptions`, `-trailer`, `-skip` for `uncovered` and `mutants`.
 
 ## Changelog
+### v0.51.1
+
+- BREAKING: none (patch: false positives removed). Scala `default-collaborator` no longer counts a default that is no call and whose last
+  name carries no role: a constant or enum case selected off a role-named object (`path: String = PaymentClient.DefaultPath`,
+  `kind: Programme = ShopClient.Programme`). A role-named member (`Clients.HttpClient`) and every call still count. Rows fall; `update`
+  records the fall.
+- Fix: a kind new to a baseline (a bump adding the two default kinds) was refused by `update` and the push gate as a rise ("raised <=0 -> N"),
+  so a consumer needed a separate baseline file. A kind the old baseline held no `limit` row of, and the new one does, is now opted in: its
+  `limit` row and first rows are recorded together, then they only fall.
+- Docs: README notes that dropping `Wart.Null` / `Wart.DefaultArguments` can unmask `Var` / `Any` warnings at the same sites (scalac reports one
+  warning per position): freeze them in the same commit.
+
 ### v0.51.0
 
 - BREAKING: Scala `repeat-reads` and `clock-reads` rows move (no schema change). A call chain's call graph was built from the reads only,
