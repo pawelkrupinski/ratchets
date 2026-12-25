@@ -120,13 +120,13 @@ class Schema(unittest.TestCase):
     def test_round_trip(self) -> None:
         document = results.results([complexity_gate()], jvm_checkout(), "a" * 40)
         self.assertEqual(document, results.load(results.dumps(document)))
-        self.assertEqual(("ratchets-results", 2, VERSION), (document["schema"], document["version"], document["library"]))
+        self.assertEqual(("ratchets-results", 3, VERSION), (document["schema"], document["version"], document["library"]))
         self.assertEqual([[]], [gate["languages"] for gate in document["gates"]], "a registry that declares nothing says nothing")
 
     def test_another_version_is_refused(self) -> None:
         document = results.results([], Files.in_memory(), None)
-        document["version"] = 3
-        with self.assertRaisesRegex(ValueError, "version 3"):
+        document["version"] = 4
+        with self.assertRaisesRegex(ValueError, "version 4"):
             results.load(json.dumps(document))
 
     def test_version_one_is_still_read_and_a_gate_carries_its_tables_languages(self) -> None:
@@ -168,6 +168,63 @@ class Schema(unittest.TestCase):
         with open(os.path.join(ROOT, "README.md"), encoding="utf-8") as handle:
             newest = api_guard.newest_version(handle.read())
         self.assertEqual(".".join(map(str, newest or ())), VERSION)
+
+
+SWIFT_BASELINE = "quality/swift-quality-baseline.tsv"
+SWIFT_REGISTRY = f"quality-language\tswift\tbaseline={SWIFT_BASELINE};source-prefix=ios/;held-prefix=ios/App/\n"
+FAMILY_ROOT = "pkg/ledger.py:Ledger"
+
+
+def swift_files() -> Files:
+    files = Files.in_memory()
+    files.write_text(SWIFT_BASELINE, "# SWIFT\nlimit\tfile-lines\t300\n")
+    files.write_text("rows.tsv", "file-lines\tios/App/Ledger.swift\t400\nfile-lines\tios/AppTests/LedgerTests.swift\t500\nfile-lines\tios/App/Small.swift\t10\n")
+    return files
+
+
+class HeldScope(unittest.TestCase):
+    """A row measured outside the gate's held scope is reported, never gated: it is no remaining row (README: tests reported, not held)."""
+
+    def kind(self, registry_text: str) -> results.Json:
+        document = results.results([results.Gate("swift", SWIFT_BASELINE, "rows.tsv", None)], swift_files(), None, config.parse(registry_text))
+        return document["gates"][0]["kinds"]["file-lines"]
+
+    def test_a_row_outside_the_held_scope_is_reported_not_held_and_not_past_the_limit(self) -> None:
+        file_lines = self.kind(SWIFT_REGISTRY)
+        self.assertEqual([{"key": "ios/App/Ledger.swift", "value": 400}], file_lines["past_limit"])
+        self.assertEqual([{"key": "ios/AppTests/LedgerTests.swift", "value": 500}], file_lines["reported_not_held"])
+
+    def test_a_gate_with_no_held_option_holds_every_row_it_reads(self) -> None:
+        file_lines = self.kind(f"quality-language\tswift\tbaseline={SWIFT_BASELINE};source-prefix=ios/\n")
+        self.assertEqual(["ios/App/Ledger.swift", "ios/AppTests/LedgerTests.swift"], [row["key"] for row in file_lines["past_limit"]])
+        self.assertEqual([], file_lines["reported_not_held"])
+
+    def test_a_gate_no_registry_language_describes_holds_every_row(self) -> None:
+        file_lines = self.kind("")
+        self.assertEqual(2, len(file_lines["past_limit"]))
+        self.assertEqual([], file_lines["reported_not_held"])
+
+    def test_an_unmeasured_kind_reports_none_not_an_empty_list(self) -> None:
+        files = swift_files()
+        document = results.results([results.Gate("swift", SWIFT_BASELINE, None, None)], files, None, config.parse(SWIFT_REGISTRY))
+        self.assertIsNone(document["gates"][0]["kinds"]["file-lines"]["reported_not_held"])
+
+
+class FamilyComponents(unittest.TestCase):
+    """A kept `family` row keeps the family's component rows (family_rows.left_to_table, the gate's own rule) while its score is within the row's limit."""
+
+    def gate_kinds(self, table_limit: int) -> results.Json:
+        files = Files.in_memory()
+        files.write_text("families.tsv", "# BASELINE\nlimit\tfamily\t20\nlimit\tfamily-bypass\t0\n")
+        files.write_text("rows.tsv", f"family\t{FAMILY_ROOT}\t30\nfamily-bypass\t{FAMILY_ROOT}\t4\nfamily-bypass\tpkg/other.py:Other\t2\n")
+        files.write_text("exceptions.tsv", f"# EXCEPTIONS\nfamily\t{FAMILY_ROOT}\t2026-12-01\t{WHY}\t{table_limit}\n")
+        return results.gate_result(results.Gate("families", "families.tsv", "rows.tsv", "exceptions.tsv"), files)["kinds"]
+
+    def test_a_kept_family_keeps_its_component_rows(self) -> None:
+        self.assertEqual([FAMILY_ROOT], self.gate_kinds(30)["family-bypass"]["kept_by_family"])
+
+    def test_a_family_past_its_rows_limit_is_held_again(self) -> None:
+        self.assertEqual([], self.gate_kinds(29)["family-bypass"]["kept_by_family"])
 
 
 LONG = "#!/bin/bash\n" + ":\n" * 151
