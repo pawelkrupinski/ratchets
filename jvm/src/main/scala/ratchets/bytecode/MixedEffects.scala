@@ -43,17 +43,15 @@ object MixedEffects {
   /** What the entry of a site is: `Stamping` when it is an adapter's method that also performs other IO. */
   enum EntryRole { case Plain, Stamping }
 
-  /** How many production implementations a site's call may run: `Polymorphic` two or more, else `Single`. */
+  /** A site call's production implementations ([[EffectIndex.implementations]]): `Polymorphic` two or more, else `Single`. */
   enum Dispatch { case Single, Polymorphic }
 
   /** An effect performed at `path:line`, by the class file method `method` (`binary#name`), through `reaches`: the IO
     * call itself, or `<production method> -> ... -> <IO call>`. `entry`: the source it reads or writes ([[entryOf]]).
     * `entryRole`: `Stamping` when the entry is an adapter's method that performs other IO too. `task`: `body` or `through` ([[taskOf]]),
     * else `request:<handler>` or `serving` ([[requestOf]]). `operands`: what the call in `method` itself reads as its
-    * receiver and arguments (ClassReferences.Operands; empty when none is resolved). `dispatch`: `Polymorphic` when the
-    * call dispatches among two or more production implementations ([[EffectIndex.implementations]]): `reaches` follows
-    * one of them, which the caller's receiver may not be. `callee`: when the first method of `reaches` is one of two overloads of its name,
-    * `path:line` of the one the call's descriptor names (a line of its body), else empty.
+    * receiver and arguments (ClassReferences.Operands; empty when none is resolved). `dispatch`: [[Dispatch]], `reaches`
+    * following one implementation of a polymorphic call. `callee`: [[SiteCallees]], the overload the call runs.
     */
   final case class Site(
       path: String,
@@ -361,8 +359,8 @@ object MixedEffects {
       (call, line) <- m.sites if line > 0
       reaches <- how(c.name, m, call, line).toSeq
       entry = entryOf(reaches, adapters)
-      descriptors = descriptorsOf(m, call, line)
-      callee <- calleesAt(index, pathOf, reaches, descriptors)
+      descriptors = SiteCallees.descriptorsOf(m, call, line)
+      callee <- SiteCallees.at(index, pathOf, reaches, descriptors)
     } yield Site(
       s.path,
       line,
@@ -372,8 +370,7 @@ object MixedEffects {
       entryRoleOf(entry, adapters, reachesOther),
       taskFor(index, rules, s"${c.name}#${m.name}", reaches),
       operands = m.operands.getOrElse((call, line), ""),
-      dispatch =
-        if (reaches != call && index.implementations(call, descriptors).size >= 2) Dispatch.Polymorphic else Dispatch.Single,
+      dispatch = if (reaches != call && index.implementations(call, descriptors).size >= 2) Dispatch.Polymorphic else Dispatch.Single,
       callee = callee
     )
     // one a line, called method and overload: a pure decision's call on a line is told from an effect's by the names there
@@ -383,29 +380,6 @@ object MixedEffects {
       .map(_.minBy(s => (s.reaches.length, s.reaches)))
       .toSeq
       .sortBy(s => (s.path, s.line, s.reaches))
-  }
-
-  /** The descriptors a call at `line` of `m` is made with; a `()`-named call (one taking no argument) only those taking none. */
-  private def descriptorsOf(m: ClassReferences.Method, call: String, line: Int): Set[String] = {
-    val all = m.siteDescriptors.getOrElse((call.stripSuffix("()"), line), Set.empty)
-    if (call.endsWith("()")) all.filter(_.startsWith("()")) else all
-  }
-
-  /** Where each overload a site's first method may be is (`path:line`, [[Site]]'s `callee`): one site an overload the
-    * call's descriptors name, or the one empty callee when that method's name has one method.
-    */
-  private def calleesAt(index: EffectIndex, pathOf: Map[String, String], reaches: String, descriptors: Set[String]): Seq[String] = {
-    val steps = reaches.split(" -> ").toSeq
-    val first = steps.headOption.getOrElse(reaches).stripSuffix("()")
-    val hash = first.indexOf('#')
-    val placed =
-      if (steps.size < 2 || hash < 0) Nil
-      else {
-        val owner = first.substring(0, hash)
-        // an overload making no call has no line (0): no method holding effect sites, so the call reaches none
-        index.overload(owner, first.substring(hash + 1), descriptors).map(o => s"${pathOf.getOrElse(owner, "")}:${o.lines._1}")
-      }
-    if (placed.isEmpty) Seq("") else placed.distinct
   }
 
   /** How a call at `line` of `owner`'s method `m` reaches IO: the IO call itself (`io`), or the production method it

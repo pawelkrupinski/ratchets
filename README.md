@@ -685,7 +685,9 @@ aggregate, an older run's directory beside a newer) the newest report by modific
 ### v0.52.0
 
 - BREAKING: Scala `clock-reads` and `repeat-reads` rows can fall (no rise); the effect sites file gains two columns (`polymorphic`,
-  the callee overload's `path:line`), read as empty from an older file. `update` records the falls.
+  the callee overload's `path:line`), read as empty from an older file. `update` records the falls. API: `MixedEffects.Site` and
+  `MixedSite` gain `dispatch` and `callee` (defaulted), `ClassReferences.Method` gains `siteDescriptors` (defaulted); new enums
+  `MixedEffects.Dispatch` and `MixedSite.Dispatch`.
 - Fix: a call dispatching among two or more PRODUCTION implementations (a port, or a type parameter bounded by one) put ONE
   implementation's reads in the caller's chain: the effect index follows the first implementation reaching IO, so a generic store
   calling `codec.encode` charged one codec's clock read to every chain using the store, whichever codec it was built with (a
