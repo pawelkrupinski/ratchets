@@ -13,6 +13,7 @@ import unittest
 from typing import Optional, Tuple
 
 from ratchets import scala_warnings
+import sbt_lint
 from scratch_git import ScratchRepositoryCase, entered_checkout
 
 FIXTURES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtures", "scala-warnings")
@@ -237,6 +238,17 @@ class CouldNotMeasure(WarningsGate):
         self.assertEqual(0, code, out)
         self.assertIn(f"{DEMO}:9: [wart-option-partial] [wartremover:OptionPartial] Option#get is disabled", out)
         self.assertLess(out.index(f"{DEMO}:5:"), out.index(f"{DEMO}:10:"))  # by line, not as text
+
+
+@unittest.skipUnless(sbt_lint.available(), "sbt is not installed: the export plugin runs only inside a build")
+class IncrementalCompileWritesEachWarningOnce(unittest.TestCase):
+    """The plugin (sbt/RatchetsExport.scala) in a real incremental lint compile. Clean and Demo use each other's inferred result
+    types, so one edit of Clean's makes Zinc recompile Clean in two cycles of one compile (measured 2026-12-25: 8 compiles
+    reported); Zinc then reported Clean's warning twice and the file counted it twice. Needs the network once (WartRemover)."""
+
+    def test_a_source_recompiled_in_two_cycles_reports_its_warning_once(self) -> None:
+        rows = sbt_lint.warning_rows_after_two_cycle_edit(FIXTURES, DEMO)
+        self.assertEqual(["warning\t" + sbt_lint.CLEAN + "\t6\t[wartremover:Null] null is disabled"], rows)
 
 
 if __name__ == "__main__":

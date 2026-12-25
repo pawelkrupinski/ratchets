@@ -242,7 +242,8 @@ counted per kind and source file and frozen: a file's row only falls, a file wit
 compile keeps `-Werror` and never sees them: a `lint` configuration compiles the same sources a second time, into its own
 classes and Zinc analysis (both incremental), and `<module> / Lint / ratchetsWarnings` (the export plugin, every module) writes
 what that compile reported, as Zinc recorded it, to `<build root>/target/ratchets/<module id>.lint.warnings.tsv` (Compile's
-own to `<module id>.warnings.tsv`, Test's to `<module id>.test.warnings.tsv`). The worked wiring, run on
+own to `<module id>.warnings.tsv`, Test's to `<module id>.test.warnings.tsv`), each warning once however many cycles of an incremental
+compile recompiled its source (no clean needed before a run). The worked wiring, run on
 `python/tests/fixtures/scala-warnings/project` (sbt 2.1.2 and 1.13.2, Scala 3.10.1, WartRemover 3.6.3: `compile` passes under
 `-Werror`, the lint compile reports every planted warning):
 
@@ -652,6 +653,13 @@ aggregate, an older run's directory beside a newer) the newest report by modific
 `-exceptions`, `-trailer`, `-skip` for `uncovered` and `mutants`.
 
 ## Changelog
+### v0.48.1
+
+- BREAKING: none (counts get correct; no schema change). `ratchetsWarnings` wrote a warning twice when an incremental lint compile made Zinc
+  recompile the same source in two cycles (one `throw` counted 2; a file at exactly twice its baseline), so consumers cleaned before each run. A
+  warning is now written once per (line, offset, message) within a source: distinct messages on one line, and one message at two places, stay.
+  The file still lists the problems Zinc's analysis keeps for sources the compile did not touch, so an incremental run holds no stale or
+  missing rows. Re-record a baseline taken from a doubled file: it falls.
 ### v0.48.0
 
 - BREAKING: `SourceRules.of` gains a second parameter `adapters` with a default (source-compatible); new `SourceRules.Adapters` and `SourceRules.Adapters.of` (counted rows change: `await-unsafe` rows fall). The per-source `await-unsafe` rule no longer counts a site in a source the

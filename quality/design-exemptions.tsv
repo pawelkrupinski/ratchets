@@ -69,3 +69,6 @@ mixed	python/tests/test_overlap.py:EveryPairIsRead.test_each_covered_module_wire
 mixed	python/tests/test_overlap.py:EveryPairIsRead.test_every_spec_module_is_covered_or_has_no_table	2026-12-22	scenario test: reads the library sources from the checkout and lists the modules building a spec, since the check is over the real sources	3
 mixed	python/tests/test_overlap.py:PythonGates.cognitive	2026-12-22	test helper: reads one baseline row from the scratch repository the gate wrote, since the gate under test writes its baseline to disk	3
 mixed	python/tests/test_overlap.py:PythonGates.rows_of	2026-12-22	test helper: reads one kind's keys from a table in the scratch repository the gate wrote, since the gate under test writes its tables to disk	3
+effect	python/tests/sbt_lint.py	2026-12-25	test helper: runs the real sbt binary, since the export plugin runs only inside a build	1
+effect	python/tests/sbt_lint.py:files	2026-12-25	test helper: copies the scala-warnings fixture project to a scratch directory, edits its sources and reads the warnings file the compile wrote, since sbt reads and writes the disk by path	7
+mixed	python/tests/sbt_lint.py:warning_rows_after_two_cycle_edit	2026-12-25	test helper: copies the fixture, compiles, edits a source and compiles again, since each step is an effect and the order of them is the scenario	3
