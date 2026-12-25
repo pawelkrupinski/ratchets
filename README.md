@@ -429,10 +429,18 @@ falls. A site that must stay (a composition root, a command-line main) is a date
 | `impl-suffix` | a class, trait, object or enum named `...Impl` |
 | `magic-duration` | a number-built duration (`30.seconds`, `Duration(5, SECONDS)`, `FiniteDuration(5, ...)`, `Duration.ofMillis(250)`) anywhere but as the whole right-hand side of a `val` (any modifiers) naming it |
 | `println` | `println`, `print`, `printf` (also `Console.`/`Predef.`, or passed as a function: `foreach(println)`) and `System.out` / `System.err`. A method of your own named `print` is counted |
-| `await-unsafe` | `Await.result`, `Await.ready`, `Unsafe.unsafe` and any `unsafeRun*` |
+| `await-unsafe` | `Await.result`, `Await.ready`, `Unsafe.unsafe` and any `unsafeRun*`, in a source that is no adapter (see below) |
 | `raw-sql` | the `sql` and `infix` interpolators, and `executeQuery` / `prepareStatement` called with an argument (a prepared statement's own `executeQuery()` is not) |
 | `pool-creation` | `Executors.new*`, `new ThreadPoolExecutor`, `new ScheduledThreadPoolExecutor`, `new Thread` (also anonymous). One count a site: a consumer exempts a source once it has verified that its pool has a shutdown path (stop taking work, `shutdown`, `awaitTermination` with a bound) |
 | `loop-query` | an N+1 heuristic: a call on a value named `...Repo`, `...Repository` or `...Dao` (or declared in the same source with such a type) inside the lambda of `foreach`, `foreachZIO`, `foreachPar`, `traverse`, `traverse_`, `parTraverse`, `mapAsync`, `ZIO.foreach*`, `Future.traverse`, or of `map`, `flatMap`, `collect`, `filter`, `exists`, `forall` on a receiver spelled as a collection (`.toList`, `.toSeq`, `.toVector`, `.toSet`, `.zipWithIndex`, `.grouped(...)`, `.iterator`, `.view`, `.keys`, `.values`) |
+
+`await-unsafe` leaves out the sources the effect rules table (`quality/baselines/effect-rules.tsv`) declares adapters: its `adapter` and
+`repository` globs, the same ones `mixed` and `effect` already skip. A synchronous adapter over an async driver is the sanctioned blocking
+boundary at an IO leaf; blocking in business logic, a controller or an orchestrator is still a row. A per-source rule sees the parsed
+text only, not the compiled units, so the `adapter-by-shape` rows (a type implementing a production port and doing IO itself) are NOT read
+here: a shape-only adapter in a source no glob names still counts, and the consumer adds the glob (with its reason) or an exception row. The
+skip is by declared glob, never by name. Adapter rows covering every production source are refused (nothing would count), and a glob that
+matches no source skips nothing.
 
 `loop-query` reads the source alone, so it counts sites to look at, not proven N+1 queries. Not counted: a loop whose receiver (or, for
 `ZIO.foreach(x)(f)` / `Future.traverse(x)(f)`, first argument) is visibly one value at most: `Option(...)`, `Some(...)`, `None`, `Left`/`Right`,
@@ -644,6 +652,13 @@ aggregate, an older run's directory beside a newer) the newest report by modific
 `-exceptions`, `-trailer`, `-skip` for `uncovered` and `mutants`.
 
 ## Changelog
+### v0.48.0
+
+- BREAKING: none (counted rows change: `await-unsafe` rows fall). The per-source `await-unsafe` rule no longer counts a site in a source the
+  effect rules table declares an adapter (`adapter` / `repository` globs of `quality/baselines/effect-rules.tsv`): the synchronous adapter over
+  an async driver is the sanctioned blocking boundary. Business logic, controllers and orchestrators still count; `adapter-by-shape` is not read
+  (a per-source rule has no compiled units). Adapter rows covering every production source are refused. A consumer's rows for adapter sources
+  fall away on its next `update`.
 ### v0.47.0
 
 - BREAKING: none (a displayed figure changes; additive schema). Results artifact version 3: `past_limit` counts only rows inside the gate's held scope

@@ -102,6 +102,27 @@ class SourceRulesTest extends AnyWordSpec with Matchers {
       kind("await-unsafe", "def f() = safeRun(io)") shouldBe empty
       kind("await-unsafe", "import zio.Unsafe.unsafe\nobject P") shouldBe empty
     }
+
+    "leave a declared adapter's source alone and still count one outside any adapter" in {
+      val adapter = "api/src/main/scala/org/example/api/db/Store.scala"
+      val service = "api/src/main/scala/org/example/api/Orders.scala"
+      def tree(path: String) = MethodMeasures.parse(path, "object O { def f() = Await.result(fut, 1.second) }").fold(fail(_), identity)
+      val trees = Map(adapter -> tree(adapter), service -> tree(service))
+      val rules = ratchets.bytecode.MixedEffects.Rules.parse(Seq(
+        "adapter\t**/api/db/*.scala\tthe synchronous database adapters over the async driver",
+        "root\t**/Main.scala\tthe composition root of the service process"))
+      val found = SourceRules.of(trees, SourceRules.Adapters.of(rules, trees.keys))("await-unsafe")
+      found.keySet shouldBe Set(service)
+      SourceRules.of(trees)("await-unsafe").keySet shouldBe Set(adapter, service)
+    }
+
+    "count everything when no adapter row matches a source, and refuse adapter rows covering every source" in {
+      val trees = Map(Path -> MethodMeasures.parse(Path, "object O { def f() = io.unsafeRunSync() }").fold(fail(_), identity))
+      val stale = ratchets.bytecode.MixedEffects.Rules.parse(Seq("adapter\t**/gone/*.scala\ta glob that no source matches any more"))
+      SourceRules.of(trees, SourceRules.Adapters.of(stale, trees.keys))("await-unsafe").keySet shouldBe Set(Path)
+      val everything = ratchets.bytecode.MixedEffects.Rules.parse(Seq("adapter\t**\ta glob covering every production source"))
+      an[IllegalStateException] should be thrownBy SourceRules.Adapters.of(everything, trees.keys)
+    }
   }
 
   "raw-sql" should {
