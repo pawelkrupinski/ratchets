@@ -675,6 +675,17 @@ aggregate, an older run's directory beside a newer) the newest report by modific
 `-exceptions`, `-trailer`, `-skip` for `uncovered` and `mutants`.
 
 ## Changelog
+### v0.51.0
+
+- BREAKING: Scala `repeat-reads` and `clock-reads` rows move (no schema change). A call chain's call graph was built from the reads only,
+  each through the ONE path the effect index records for a call, picked in a hash order of method names: a call of a service that writes
+  and reads was in its caller's chain only when that path happened to end in the read, so renaming a class (no behaviour change) added or
+  removed rows (a consumer, 2026-12-25: three rows moved). Now every effect site's call links its unit to the callee's, so a chain reaches
+  every read of every method it calls, whatever path was recorded; only the explained example path still depends on that order. Rows can
+  rise (a caller now reaching a callee's read) and a callee's row can fold into its new caller root; bump with a fresh baseline.
+  A dispatch among two or more PRODUCTION implementations of one method still follows one of them (all of them would charge exclusive
+  alternatives as repeats).
+
 ### v0.50.0
 
 - BREAKING: none (additive). Two per-source Scala kinds, `default-collaborator` and `default-boolean` (`DefaultArguments`, `SourceRules.Kinds` grows to ten; a
