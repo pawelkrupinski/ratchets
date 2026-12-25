@@ -651,7 +651,8 @@ aggregate, an older run's directory beside a newer) the newest report by modific
   per kind, shown on the page as "reported, not held" beside REMAINING and never in it (README already said such rows are reported, never gated). A kept
   `family` exception row now keeps its component kinds' rows in REMAINING too (new `kept_by_family`, computed by the gate's `family_rows.left_to_table`;
   the page's committed-table derivation applies the same rule). Versions 1 and 2 are still read (no `reported_not_held`: none; no `kept_by_family`: every
-  root a `family` exception row names). JS/TS held scopes (areas file) and Python markers are not read by the artifact: only file-level languages.
+  root a `family` exception row names). API: `results.past_limit` takes the held predicate, `results.kind_result` and `results.gate_result` take the held scope
+  and the exception text, `results.exceptions_of` returns the tables' text third. JS/TS held scopes (areas file) and Python markers are not read by the artifact: only file-level languages.
 ### v0.46.2
 
 - BREAKING: none (a rule counts fewer rows). `loop-query` no longer counts a repository call in a loop over a visibly single value (`Option`, `Some`,
