@@ -178,6 +178,19 @@ class MeasureMainsSpec extends AnyFlatSpec with Matchers {
     Files.isRegularFile(capture.resolve(s"$Slack.Asker.tsv")) shouldBe true
   }
 
+  it should "name a declared contract as the reason its members are one dependency" in {
+    val p = project(Slack)
+    val baseline = put(p.root.resolve("baseline.tsv"), s"fanout\t$Slack.Asker\t9")
+    val out = p.root.resolve("slack.md")
+    val contract = Seq(
+      "# kind\tpattern\tvalue\towner\twhy",
+      s"contract\t$Slack.Asker\tstorage\towner\tthe asker's storage",
+      s"member\t$Slack.Store\tstorage\towner\tstorage",
+      s"member\t$Slack.Hashing\tstorage\towner\tstorage")
+    ExemptionSlackReport.main((couplingArguments(p, contract) ++ Seq("--baseline", baseline.toString, out.toString)).toArray)
+    text(out) should include("a declared contract")
+  }
+
   "the coupling graph of a project" should "hold its classes, with no infrastructure package unless it is given one" in {
     val p = project(Slack)
     val (units, _) = BytecodeMeasures.productionExports(p.exports, "couplingReport")
