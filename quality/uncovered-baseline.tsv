@@ -5,8 +5,8 @@
 # carrying the `Coverage:` trailer. A case right as it stands is a dated row of the exception table.
 
 limit	uncovered	0
-uncovered	jvm/src/main/scala/ratchets/ApiSurface.scala	85
-uncovered	jvm/src/main/scala/ratchets/bytecode/BytecodeMeasures.scala	44
+uncovered	jvm/src/main/scala/ratchets/ApiSurface.scala	7
+uncovered	jvm/src/main/scala/ratchets/bytecode/BytecodeMeasures.scala	33
 uncovered	jvm/src/main/scala/ratchets/bytecode/ClassCycles.scala	7
 uncovered	jvm/src/main/scala/ratchets/bytecode/ClassFileReader.scala	16
 uncovered	jvm/src/main/scala/ratchets/bytecode/ClassReferences.scala	1
@@ -47,14 +47,14 @@ uncovered	jvm/src/main/scala/ratchets/quality/EffectTouches.scala	1
 uncovered	jvm/src/main/scala/ratchets/quality/Families.scala	11
 uncovered	jvm/src/main/scala/ratchets/quality/FamiliesRun.scala	2
 uncovered	jvm/src/main/scala/ratchets/quality/FamilyMeasure.scala	1
-uncovered	jvm/src/main/scala/ratchets/quality/FamilyReport.scala	53
+uncovered	jvm/src/main/scala/ratchets/quality/FamilyReport.scala	29
 uncovered	jvm/src/main/scala/ratchets/quality/FamilyTypes.scala	23
 uncovered	jvm/src/main/scala/ratchets/quality/HandJson.scala	23
 uncovered	jvm/src/main/scala/ratchets/quality/ListAppends.scala	11
 uncovered	jvm/src/main/scala/ratchets/quality/LoopQueries.scala	1
 uncovered	jvm/src/main/scala/ratchets/quality/MethodMeasures.scala	33
 uncovered	jvm/src/main/scala/ratchets/quality/MethodSpans.scala	7
-uncovered	jvm/src/main/scala/ratchets/quality/MixedDecisions.scala	86
+uncovered	jvm/src/main/scala/ratchets/quality/MixedDecisions.scala	24
 uncovered	jvm/src/main/scala/ratchets/quality/MixedMethods.scala	6
 uncovered	jvm/src/main/scala/ratchets/quality/PartialCalls.scala	43
 uncovered	jvm/src/main/scala/ratchets/quality/PointMarkers.scala	4
