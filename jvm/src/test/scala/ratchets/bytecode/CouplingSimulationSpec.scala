@@ -138,6 +138,23 @@ class CouplingSimulationSpec extends AnyWordSpec with Matchers {
         include("`rank-violation` `org.example.api.addresses->?`: (none) -> 0")
     }
   }
+  "the report of a class folded into another" should {
+    "show the folded class's row as folded into its target" in {
+      val report = CouplingSimulation.report(graph, table, root, moves(s"$sends.Helper\tinto $sends.Service"))
+      report should include(s"| `$sends.Helper` | (into `$sends.Service`) |")
+    }
+  }
+
+  "the exemptions of a move" should {
+    "keep a row whose pattern has a wildcard as it is, and rename a named class's" in {
+      val m = moves(s"$sends.Validator\torg.example.api.addresses")
+      val wildcard = Exemption("registry", s"$sends.*", "exempt", "core", "the whole package")
+      val named = Exemption("class", s"$sends.Validator", "exempt", "core", "a validator")
+      CouplingSimulation.exempted(Exemptions(Seq(wildcard, named)), m).rows.map(_.pattern) shouldBe
+        Seq(s"$sends.*", "org.example.api.addresses.Validator")
+    }
+  }
+
   "a moves file naming a class twice" should {
     "be refused, naming the class, unless both rows move it to one place" in {
       val refused = intercept[IllegalArgumentException](
