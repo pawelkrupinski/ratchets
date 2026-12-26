@@ -298,13 +298,14 @@ object DeadCode {
               .flatMap((p: String) => librarySupers(p, seen + name))
         }
 
-    private def ownSuperMethods(name: String, seen: Set[String]): Set[String] = byBinary.get(name) match {
-      case None    => Set.empty
-      case Some(c) =>
-        (c.shape.superName +: c.shape.interfaces)
-          .filter(p => p.nonEmpty && !seen(p) && byBinary.contains(p))
-          .toSet
-          .flatMap((p: String) => byBinary(p).shape.methods.map(_.name).toSet ++ ownSuperMethods(p, seen + name))
+    // `name` is one of our own classes: inheritedMethods is asked of a class of `byBinary`, and the recursion only follows
+    // supertypes `byBinary` holds
+    private def ownSuperMethods(name: String, seen: Set[String]): Set[String] = {
+      val c = byBinary(name)
+      (c.shape.superName +: c.shape.interfaces)
+        .filter(p => p.nonEmpty && !seen(p) && byBinary.contains(p))
+        .toSet
+        .flatMap((p: String) => byBinary(p).shape.methods.map(_.name).toSet ++ ownSuperMethods(p, seen + name))
     }
   }
 
