@@ -99,4 +99,18 @@ class PortDecoratorsTest extends AnyFlatSpec with Matchers {
     PortDecorators.sources(root, ratchets.config.MeasureRules.Empty).map(_.path) shouldBe
       Seq("api/src/it/scala/a/AIt.scala", "api/src/main/scala/a/A.scala", "api/src/test/scala/a/ATest.scala")
   }
+
+  "a private transport inside a transport that is an object or a trait" should "not count" in {
+    found("object RealHttpFetch { def c = HttpClient.newBuilder().build() }") shouldBe empty
+    found("trait HttpTransport { def c = HttpClient.newHttpClient() }") shouldBe empty
+    found("class Elsewhere { def c = HttpClient.newHttpClient() }") shouldBe
+      Map("private-transport" -> Seq("HttpClient.newHttpClient outside HttpFetch's transports"))
+  }
+
+  "a bare implementation written with a type argument or a qualified parent" should "count the same" in {
+    found("class Journal extends tools.http.HttpFetch { }") shouldBe
+      Map("port-bare-impl" -> Seq("Journal extends HttpFetch, not ForwardingHttpFetch"))
+    found("class Journal extends HttpFetch[Int] { }") shouldBe
+      Map("port-bare-impl" -> Seq("Journal extends HttpFetch, not ForwardingHttpFetch"))
+  }
 }
