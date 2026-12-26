@@ -101,7 +101,7 @@ object Collaborators {
       c: ClassReferences.Compiled,
       all: Map[String, ClassReferences.Compiled],
       knowledge: Knowledge,
-      infrastructureBinary: String => Boolean = _ => false): Option[String] = {
+      infrastructureBinary: String => Boolean): Option[String] = {
     val s = c.shape
     // a field holding an object (an `export`ed object's alias) is a read of that object, judged as one, no state
     def holdsObject(f: ClassReferences.Field): Boolean =
