@@ -97,6 +97,11 @@ class SafetyTest extends AnyWordSpec with Matchers {
       parameters("class Worker(repo: Repo, attempts: Attempts = Attempts.Default) { def go = 1 }") shouldBe Seq(2)
     }
 
+    "read the classes of a package object as members of it" in {
+      parameters("package object util { class W(a: Int, b: Int) }") shouldBe Seq(2)
+      Safety.constructors(tree("package object util { class W(a: Int) }")).map(_.owner) shouldBe Seq("util.W")
+    }
+
     "leave out a secondary constructor taking only dependencies as well" in {
       parameters("class W(a: Int) { def this(repo: Repo) = this(1) }") shouldBe Seq(1, 0)
       parameters("class W(a: Int) { def this(repo: Repo, limit: Long) = this(1) }") shouldBe Seq(1, 2)
@@ -164,6 +169,7 @@ class SafetyTest extends AnyWordSpec with Matchers {
       swallowed("future.recover({ case _ => default })") shouldBe Seq(".recover arm `_` drops the error")
       swallowed("future.recoverWith { case _ => other }") shouldBe Seq(".recoverWith arm `_` drops the error")
       swallowed("future.recover(handler)") shouldBe empty
+      swallowed("future.recover({ { case _ => default } })") shouldBe Seq(".recover arm `_` drops the error")
     }
   }
 

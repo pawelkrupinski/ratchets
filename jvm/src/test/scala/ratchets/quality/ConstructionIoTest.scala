@@ -24,6 +24,12 @@ class ConstructionIoTest extends AnyFlatSpec with Matchers {
       Seq("limit\tconstruction-io\t0", "construction-io\tw/A.scala:Boot$\t2", "construction-io\tw/C.scala:Outer.Inner\t1")
   }
 
+  "the report" should "count the types and distinct sites, then one row per module" in {
+    ConstructionIo.report(ConstructionIo.sites(lines)) shouldBe Seq(
+      "", "## IO at construction", "", "2 types reach IO while built (3 sites):", "",
+      "| module | types | sites |", "|---|---|---|", "| w | 2 | 3 |")
+  }
+
   "the explanation" should "list every site with the body's method and its path to IO" in {
     ConstructionIo.explained(ConstructionIo.sites(lines)).head shouldBe
       "construction-io\tw/A.scala:Boot$\tsite\tw/A.scala:4\ta.b.Boot$#<clinit>\tjava.lang.System#getenv"

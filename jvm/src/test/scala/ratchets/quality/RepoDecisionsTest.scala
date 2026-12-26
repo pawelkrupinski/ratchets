@@ -48,10 +48,19 @@ class RepoDecisionsTest extends AnyFlatSpec with Matchers {
     an[IllegalStateException] should be thrownBy RepoDecisions.rows(RepoDecisions.Result(0, Nil))
   }
 
+  it should "explain each heavy method by every decision it counts, with the line it is on" in {
+    val explained = RepoDecisions.explained(result)
+    explained should have size result.heavy.map(_.all.size).sum
+    explained.head should startWith(s"repo-decisions\t$repoPath:DepositRepo.stuck\tdecision\t$repoPath:")
+    result.heavy.head.path shouldBe repoPath
+  }
+
   it should "read its rules from the effect rules table" in {
     val parsed = RepoDecisions.Rules.parse(Seq("# c", "repository\t**/repo/**\twhy", "limit\trepo-decisions\t5\twhy"))
     parsed shouldBe RepoDecisions.Rules(Seq("**/repo/**"), 5)
     an[IllegalStateException] should be thrownBy RepoDecisions.Rules.parse(Seq("limit\trepo-decisions\t5\twhy"))
+    the[IllegalStateException] thrownBy RepoDecisions.Rules.parse(Seq("repository\t**/repo/**\twhy")) should have message
+      s"${ratchets.quality.EffectMeasures.RulesTable} holds no `limit repo-decisions` row"
   }
 
   // the shapes of core's repositories (Paweł, 2026-12-19, "2 fix"): the first two reduced from QuillAmlAllowedAddressRepo.findActive
