@@ -708,6 +708,14 @@ aggregate, an older run's directory beside a newer) the newest report by modific
 `-exceptions`, `-trailer`, `-skip` for `uncovered` and `mutants`.
 
 ## Changelog
+### v0.57.0
+
+- BREAKING: none. The library's JVM sources and specs now compile under `-language:strictEquality` (the library's own build sets it), so a
+  consumer that builds them inside a module held to that flag no longer needs to exempt the module. The types the measures compare (the
+  enums, `ExemptionSlack.Source`, and the case classes `TypeDef`, `Copy`, `Leaf`, `MixedSite`, `Branch`, `Row`, `Hit`, `Port`, `Candidate`,
+  `Coverage` and the like) now `derive CanEqual`; they gain only that given. `CouplingLimits.source` (private) takes a
+  `using CanEqual[A, A]`, so it is source-compatible for every caller: none is outside the object. Rows and verdicts don't change.
+
 ### v0.56.0
 
 - BREAKING: none (additive). New setting `suppress-warnings-exceptions` (default none): a second exception table of the JVM quality rows

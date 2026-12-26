@@ -75,10 +75,13 @@ final class Paced(pace: FixturePace, unit: java.util.concurrent.TimeUnit, root: 
     case FixturePace.Slow   => Files.isDirectory(root)
     case FixturePace.Paused => Files.isReadable(root)
   }
-  def timed(): Boolean = unit match { // must count: mixed
-    case java.util.concurrent.TimeUnit.SECONDS => Files.exists(root)
-    case java.util.concurrent.TimeUnit.MINUTES => Files.isDirectory(root)
-    case _                                     => Files.isReadable(root)
+  def timed(): Boolean = {
+    given CanEqual[java.util.concurrent.TimeUnit, java.util.concurrent.TimeUnit] = CanEqual.derived
+    unit match { // must count: mixed
+      case java.util.concurrent.TimeUnit.SECONDS => Files.exists(root)
+      case java.util.concurrent.TimeUnit.MINUTES => Files.isDirectory(root)
+      case _                                     => Files.isReadable(root)
+    }
   }
 }
 

@@ -63,6 +63,6 @@ class DataTablesTest extends AnyFlatSpec with Matchers with LoneElement {
     java.nio.file.Files.writeString(file, Seq("# header", "table\tA.scala:Rows.table\t2026-11-22\tper-host rows: read by the pacer, hand-written",
       "other\tB.scala:Rows.x\t2026-11-22\tnot a table: another kind", "table\tC.scala:Rows.old").mkString("\n"))
     DataTables.declared(root) shouldBe Set("A.scala:Rows.table")
-    DataTables.declared(root.resolve("nowhere")) shouldBe Set.empty
+    DataTables.declared(root.resolve("nowhere")) shouldBe Set.empty[String]
   }
 }

@@ -209,7 +209,7 @@ class TestClonesTest extends AnyWordSpec with Matchers {
 
     repeatedAssertions.foreach { (form, assertions) =>
       s"not be a clone: $form" in {
-        twoSpecsSharing(assertions) shouldBe Map.empty
+        twoSpecsSharing(assertions) shouldBe Map.empty[String, Int]
       }
     }
 
@@ -254,7 +254,7 @@ class TestClonesTest extends AnyWordSpec with Matchers {
         "a/TwoTest.scala" -> spec("TwoTest", 2, before + between.replace("$seed", "2") + after)
       )
       around("") should not be empty // together they are one run
-      around("      rows.size shouldBe $seed\n") shouldBe Map.empty
+      around("      rows.size shouldBe $seed\n") shouldBe Map.empty[String, Int]
     }
 
     "still count the action of an exception check" in {

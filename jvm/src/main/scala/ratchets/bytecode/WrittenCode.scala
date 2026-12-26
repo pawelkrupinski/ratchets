@@ -22,7 +22,7 @@ object WrittenCode {
     * the decisions they and the lambdas in them take. A method deciding nothing is no logic however long it is: an
     * error's message, a query's `copy` with one filter set.
     */
-  final case class Logic(methods: Int, decisions: Int)
+  final case class Logic(methods: Int, decisions: Int) derives CanEqual
 
   private val Decision = """\b(?:if|while|match|catch)\b|\bcase\b(?!\s+(?:class|object)\b)|&&|\|\|""".r
   private val Defined = """\bdef\s+([A-Za-z_$][\w$]*|[^\s\w\[(:=]+)""".r

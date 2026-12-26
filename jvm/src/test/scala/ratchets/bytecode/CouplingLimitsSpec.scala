@@ -1,12 +1,16 @@
 package ratchets.bytecode
 
-import java.nio.file.Paths
+import java.nio.file.{Path, Paths}
 import org.scalatest.flatspec.AnyFlatSpec
 import org.scalatest.matchers.should.Matchers
 import ratchets.bytecode.CouplingBaseline.Limits
 
 /** `limits.tsv` names every limit the coupling code reads, found by reflection over the code, not by a list. */
 class CouplingLimitsSpec extends AnyFlatSpec with Matchers {
+
+  // the JDK types the expectations compare, which carry no CanEqual of their own
+  private given CanEqual[Path, Path] = CanEqual.derived
+  private given CanEqual[Class[?], Class[Int]] = CanEqual.derived
 
   private val written = CouplingLimits.rows().map(_.split("\t", -1).toSeq)
   private def names(section: String) = written.filter(_.head == section).map(_(1)).toSet
@@ -26,7 +30,7 @@ class CouplingLimitsSpec extends AnyFlatSpec with Matchers {
     val wanted = limitConstants.map(n => kebab(n.stripPrefix("Default").replaceAll("Limit$", "")))
     // spelled as the baseline rows spell them (`FanOut` is `fanout`, `DataFanOut` is `datafanout`)
     val spelled = wanted.map(_.replace("fan-out", "fanout").replace("data-bag", "databag").replace("data-fanout", "datafanout"))
-    (spelled.toSet -- names("limit")) shouldBe Set.empty
+    (spelled.toSet -- names("limit")) shouldBe Set.empty[String]
   }
 
   it should "hold every measure constant" in {
@@ -39,7 +43,7 @@ class CouplingLimitsSpec extends AnyFlatSpec with Matchers {
     val fields = Limits().productElementNames.toSeq
     fields.size shouldBe 4
     val spelled = fields.map(kebab).map(_.replace("fan-out", "fanout"))
-    (spelled.toSet -- names("limit")) shouldBe Set.empty
+    (spelled.toSet -- names("limit")) shouldBe Set.empty[String]
   }
 
   it should "hold every limit row of both baselines and every row kind of the header" in {
@@ -47,7 +51,7 @@ class CouplingLimitsSpec extends AnyFlatSpec with Matchers {
       DataCoupling.baselineRows(Nil, Exemptions.empty).filter(_.startsWith("limit\t"))
     limitRows.size should be >= 10
     val all = names("limit") ++ names("measure")
-    limitRows.map(_.split("\t")(1)).toSet -- all shouldBe Set.empty
+    limitRows.map(_.split("\t")(1)).toSet -- all shouldBe Set.empty[String]
     names("kind") should contain allOf ("limit", "module-edge", "fanout", "distance", "logic-fanout", "collaborator-distance", "rank-violation")
   }
 
@@ -62,9 +66,9 @@ class CouplingLimitsSpec extends AnyFlatSpec with Matchers {
       ratchets.LibraryTree.file("jvm/src/main/scala/ratchets/bytecode/CouplingBaseline.scala")), java.nio.charset.StandardCharsets.UTF_8)
     val written = "s\"([a-z-]+)\\\\t".r.findAllMatchIn(source).map(_.group(1)).toSet ++ Exemptions.DataKinds
     written.size should be >= 10
-    (written -- names("kind")) shouldBe Set.empty
+    (written -- names("kind")) shouldBe Set.empty[String]
     val entries = CouplingBaseline.BaselineHeader.filter(_.matches("#   \\S.*")).map(_.drop(4).replaceAll("<[^>]*>", ""))
-    names("kind").filterNot(kind => entries.exists(s"(^|[ ,])\\Q$kind\\E([ ,:]|$$)".r.findFirstIn(_).isDefined)) shouldBe Set.empty
+    names("kind").filterNot(kind => entries.exists(s"(^|[ ,])\\Q$kind\\E([ ,:]|$$)".r.findFirstIn(_).isDefined)) shouldBe Set.empty[String]
   }
 
   it should "say setting for a limit the consumer changed and default otherwise" in {
