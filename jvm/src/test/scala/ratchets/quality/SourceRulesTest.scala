@@ -20,6 +20,7 @@ class SourceRulesTest extends AnyWordSpec with Matchers {
       kind("catch-all", "def f() = try run() catch { case _: Throwable => 0 }") should have size 1
       kind("catch-all", "def f() = try run() catch { case e: java.lang.Throwable => log(e) }") should have size 1
       kind("catch-all", "def f() = future.recover { case _ => 0 }") should have size 1
+      kind("catch-all", "def f() = future.recover { { case _ => 0 } }") should have size 1
       kind("catch-all", "def f() = future.recoverWith { case e: Throwable => retry(e) }") should have size 1
       kind("catch-all", "def f() = future.handle { case e => 0 }") should have size 1
     }
@@ -38,7 +39,7 @@ class SourceRulesTest extends AnyWordSpec with Matchers {
 
   "impl-suffix" should {
     "count a type named Impl" in {
-      kind("impl-suffix", "class UserServiceImpl extends UserService; trait StoreImpl; object ClockImpl") should have size 3
+      kind("impl-suffix", "class UserServiceImpl extends UserService; trait StoreImpl; object ClockImpl; enum ModeImpl { case A }") should have size 4
     }
 
     "leave other names and members alone" in {
