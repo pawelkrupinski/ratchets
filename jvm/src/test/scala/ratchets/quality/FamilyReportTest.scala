@@ -96,4 +96,65 @@ class FamilyReportTest extends AnyWordSpec with Matchers {
       FamilyReport.breakdown(health, 7) shouldBe empty
     }
   }
+
+  "the report of a family past the score limit" should {
+    val limits = Families.Limits(minimum = 5, minimumCloned = 3, score = 0)
+    val cloned = fetchOf(
+      (1 to 5).map(n => member(s"C$n", s"  def get(url: String): String = {\n$block    parts.take($n)\n  }\n"))*)
+    val tokens = cloned.clones.head.tokens
+    val top = "C1 m/src/main/scala/tools/C1.scala:3 (2), C2 m/src/main/scala/tools/C2.scala:3 (2), C3 m/src/main/scala/tools/C3.scala:3 (2)"
+
+    "say its rows, its dominant component, why and what to fix first, one line a family past the limit" in {
+      FamilyReport.pastLines(Seq(cloned), limits) shouldBe Seq(
+        "family tools.Fetch past 0 (rows: family 20, family-clones 1): " +
+          s"clones: 1 clones holding logic among 5 judged members ($tokens tokens x5); fix first: $top")
+      FamilyReport.pastLines(Seq(cloned), limits.copy(score = 20)) shouldBe empty
+    }
+
+    "tabulate each measured family with its counts, dominant component and top members" in {
+      val lines = FamilyReport.report(Seq(cloned), limits, FamilyReport.Shown)
+      lines should contain("1 families of 5+ members (3+ when two share a clone); 1 past the score limit 0.")
+      lines.last shouldBe "| `tools.Fetch` | 20 | 2 | 5 (5/5/0) | 1 | 0 | 0 | 0 | 0 | clones | " +
+        s"1 clones holding logic among 5 judged members ($tokens tokens x5) | C1 2, C2 2, C3 2 |"
+      FamilyReport.report(Seq(cloned), limits, 0).last should startWith("|---|")
+    }
+
+    "explain the score, the dominant component, the contributors, the members and each clone" in {
+      val lines = FamilyReport.explained(Seq(cloned), limits)
+      lines.head shouldBe "family\ttools.Fetch\tscore\tm/src/main/scala/tools/Fetch.scala:3\t20: smell 2 over 5 judged of 5 " +
+        "members (5 production, 0 scenario-data stubs), bypass 0 of 0 wrappers; bypass 0, clones 20, concepts 0, over-limit 0, drift 0"
+      lines(1) shouldBe "family\ttools.Fetch\tdominant\tm/src/main/scala/tools/Fetch.scala:3\tclones: " +
+        s"1 clones holding logic among 5 judged members ($tokens tokens x5)"
+      lines(2) shouldBe "family\ttools.Fetch\tcontributor\tm/src/main/scala/tools/C1.scala:3\tC1 (production): 2 points"
+      lines.count(_.startsWith("family\ttools.Fetch\tmember\t")) shouldBe 5
+      lines.last shouldBe "family\ttools.Fetch\tclone\t" +
+        (1 to 5).map(n => s"m/src/main/scala/tools/C$n.scala:3-6").mkString(" ") + s"\t$tokens tokens over 5 members"
+    }
+
+    "explain a family's methods past a limit, a test member as a test and a scenario stub as scenario data" in {
+      val base = fetchOf(clean*)
+      val Seq(first, second, third) = base.family.members.take(3)
+      val health = base.copy(overLimit = Seq(
+        first -> OverLimit("get", 4, "cognitive 12"),
+        second.copy(origin = FamilyTypes.Origin.Test) -> OverLimit("get", 7, "cyclomatic 11"),
+        third.copy(origin = FamilyTypes.Origin.Test, logic = Seq(FamilyTypes.Place(4, 1))) -> OverLimit("get", 9, "method-lines 60")))
+      val lines = FamilyReport.explained(Seq(health), Families.Limits(minimum = 5, minimumCloned = 3, score = 0))
+      lines should contain("family\ttools.Fetch\tover-limit\tm/src/main/scala/tools/M1.scala:4\tM1.get: cognitive 12")
+      lines should contain("family\ttools.Fetch\tover-limit\tm/src/main/scala/tools/M2.scala:7\tM2.get: cyclomatic 11")
+      lines should contain("family\ttools.Fetch\tcontributor\tm/src/main/scala/tools/M2.scala:3\tM2 (test, scenario data): 1 points")
+      lines should contain("family\ttools.Fetch\tcontributor\tm/src/main/scala/tools/M3.scala:3\tM3 (test): 1 points")
+      lines should contain("family\ttools.Fetch\tdominant\tm/src/main/scala/tools/Fetch.scala:3\tover-limit: " +
+        "3 methods past a limit (M1.get cognitive 12, M2.get cyclomatic 11)")
+    }
+
+    "explain each branch of a big family under its own base" in {
+      val text = "package p\n\ntrait Port { def get(): Int }\ntrait GetOnly extends Port { def only: Int }\n" +
+        (1 to 6).map(n => s"final class G$n extends GetOnly { def get(): Int = $n; def only: Int = $n }\n").mkString
+      val source = Source("m/src/main/scala/p/Port.scala", text, production = true)
+      val health = FamilyMeasure.measure(Seq(source), _.map(s => s -> FamilyTypes.read(s, TestRules.knowledge.sql)))._1.head
+      val lines = FamilyReport.explained(Seq(health), Families.Limits(minimum = 5, minimumCloned = 3, score = 0))
+      lines should contain("family\tp.Port\tbranch\tm/src/main/scala/p/Port.scala:4\tGetOnly: score 0, smell 0 over 6 judged of 6 members; no smell")
+      lines should contain("family\tp.Port\tbase\tm/src/main/scala/p/Port.scala:4\tp.GetOnly")
+    }
+  }
 }
