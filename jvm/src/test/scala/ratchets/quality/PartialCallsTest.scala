@@ -112,6 +112,51 @@ class PartialCallsTest extends AnyWordSpec with Matchers {
     }
   }
 
+  "the lookups and totals the profiles know" should {
+    "not count a get handed to a profile's higher-order call, as a call or an infix" in {
+      calls("def f(repo: Repo, ids: Seq[Int]) = ids.mapZIO(repo.get)") shouldBe empty
+      calls("def f(repo: Repo, ids: Seq[Int]) = ids flatMap repo.get") shouldBe empty
+      calls("def f(repo: Repo, ids: Seq[Int]) = ids mapZIO repo.get") shouldBe empty
+      calls("def f(repo: Repo, ids: Seq[Int]) = ids foo repo.get") shouldBe Seq(".get")
+    }
+
+    "count a get of a call's answer or a type application that is not applied, not a var of a total holder's" in {
+      calls("def f = lookup(1).get") shouldBe Seq(".get")
+      calls("def f(doc: Document) = doc.get[BsonString]") shouldBe Seq(".get")
+      calls("var phase = new AtomicInteger(0)\ndef f = phase.get") shouldBe empty
+      calls("var phase: AtomicInteger = make()\ndef f = phase.get") shouldBe empty
+      calls("var phase = make()\ndef f = phase.get") shouldBe Seq(".get")
+    }
+
+    "not count the get of a parameter typed as an endpoint" in {
+      calls("def f(base: PublicEndpoint[Unit, Unit, Unit, Any]) = base.get") shouldBe empty
+    }
+  }
+
+  "a null handed to a callee or compared" should {
+    "not count when the callee's value is bound by a lambda, class, case, block or var of a Java type" in {
+      calls("def f(xs: Seq[Int]) = xs.map((w: java.util.Map[String, String]) => w.remove(null))") shouldBe empty
+      calls("class Holder(m: java.util.Map[String, String]) { def f = m.remove(null) }") shouldBe empty
+      calls("def f(o: Any) = o match { case y => y.remove(null) }") shouldBe empty
+      calls("def f = { val m = new java.util.HashMap[String, String](); m.remove(null) }") shouldBe empty
+      calls("def f = { var m = new java.util.HashMap[String, String](); m.remove(null) }") shouldBe empty
+      calls("def f = { val m: java.util.Map[String, String] = make(); m.remove(null) }") shouldBe empty
+    }
+
+    "count when the bound value is of ours, a Scala collection or its callee is declared" in {
+      val ours = "def remove(a: String) = 1\n"
+      calls(ours + "def f = { val m: Map[String, String] = make(); m.remove(null) }") shouldBe Seq("null")
+      calls(ours + "def f = { var m = Map(\"a\" -> \"b\"); m.remove(null) }") shouldBe Seq("null")
+      calls(ours + "def f(m: Map[String, String]) = (m + (\"a\" -> \"b\")).remove(null)") shouldBe Seq("null")
+    }
+
+    "read through a type application and an ascription to the callee's value" in {
+      calls("def f(service: Service) = service.call[Int](null)") shouldBe empty
+      calls("def f(service: Service) = (service: Svc).call(null)") shouldBe empty
+      calls("def call(a: String) = 1\ndef f(x: Int) = (x + 1).call(null)") shouldBe Seq("null")
+    }
+  }
+
   "the declared names" should {
     "be members and constructor fields, not locals" in {
       val source =
