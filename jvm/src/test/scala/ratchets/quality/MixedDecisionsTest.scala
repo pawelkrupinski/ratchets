@@ -91,4 +91,27 @@ class MixedDecisionsTest extends AnyWordSpec with Matchers {
       single("", "x <- { log(); other }") shouldBe false
     }
   }
+
+  "a for with a case generator or other shapes the text cannot prove" should {
+    "read a case generator as its right-hand side: a collection loops, anything else sequences an effect" in {
+      sequencing("", "case Some(x) <- fetch()") shouldBe true
+      sequencing("", "case (x, y) <- List(1 -> 2)") shouldBe false
+      single("", "case Some(x) <- Some(Some(1))") shouldBe true
+      single("", "case Some(x) <- fetch()") shouldBe false
+    }
+
+    "not prove a collection by an operator that holds none, or by a call of a call, or a tuple's type" in {
+      sequencing("", "x <- fetch() + other()") shouldBe true
+      sequencing("", "x <- fetch()()") shouldBe true
+      sequencing("", "x <- (fetch(): (Int, Int))") shouldBe true
+      sequencing("xs: Seq[Int]", "x <- fetch() ++ xs") shouldBe false
+    }
+
+    "not prove an option by an operator, an own call on a receiver that is no name, or an unknown block" in {
+      single("", "x <- fetch() + other()") shouldBe false
+      single("", "x <- fetch().find(1)", declared = true) shouldBe false
+      single("", "x <- { log(); fetch() }") shouldBe false
+      single("", "x <- this.find(1)", declared = true) shouldBe true
+    }
+  }
 }
