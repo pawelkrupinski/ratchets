@@ -161,6 +161,15 @@ class CouplingSpec extends AnyFlatSpec with Matchers {
         "a.Other" -> "a.Other")
   }
 
+  it should "count a class of the default package, with no dot in its name, as its own top-level class" in {
+    Coupling.topLevel(Set("Top", "Top.Inner")) shouldBe Map("Top" -> "Top", "Top.Inner" -> "Top")
+  }
+
+  "the collaborator rows of a graph with no verdicts" should "list every type as a collaborator with no reason" in {
+    val undecided = Graph(Seq(t("b.Two"), t("a.One")), Set.empty)
+    Coupling.collaboratorRows(undecided) shouldBe Seq("a.One\tcollaborator\t", "b.Two\tcollaborator\t")
+  }
+
   "the known edges" should "leave out self-references and classes outside the graph" in {
     graph.known should not contain ("worker.Main" -> "worker.Main")
     graph.known should not contain ("worker.Main" -> "scala.Option")
