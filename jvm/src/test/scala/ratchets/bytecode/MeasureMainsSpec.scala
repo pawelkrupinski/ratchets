@@ -72,6 +72,12 @@ class MeasureMainsSpec extends AnyFlatSpec with Matchers {
       "--layers", put(p.root.resolve("layers.tsv")).toString,
       "--exemptions", put(p.root.resolve("exemptions.tsv"), exemptions*).toString)
 
+  /** The arguments of EffectSites over `p`: its rules name no adapter that holds a class, so every effect counts; `outputs` the files written. */
+  private def effectArguments(p: Project, outputs: Seq[Path]): Array[String] = {
+    val rules = put(p.root.resolve("effect-rules.tsv"), "adapter\tnothing.here.*\tno class here is an adapter, so every effect counts")
+    (common(p) ++ Seq("--effect-rules", rules.toString) ++ outputs.map(_.toString)).toArray
+  }
+
   "the coupling report" should "write every output beside the rows and exit 0 when no exemption is refused" in {
     val p = project(Slack)
     val out = p.root.resolve("out")
@@ -95,28 +101,23 @@ class MeasureMainsSpec extends AnyFlatSpec with Matchers {
 
   "the effect sites" should "write the sites, the touches and the construction sites of the production classes" in {
     val p = project(Repo)
-    val rules = put(p.root.resolve("effect-rules.tsv"), "adapter\tnothing.here.*\tno class here is an adapter, so every effect counts")
     val out = p.root.resolve("out")
-    val args = common(p) ++ Seq("--effect-rules", rules.toString) ++ Seq("sites.tsv", "touches.tsv", "construction.tsv").map(out.resolve(_).toString)
-    EffectSites.main(args.toArray)
+    EffectSites.main(effectArguments(p, Seq("sites.tsv", "touches.tsv", "construction.tsv").map(out.resolve)))
     text(out.resolve("sites.tsv")) should not be empty
     Files.isRegularFile(out.resolve("construction.tsv")) shouldBe true
   }
 
   it should "write every construction site of the classes built with an effect" in {
     val p = project(Construction)
-    val rules = put(p.root.resolve("effect-rules.tsv"), "adapter\tnothing.here.*\tno class here is an adapter, so every effect counts")
     val out = p.root.resolve("out")
-    val args = common(p) ++ Seq("--effect-rules", rules.toString) ++ Seq("sites.tsv", "touches.tsv", "construction.tsv").map(out.resolve(_).toString)
-    EffectSites.main(args.toArray)
+    EffectSites.main(effectArguments(p, Seq("sites.tsv", "touches.tsv", "construction.tsv").map(out.resolve)))
     text(out.resolve("construction.tsv")) should include("ClockAtBirth")
   }
 
   it should "refuse a project in which no class performs an effect" in {
     val p = project(Slack)
-    val rules = put(p.root.resolve("effect-rules.tsv"), "adapter\tnothing.here.*\tno class here is an adapter, so every effect counts")
-    val args = common(p) ++ Seq("--effect-rules", rules.toString, p.root.resolve("s.tsv").toString, p.root.resolve("t.tsv").toString)
-    intercept[IllegalStateException](EffectSites.main(args.toArray)).getMessage should include("effectSites: no effect site in")
+    val arguments = effectArguments(p, Seq(p.root.resolve("s.tsv"), p.root.resolve("t.tsv")))
+    intercept[IllegalStateException](EffectSites.main(arguments)).getMessage should include("effectSites: no effect site in")
   }
 
   "the class cycles report" should "read an order given inline or as a table of classes" in {
