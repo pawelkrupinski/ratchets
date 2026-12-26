@@ -242,7 +242,7 @@ object DeadCode {
     val supertypes = Supertypes(classFiles.map { case (c, _, _) => c.name -> c }.toMap, entryPoints)
     val reads = classFiles.map { case (c, o, s) =>
       if (dead(o.top) || c.name.contains("$anon")) MethodsRead(Nil, 0, 0)
-      else classMethods(c, o, s, supertypes, implicitOf.getOrElse(s.path, Set.empty), nameUsers)
+      else classMethods(c, o, s, supertypes, implicitOf(s.path), nameUsers)
     }
     MethodsRead(reads.flatMap(_.candidates), reads.map(_.scanned).sum, reads.map(_.implicitKept).sum)
   }
