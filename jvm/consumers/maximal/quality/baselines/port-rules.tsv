@@ -1,0 +1,2 @@
+# The maximal consumer registers one port, so the ports row is measured (the library itself has none: no source names these types).
+port	ExampleFetch	ForwardingExampleFetch	ExampleTransport	ConstantExampleFetch	ExampleClient.create	the maximal consumer's port

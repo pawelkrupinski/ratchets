@@ -131,9 +131,12 @@ object QualityReport {
     options.get("--explain").foreach(write(_, run.explained))
     options.get("--report").foreach(write(_, run.report))
     options.get("--files").foreach(write(_, files(run.sources, run.measured)))
-    println(run.summary((System.nanoTime - started) / 1000000))
-    FamilyReport.pastLines(run.families, Families.Limits.Default).foreach(println)
+    println((run.summary((System.nanoTime - started) / 1000000) +: FamilyReport.pastLines(run.families, Families.Limits.Default)).mkString("\n"))
   }
+
+  /** Fails the run naming the sources a measure could not read (a source left out would be a hole in the ratchet). */
+  private[quality] def failUnread(measure: String, unread: Seq[String]): Nothing =
+    throw new IllegalStateException(s"quality: $measure cannot read ${unread.size} source(s):\n${unread.mkString("\n")}")
 
   /** CPD is one thread a run and the measure's longest part: the production and the test clone runs go beside the
     * (parallel) parse, and the families' test sources are read beside it too, their production trees reused from it.
@@ -172,16 +175,12 @@ object QualityReport {
     private val testSources = TestClones.testSources(root, rules)
     private val (measurement, groups, (testGroups, testCloneMillis), (familyHealth, familiesUnread)) =
       measureBesideCpd(sources, testSources, rules, dataTypes)
-    if (familiesUnread.nonEmpty)
-      throw new IllegalStateException(
-        s"quality: families cannot read ${familiesUnread.size} source(s):\n${familiesUnread.mkString("\n")}")
+    if (familiesUnread.nonEmpty) failUnread("families", familiesUnread)
     val families: Seq[Families.Health] = familyHealth
     private val familyLimits = Families.Limits.Default
     private val pointMarkers = PointMarkers.of(testSources.map(s => s.path -> s.text)) match {
       case Right(findings) => findings
-      case Left(unread)    =>
-        throw new IllegalStateException(
-          s"quality: point markers cannot read ${unread.size} source(s):\n${unread.mkString("\n")}")
+      case Left(unread)    => failUnread("point markers", unread)
     }
     val measured: Map[String, Seq[Measured]] = measurement.methods
     private val effects =
@@ -375,12 +374,15 @@ object QualityReport {
     }
   }
 
-  private def valueOf(kind: String, m: MethodMeasures.Method): Int = kind match {
-    case "cognitive"    => m.cognitive
-    case "cyclomatic"   => m.cyclomatic
-    case "inner-defs"   => m.innerDefs
-    case "method-lines" => m.lines
-  }
+  /** What each of [[MethodLimits]]' kinds measures of a method. */
+  private val MethodValues: Map[String, MethodMeasures.Method => Int] = Map(
+    "cognitive"    -> (_.cognitive),
+    "cyclomatic"   -> (_.cyclomatic),
+    "inner-defs"   -> (_.innerDefs),
+    "method-lines" -> (_.lines)
+  )
+
+  private def valueOf(kind: String, m: MethodMeasures.Method): Int = MethodValues(kind)(m)
 
   /** The scanned counts and the limit rows, then every method past a limit, then every source past one. */
   def rows(

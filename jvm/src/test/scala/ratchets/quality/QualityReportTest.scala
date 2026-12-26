@@ -152,4 +152,41 @@ class QualityReportTest extends AnyWordSpec with Matchers {
       an[IllegalArgumentException] should be thrownBy QualityReport.parameterDataTypes(rules, None)
     }
   }
+
+  "the command line" should {
+    val usage = "usage: --a <x> --b <y>"
+
+    "be read as key-value pairs" in {
+      QualityReport.options(Array("--a", "1", "--b", "2", "--c", "3"), Seq("--a", "--b"), usage) shouldBe
+        Map("--a" -> "1", "--b" -> "2", "--c" -> "3")
+    }
+
+    "be refused with the usage for an odd count or a missing required key" in {
+      the[IllegalArgumentException] thrownBy QualityReport.options(Array("--a", "1", "--b"), Seq("--a"), usage) should have message usage
+      the[IllegalArgumentException] thrownBy QualityReport.options(Array("--a", "1"), Seq("--a", "--b"), usage) should have message usage
+    }
+  }
+
+  "a measure that cannot read sources" should {
+    "fail the run, naming the measure and each source" in {
+      the[IllegalStateException] thrownBy QualityReport.failUnread("families", Seq("A.scala:1 boom", "B.scala:2 bang")) should
+        have message "quality: families cannot read 2 source(s):\nA.scala:1 boom\nB.scala:2 bang"
+    }
+  }
+
+  "the clone report" should {
+    "list each group's tokens, lines and copies after its heading" in {
+      val group = Clones.Group(60, 8, Seq(Clones.Copy("a/One.scala", 3, 10, 1, 2), Clones.Copy("a/Two.scala", 5, 12, 1, 2)))
+      QualityReport.cloneReport(Seq(group)) shouldBe Seq(
+        "",
+        "## Duplication",
+        "",
+        s"1 clone groups of ${Clones.MinimumTokens} tokens or more (PMD CPD).",
+        "",
+        "| tokens | lines | copies |",
+        "|---|---|---|",
+        "| 60 | 8 | `a/One.scala:3-10` `a/Two.scala:5-12` |"
+      )
+    }
+  }
 }
