@@ -317,7 +317,7 @@ object QualityReport {
       stringIds: Map[String, Seq[Safety.Finding]],
       jsonCursors: Map[String, Seq[Safety.Finding]],
       trees: Map[String, scala.meta.Source],
-      handJson: Map[String, Seq[Safety.Finding]] = Map.empty
+      handJson: Map[String, Seq[Safety.Finding]]
   )
 
   /** Each source's methods, keyed; a source scalameta cannot parse fails the measure, naming it (a source left out
@@ -415,7 +415,7 @@ object QualityReport {
     */
   def files(sources: Seq[SourceFile], measured: Map[String, Seq[Measured]]): Seq[String] =
     sources.map { s =>
-      val cognitive = measured.getOrElse(s.path, Seq.empty).map(_.method.cognitive).sum
+      val cognitive = measured(s.path).map(_.method.cognitive).sum
       s"${s.path}\t${s.lineCount}\t$cognitive"
     }
 
