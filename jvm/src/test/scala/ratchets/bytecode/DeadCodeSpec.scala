@@ -190,6 +190,15 @@ class DeadCodeSpec extends AnyWordSpec with Matchers {
     }
   }
 
+  "a production source with no class file" should {
+    "be reported as unreferenced, and a dependency on a name no source owns is no use of any class" in {
+      val aliases = production("p.Aliases", Nil, text = "type Name = String")
+      val alone = DeadCode.find(Model(Seq(aliases), Seq("p.Aliases" -> "p.Library"), Map.empty), entryPoints)
+      alone.candidates shouldBe Seq(candidate("class", "unreferenced", "p.Aliases"))
+      alone.coverage.classes shouldBe 1
+    }
+  }
+
   "an implicit search's candidates" should {
     "be every implicit definition and named given of a source, by name" in {
       DeadCode.implicitNames("""implicit val a: A = ???
