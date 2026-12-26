@@ -9,7 +9,7 @@ import org.scalatest.matchers.should.Matchers
 
 import ratchets.LibraryTree
 
-import java.nio.file.Files
+import java.nio.file.{Files, Paths}
 
 /** The coupling numbers the report shows and the ratchet holds (`Coupling`, `couplingReport`), over a hand-built class
   * graph: what the compiler's record is folded into (`CouplingAnalysis` reads the record itself).
@@ -168,6 +168,12 @@ class CouplingSpec extends AnyFlatSpec with Matchers {
   "the collaborator rows of a graph with no verdicts" should "list every type as a collaborator with no reason" in {
     val undecided = Graph(Seq(t("b.Two"), t("a.One")), Set.empty)
     Coupling.collaboratorRows(undecided) shouldBe Seq("a.One\tcollaborator\t", "b.Two\tcollaborator\t")
+  }
+
+  "a source path" should "be read from the repository root, unless it is absolute" in {
+    val repo = Paths.get("/work/repo")
+    CouplingAnalysis.pathOf(repo, "core/src/main/A.scala").toString shouldBe "/work/repo/core/src/main/A.scala"
+    CouplingAnalysis.pathOf(repo, "/elsewhere/B.scala").toString shouldBe "/elsewhere/B.scala"
   }
 
   "the known edges" should "leave out self-references and classes outside the graph" in {
