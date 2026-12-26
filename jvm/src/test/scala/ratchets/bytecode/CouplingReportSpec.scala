@@ -142,6 +142,12 @@ class CouplingReportSpec extends AnyFlatSpec with Matchers {
     far should include("`packb` 1.00")
   }
 
+  it should "name an edge from a module with no declared dependencies as used but not declared" in {
+    val twoModules = Graph(Seq(t("a.X", "app"), t("b.Y", "lib")), Set("a.X" -> "b.Y"))
+    CouplingBaseline.report(twoModules, Map.empty).linesIterator.toSeq should contain(
+      "- `app -> lib` (1 refs) is used but not declared: it reaches `lib` only through another module's dependsOn")
+  }
+
   it should "name the packages split across modules" in {
     lines.dropWhile(_ != "## Split packages").drop(2) shouldBe Seq("- `shared`: common (1), worker (1)")
   }
