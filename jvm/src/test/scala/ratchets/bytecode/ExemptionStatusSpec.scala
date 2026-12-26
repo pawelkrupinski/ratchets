@@ -194,4 +194,34 @@ class ExemptionStatusSpec extends AnyFlatSpec with Matchers {
     statusOf("class\tbig.Hub\t2026-12-21\tthe hub\texempt").line shouldBe "class\tbig.Hub\t10\t9\tlive"
     ExemptionStatus.lines(Seq(statusOf("module-pair\tapp->lib\t2026-12-21\tthe pair\texempt"))).last should endWith("\t\tlive")
   }
+  "a graph with no class" should "leave each row unmeasured, a contract row not judged, and the exit code 2" in {
+    val rows = Exemptions.parse(
+      Seq(
+        "class\tbig.Hub\t2026-12-21\tthe hub\texempt",
+        "contract\tbig.*\t2026-12-21\tthe contract\tcore",
+        "member\tleaf1.Leaf\t2026-12-21\ta member\tcore"))
+    val empty = Graph(Nil, Set.empty)
+    val all = ExemptionStatus.statuses(
+      Measure(empty, DataCoupling.Measured(empty, Set.empty, empty.known), Nil),
+      rows)
+    all.map(_.verdict) shouldBe Seq(Verdict.Unmeasured, Verdict.NotJudged, Verdict.NotJudged)
+    all.head.refusal shouldBe Some(
+      "cannot measure exemption: class big.Hub (the graph has no class: the class files were not read)")
+    all(1).refusal shouldBe None
+    ExemptionStatus.exitCode(all) shouldBe 2
+    ExemptionStatus.refusals(all) shouldBe all.head.refusal.toSeq
+  }
+
+  "a collaborator-distance row naming no package" should "be gone, saying so" in {
+    val status = statusOf("collaborator-distance\tnowhere\t2026-12-21\tno such package\texempt")
+    (status.verdict, status.note) shouldBe ((Verdict.Gone, "no such package"))
+    val missingClass = statusOf("datafanout\tnowhere.Missing\t2026-12-21\tno such class\texempt")
+    (missingClass.verdict, missingClass.note) shouldBe ((Verdict.Gone, "no such class"))
+  }
+  "a row of a kind no measure reads" should "be refused, naming the kind, when the table is built past the parser" in {
+    val rows = Exemptions(Seq(Exemption("bogus", "big.Hub", "exempt", "owner", "why")))
+    val refused = intercept[IllegalArgumentException](
+      ExemptionStatus.statuses(Measure(graph, measured, DataCoupling.all(measured, rows)), rows))
+    refused.getMessage shouldBe "no exemption verdict for kind `bogus`"
+  }
 }
