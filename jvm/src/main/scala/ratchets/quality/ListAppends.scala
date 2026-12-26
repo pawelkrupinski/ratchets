@@ -196,7 +196,7 @@ object ListAppends {
       Some(s"$name of one element")
     else None
 
-  private def relative(root: Path, sourcePath: String): String = {
+  private[quality] def relative(root: Path, sourcePath: String): String = {
     val path = Paths.get(sourcePath)
     (if (path.isAbsolute) root.toAbsolutePath.normalize.relativize(path.normalize) else path).toString
   }

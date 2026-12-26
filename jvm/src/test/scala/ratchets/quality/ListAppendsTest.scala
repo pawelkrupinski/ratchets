@@ -67,6 +67,16 @@ class ListAppendsTest extends AnyWordSpec with Matchers {
     }
   }
 
+  "a source path" should {
+    "be made relative to the root when the compiler recorded it absolute" in {
+      ListAppends.relative(Paths.get("/work/repo"), "/work/repo/src/A.scala") shouldBe "src/A.scala"
+    }
+
+    "stay as recorded when it is relative" in {
+      ListAppends.relative(Paths.get("/work/repo"), "src/A.scala") shouldBe "src/A.scala"
+    }
+  }
+
   "the module inputs" should {
     "parse `<module><TAB><class dirs><TAB><classpath>`" in {
       ListAppends.parseModules(Seq("api\t/a/classes:/a/test-classes\t/x.jar:/y.jar", "")) shouldBe Seq(
