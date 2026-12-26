@@ -149,7 +149,6 @@ object ListAppends {
     import quotes.reflect.*
     arguments match {
       case List(Typed(Repeated(values, _), _)) => Some(values.size)
-      case List(Repeated(values, _))           => Some(values.size)
       case List(Typed(_, _))                   => None // `xs*`: a spread, its size unknown
       case values                              => Some(values.size)
     }
