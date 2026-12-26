@@ -37,6 +37,11 @@ class HandJsonTest extends AnyFlatSpec with Matchers {
       Seq("node match JsObject", "node match JsString")
   }
 
+  it should "count a qualified extractor, and inside a call of a qualified function that is no decoder" in {
+    found("object O { def f(js: JsValue) = js match { case play.api.libs.json.JsObject(fs) => 1; case _ => 0 } }") shouldBe Seq("node match JsObject")
+    found("object O { def f(js: JsValue) = a.b.c(js match { case JsObject(fs) => 1; case _ => 0 }) }") shouldBe Seq("node match JsObject")
+  }
+
   it should "not count inside a Reads: a lenient scalar's" in {
     found("object O { val r: Reads[Int] = Reads { case JsString(s) => JsSuccess(s.toInt); case JsNumber(n) => JsSuccess(n.toInt); case _ => JsError(\"x\") } }") shouldBe empty
     found("object O { val r = Reads.of[String].orElse(Reads[String] { case JsNumber(n) => JsSuccess(n.toString); case _ => JsError(\"x\") }) }") shouldBe empty
@@ -55,6 +60,7 @@ class HandJsonTest extends AnyFlatSpec with Matchers {
     found("object O { def f(s: String) = Json.parse(s) }") shouldBe Seq("parse kept as a node")
     found("object O { def f(s: String) = Json.parse(s).as[Pair] }") shouldBe empty
     found("object O { def f(s: String) = Json.parse(s).validate[Seq[Pair]] }") shouldBe empty
+    found("object O { def f(s: String) = Json.parse(s).validate(reads) }") shouldBe Seq("parse kept as a node")
     found("object O { def f(s: String) = Json.parse(s).as[JsObject] }") shouldBe Seq("raw decode Json.parse(s).as[JsObject]", "parse kept as a node")
   }
 
