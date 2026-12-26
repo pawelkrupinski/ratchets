@@ -56,6 +56,10 @@ class ThinDispatchTest extends AnyFlatSpec with Matchers {
     calls("s.trigger match { case Changed(r) => r; case _ => 0 }") shouldBe Nil
   }
 
+  it should "not be a head on a member of something that is no plain path of a parameter" in {
+    calls("this.trigger match { case Changed(r) => r; case _ => 0 }") shouldBe Nil
+  }
+
   "an enum field" should "make a match on it a head unless a local val hides it" in {
     heads("pacing match { case Pacing.Fast => 1; case _ => 2 }", Set("pacing")).map(_.call) shouldBe Seq(None)
     heads("val pacing = 3\n pacing match { case Pacing.Fast => 1; case _ => 2 }", Set("pacing")) shouldBe Nil

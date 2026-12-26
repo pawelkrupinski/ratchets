@@ -38,6 +38,7 @@ class PortDecoratorsTest extends AnyFlatSpec with Matchers {
     found("class RealHttpFetch extends HttpFetch with Logging") shouldBe empty
     found("class ConstantHttpFetch(body: String) extends HttpFetch") shouldBe empty
     found("class Paced(inner: HttpFetch) extends MemoizedHttpFetch(inner)") shouldBe empty
+    found("class Inner extends Outer#HttpFetch") shouldBe empty // a type projection names no port by its simple name
   }
 
   "a private transport" should "count when built outside a transport, by its qualified name too" in {
@@ -45,6 +46,10 @@ class PortDecoratorsTest extends AnyFlatSpec with Matchers {
       Map("private-transport" -> Seq("HttpClient.newBuilder outside HttpFetch's transports"))
     found("object O { def c = java.net.http.HttpClient.newHttpClient() }") shouldBe
       Map("private-transport" -> Seq("HttpClient.newHttpClient outside HttpFetch's transports"))
+  }
+
+  it should "not count when the qualifier is a call's result, which names no type" in {
+    found("object O { def c = clients().newBuilder().build() }") shouldBe empty
   }
 
   it should "not count inside a transport, nor for a client handed in" in {
