@@ -59,4 +59,35 @@ class FamilyTypesTest extends AnyWordSpec with Matchers {
       resolver.resolve("a.Foo", of("Alone")).map(_.id) shouldBe Some("a.Foo")
     }
   }
+
+  "a type read from a source" should {
+    "name what it declares, abstract or not, a pattern's names joined, and the types it wraps with the arguments dropped" in {
+      val types = typesOf(
+        Source(
+          "m/a/Port.scala",
+          """package a
+            |
+            |trait Port {
+            |  def run(n: Int): Int
+            |  val limit: Int
+            |  val sender: Sender[String]
+            |  def tagged: Sender[Int] @unchecked
+            |}
+            |
+            |class Impl(sender: Sender[String], lazily: => Clock, annotated: Wallet @unchecked) extends Port {
+            |  val limit = 1
+            |  val (left, right) = (1, 2)
+            |  def run(n: Int): Int = n
+            |}
+            |""".stripMargin,
+          production = true))
+      val port = types.find(_.name == "Port").get
+      port.declared shouldBe Set("run", "limit", "sender", "tagged")
+      port.abstractMembers shouldBe 4
+      port.wrapped shouldBe Seq("Int", "Int", "Sender", "Sender")
+      val impl = types.find(_.name == "Impl").get
+      impl.declared shouldBe Set("limit", "(left, right)", "run")
+      impl.wrapped shouldBe Seq("Sender", "Clock", "Wallet")
+    }
+  }
 }
