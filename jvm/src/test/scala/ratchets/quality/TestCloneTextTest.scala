@@ -24,6 +24,7 @@ class TestCloneTextTest extends AnyWordSpec with Matchers {
       words("val a = \"\"\"closed at the end\"\"\"") shouldBe Seq("val", "a")
       words("val a = \"\"\"closed\"\"\"\"") shouldBe Seq("val", "a")
       words("val a = 'x' + '\\n' + \"unclosed.") shouldBe Seq("val", "a")
+      words("val a = 'sym + b") shouldBe Seq("val", "a", "sym", "b")
     }
 
     "keep a statement going over a line break before a word that continues it, even at the end of the text" in {
