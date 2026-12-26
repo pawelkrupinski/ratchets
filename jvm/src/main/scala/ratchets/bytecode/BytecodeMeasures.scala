@@ -232,7 +232,7 @@ object ExemptionSlackReport {
     // the classes' class files, their collaborators' (what each hands out) and the route interpreter's (the seams)
     val (files, topOfBinary) = CouplingAnalysis.classFiles(
       in.units,
-      subjects.map(_._1).toSet ++ subjects.flatMap(s => held.getOrElse(s._1, Set.empty[String])) ++ interpreter)
+      subjects.map(_._1).toSet ++ subjects.flatMap(s => held(s._1)) ++ interpreter)
     val topOf: String => Option[String] = b => Coupling.foldBinary(b, topOfBinary)
     def own(cls: String) = files.getOrElse(cls, Nil).filter(c => c.name == cls || c.name == cls + "$")
     val side = ControllerSeams.controllerSide(
@@ -240,9 +240,9 @@ object ExemptionSlackReport {
       own,
       cls => graph.supertypes.getOrElse(cls, Set.empty[String]),
       graph.types.map(_.name),
-      (controller, seam) => held.getOrElse(controller, Set.empty[String])(topOf(seam).getOrElse(seam)))
+      (controller, seam) => held(controller)(topOf(seam).getOrElse(seam)))
     val subjectsRead = subjects.map { case (cls, source) =>
-      val targets = held.getOrElse(cls, Set.empty[String])
+      val targets = held(cls)
       ExemptionSlack.gather(
         cls,
         source,
