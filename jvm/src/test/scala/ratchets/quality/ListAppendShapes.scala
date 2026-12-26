@@ -34,6 +34,7 @@ object ListAppendShapes {
       xs.toVector :+ x,
       xs ++ ys,
       xs ++ List(x, x),
+      xs ++ List(xs*),
       List(x) ++ xs,
       x :: xs,
       x +: xs,
