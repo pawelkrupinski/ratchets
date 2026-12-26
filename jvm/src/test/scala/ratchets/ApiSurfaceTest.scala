@@ -69,6 +69,11 @@ class ApiSurfaceTest extends AnyWordSpec with Matchers {
       )
     }
 
+    "name the member of an extension written without braces" in {
+      lines("package p\nobject B {\n  extension (n: Int) def triple: Int = n * 3\n}") shouldBe
+        Seq("jvm p.B object", "jvm p.B.triple: Int")
+    }
+
     "leave out a private member and everything inside it" in {
       lines("package p\nobject A {\n  private val hidden: Int = 1\n  private[p] object Inner { val x: Int = 1 }\n  def shown: Int = 2\n}") shouldBe Seq(
         "jvm p.A object",
