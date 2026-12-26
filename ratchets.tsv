@@ -42,6 +42,7 @@ table-language	quality/types-baseline.tsv	Python
 table-language	quality/shell-baseline.tsv	Shell
 table-language	quality/js-quality-baseline.tsv	JavaScript
 table-language	quality/baselines/jvm-quality.tsv	JVM
+table-language	quality/uncovered-baseline.tsv	JVM
 table-language	quality/baselines/jvm-coupling.tsv	JVM
 table-language	quality/jvm-exceptions.tsv	JVM
 table-language	quality/suppress-warnings-exceptions.tsv	JVM

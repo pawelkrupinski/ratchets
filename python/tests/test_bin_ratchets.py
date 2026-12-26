@@ -1,6 +1,6 @@
 """bin/ratchets (the library's own gates in one run): every gate runs whatever an earlier one answered, and the exit is the worst
 answer (2 could not measure over 1 violation over 0). Runs the real script from a scratch copy of bin/, with a stub
-`measure-self` beside it and a stub `python3` first on PATH that answers each `-m ratchets.<gate>` from the environment."""
+`measure-self` and `measure-coverage` beside it and a stub `python3` first on PATH that answers each `-m ratchets.<gate>` from the environment."""
 import os
 import shutil
 import subprocess
@@ -34,6 +34,7 @@ def run_script(exits: Dict[str, int], measure_exit: int = 0) -> Tuple[int, List[
         os.makedirs(stubs)
         shutil.copy(SCRIPT, os.path.join(bin_dir, "ratchets"))
         write_executable(os.path.join(bin_dir, "measure-self"), f"#!/bin/bash\nexit {measure_exit}\n")
+        write_executable(os.path.join(bin_dir, "measure-coverage"), "#!/bin/bash\nexit 0\n")
         # macOS's bare `mktemp` ignores TMPDIR: the stub makes the file where the test counts, whatever arguments it is asked with
         write_executable(os.path.join(stubs, "mktemp"), 'exec /usr/bin/mktemp "$TMPDIR/tmp.XXXXXX"\n')
         temp = os.path.join(scratch, "temp")
@@ -55,12 +56,12 @@ class BinRatchetsTest(unittest.TestCase):
     def test_every_gate_runs_and_the_exit_is_the_worst_answer(self):
         code, ran = run_gates({"design_check": 2, "shell_gate": 1, "naming_lint": 1})
         self.assertIn("tables", ran)
-        self.assertEqual(ran[-1], "jvm_gate", ran)
+        self.assertEqual(ran[-1], "uncovered_gate", ran)
         self.assertEqual(code, 2)
 
     def test_two_violations_still_run_every_gate(self):
         code, ran = run_gates({"overlap": 1, "py_types": 1})
-        self.assertEqual(ran[-1], "jvm_gate", ran)
+        self.assertEqual(ran[-1], "uncovered_gate", ran)
         self.assertEqual(code, 1)
 
     def test_all_gates_holding_is_exit_0(self):
