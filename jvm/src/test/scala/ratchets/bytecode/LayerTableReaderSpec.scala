@@ -9,6 +9,15 @@ class LayerTableReaderSpec extends AnyWordSpec with Matchers {
   private def refusal(lines: String*): String =
     intercept[IllegalArgumentException](Layers.parse(lines)).getMessage
 
+  "a layer table made by hand" should {
+    "have no ranks, no root package and no infrastructure unless it is given them" in {
+      val table = Layers(Seq("a" -> 1, "a.b" -> 2), Set("a" -> "c"))
+      (table.layerOf("a.b.d"), table.layerOf("a.x"), table.layerOf("z")) shouldBe ((Some(2), Some(1), None))
+      (table.rankOf("a"), table.ordered(1), table.units, table.rootPackage, table.infrastructure) shouldBe
+        ((None, false, Set.empty[String], "", Set.empty[String]))
+    }
+  }
+
   "a layer table" should {
     "refuse an allowed edge that is not <from>-><to>, with its line" in {
       refusal("layer\t1\ta\tbase", "allow\ta.x\twhy") shouldBe

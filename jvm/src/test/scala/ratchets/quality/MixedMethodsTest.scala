@@ -973,4 +973,10 @@ class MixedMethodsTest extends AnyFlatSpec with Matchers {
     countedByShape("lambdaGuarded") shouldBe 3 -> 4 // the guard still counts
     countedByShape("lambdaThreeArms") shouldBe 4 -> 4
   }
+
+  "a mixed method built from its first site alone" should "hold no further site, decision or dispatch head, and no chain" in {
+    val mixed = MixedMethods.Mixed("a.X#m", path, 4, 3, site(5))
+    (mixed.held, mixed.all, mixed.dispatched, mixed.module) shouldBe ((Nil, Nil, Nil, "worker"))
+    MixedMethods.repeatReadChains(Map.empty, Seq(site(5))) shouldBe Nil
+  }
 }

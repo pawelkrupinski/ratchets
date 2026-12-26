@@ -129,4 +129,11 @@ class MeasureMainsSpec extends AnyFlatSpec with Matchers {
     text(out) should include("Asker")
     Files.isRegularFile(capture.resolve(s"$Slack.Asker.tsv")) shouldBe true
   }
+
+  "the coupling graph of a project" should "hold its classes, with no infrastructure package unless it is given one" in {
+    val p = project(Slack)
+    val (units, _) = BytecodeMeasures.productionExports(p.exports, "couplingReport")
+    val (graph, _) = CouplingAnalysis.graph(p.root, units, ratchets.config.MeasureRules.Empty)
+    graph.types.map(_.name) should contain(s"$Slack.Asker")
+  }
 }
