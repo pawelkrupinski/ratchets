@@ -105,6 +105,15 @@ class MixedEffectsSpec extends AnyWordSpec with Matchers {
     }
   }
 
+  "a site's relation to a task" should {
+    "be through when its path runs into a task body, body when its own method is one, else empty" in {
+      val tasks = Set("a.Jobs#run")
+      MixedEffects.taskOf("a.Jobs#run", Nil, tasks) shouldBe "body"
+      MixedEffects.taskOf("a.Jobs#arm", Seq("a.Other#go", "a.Jobs#run$$anonfun$1"), tasks) shouldBe "through"
+      MixedEffects.taskOf("a.Jobs#arm", Seq("a.Other#go"), tasks) shouldBe ""
+    }
+  }
+
   "the `adapter-by-shape port-with-io` rule" should {
     val shaped = Seq(MixedEffects.Source(s"$directory/shaped/Shaped.scala", CouplingFixtures.compiled(s"$fixture.shaped")))
     def owners(rules: MixedEffects.Rules): Set[String] =
@@ -113,7 +122,9 @@ class MixedEffectsSpec extends AnyWordSpec with Matchers {
     "leave out the sites of a port's implementation doing IO itself, and only when the rules name the shape" in {
       owners(rules) should contain allOf ("SystemStamps", "Stopper")
       val byShape = rules.copy(adapterShapes = Set(MixedEffects.AdapterShape.PortWithIo))
+      owners(rules) should contain("SystemInheritedStamps")
       owners(byShape) should not contain "SystemStamps"
+      owners(byShape) should not contain "SystemInheritedStamps"
       owners(byShape) should contain allOf ("Stopper", "Uses")
       MixedEffects.sites(shaped, byShape).filter(_.method.contains("Uses#")).map(_.entry) shouldBe
         Seq(s"$fixture.shaped.SystemStamps#now")
