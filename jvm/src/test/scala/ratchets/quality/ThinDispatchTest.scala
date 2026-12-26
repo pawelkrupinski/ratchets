@@ -165,5 +165,7 @@ class ThinDispatchTest extends AnyFlatSpec with Matchers {
 
   "an atomic swap" should "need a carried call: a method of the lambda's parameter or of a plain path" in {
     calls("if (state.modify(x => admit(x))) a.x() else a.y()") shouldBe Seq(Some("modify"))
+    calls("if (state.modify(_.admit(id)(other))) a.x() else a.y()") shouldBe Seq(Some("modify"))
+    calls("a.foo().x match { case Changed(r) => r; case Unchanged => 0 }") shouldBe Seq(Some("foo"))
   }
 }
