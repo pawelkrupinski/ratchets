@@ -215,6 +215,25 @@ class MixedEffectsSpec extends AnyWordSpec with Matchers {
     }
   }
 
+  "an effect site's row" should {
+    "hold every column, the optional ones empty by default" in {
+      MixedEffects.Site("a/B.scala", 4, "a.B#m", "a.B#m -> java.time.Clock#instant").row shouldBe
+        "a/B.scala\t4\ta.B#m\ta.B#m -> java.time.Clock#instant\t\t\t\t\t\t\t"
+      MixedEffects.Site(
+        "a/B.scala", 4, "a.B#m", "a.B#m -> c.D#e", entry = "c.D#e", entryRole = MixedEffects.EntryRole.Stamping, task = "body",
+        operands = "L3", dispatch = MixedEffects.Dispatch.Polymorphic, callee = "a/B.scala:9",
+        branches = Seq(SiteBranches.Branch("a.B#m", 4, Set(6)))).row shouldBe
+        s"a/B.scala\t4\ta.B#m\ta.B#m -> c.D#e\tc.D#e\tstamping\tbody\tL3\tpolymorphic\ta/B.scala:9\t${SiteBranches.Branch("a.B#m", 4, Set(6)).text}"
+    }
+  }
+
+  "a construction site's row" should {
+    "name its source, type, line, method and path to IO" in {
+      MixedEffects.Construction("a.Foo", "a/Foo.scala", 3, "a.Foo#<init>", "a.Foo#<init> -> java.io.File#exists").row shouldBe
+        "a/Foo.scala\ta.Foo\t3\ta.Foo#<init>\ta.Foo#<init> -> java.io.File#exists"
+    }
+  }
+
   "a touch" should {
     "be the clock or the environment touched directly outside an adapter, never an injected clock" in {
       DirectTouches.touches(sources, rules).map(t => t.line -> t.kind) shouldBe

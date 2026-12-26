@@ -179,6 +179,19 @@ class SourceRulesTest extends AnyWordSpec with Matchers {
       kind("loop-query", "def f(xs: Seq[Id]) = { val first = xs.headOption; val first = xs.toList; first.foreach(i => orderRepo.get(i)) }") should have size 1
     }
 
+    "count a repository held in a val or var of a repository type" in {
+      kind("loop-query", "def f(ids: Seq[Id]) = { val store: UserRepository = build(); ids.foreach(i => store.find(i)) }") should have size 1
+      kind("loop-query", "def f(ids: Seq[Id]) = { var store: UserRepository = build(); ids.foreach(i => store.find(i)) }") should have size 1
+      kind("loop-query", "def f(ids: Seq[Id]) = { val store = build(); ids.foreach(i => store.find(i)) }") shouldBe empty
+    }
+
+    "leave a loop over a typed single value alone" in {
+      kind("loop-query", "def f(xs: List[A]) = Option[A](x).foreach(a => userRepo.find(a))") shouldBe empty
+      kind("loop-query", "def f(xs: List[A]) = xs.headOption[A].foreach(a => userRepo.find(a))") shouldBe empty
+      kind("loop-query", "def f(x: A) = Try[A](x).foreach(a => userRepo.find(a))") shouldBe empty
+      kind("loop-query", "def f(x: A) = Some.apply(x).foreach(a => userRepo.find(a))") shouldBe empty
+    }
+
     "leave a loop over an Option, Either, Try or effect alone" in {
       val shapes = Seq(
         "xs.headOption", "xs.lastOption", "xs.find(_.ok)", "xs.collectFirst { case a => a }", "byId.get(k)", "Option(x)", "Some(x)",

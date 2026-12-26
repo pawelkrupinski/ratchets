@@ -20,7 +20,7 @@ uncovered	jvm/src/main/scala/ratchets/bytecode/CouplingSimulation.scala	13
 uncovered	jvm/src/main/scala/ratchets/bytecode/DataCoupling.scala	2
 uncovered	jvm/src/main/scala/ratchets/bytecode/DeadCode.scala	7
 uncovered	jvm/src/main/scala/ratchets/bytecode/DeadCodeAnalysis.scala	37
-uncovered	jvm/src/main/scala/ratchets/bytecode/EffectIndex.scala	44
+uncovered	jvm/src/main/scala/ratchets/bytecode/EffectIndex.scala	37
 uncovered	jvm/src/main/scala/ratchets/bytecode/ExemptionSlack.scala	21
 uncovered	jvm/src/main/scala/ratchets/bytecode/ExemptionSlackCapture.scala	79
 uncovered	jvm/src/main/scala/ratchets/bytecode/ExemptionSlackText.scala	14
@@ -28,10 +28,9 @@ uncovered	jvm/src/main/scala/ratchets/bytecode/ExemptionStatus.scala	10
 uncovered	jvm/src/main/scala/ratchets/bytecode/ExemptionTableReader.scala	4
 uncovered	jvm/src/main/scala/ratchets/bytecode/Exemptions.scala	8
 uncovered	jvm/src/main/scala/ratchets/bytecode/ExportedModule.scala	5
-uncovered	jvm/src/main/scala/ratchets/bytecode/Instructions.scala	15
 uncovered	jvm/src/main/scala/ratchets/bytecode/LayerTableReader.scala	5
 uncovered	jvm/src/main/scala/ratchets/bytecode/Layers.scala	6
-uncovered	jvm/src/main/scala/ratchets/bytecode/MixedEffects.scala	16
+uncovered	jvm/src/main/scala/ratchets/bytecode/MixedEffects.scala	4
 uncovered	jvm/src/main/scala/ratchets/bytecode/OperandReader.scala	2
 uncovered	jvm/src/main/scala/ratchets/bytecode/SignatureReader.scala	1
 uncovered	jvm/src/main/scala/ratchets/bytecode/WrittenCode.scala	5
@@ -53,7 +52,7 @@ uncovered	jvm/src/main/scala/ratchets/quality/FamilyReport.scala	53
 uncovered	jvm/src/main/scala/ratchets/quality/FamilyTypes.scala	23
 uncovered	jvm/src/main/scala/ratchets/quality/HandJson.scala	23
 uncovered	jvm/src/main/scala/ratchets/quality/ListAppends.scala	11
-uncovered	jvm/src/main/scala/ratchets/quality/LoopQueries.scala	15
+uncovered	jvm/src/main/scala/ratchets/quality/LoopQueries.scala	1
 uncovered	jvm/src/main/scala/ratchets/quality/MethodMeasures.scala	33
 uncovered	jvm/src/main/scala/ratchets/quality/MethodSpans.scala	7
 uncovered	jvm/src/main/scala/ratchets/quality/MixedChains.scala	5
