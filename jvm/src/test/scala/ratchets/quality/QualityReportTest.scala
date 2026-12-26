@@ -178,6 +178,12 @@ class QualityReportTest extends AnyWordSpec with Matchers {
     }
   }
 
+  "a measurement made without hand-written JSON findings" should {
+    "hold none" in {
+      QualityReport.Measurement(Map.empty, Map.empty, Map.empty, Map.empty, Map.empty, Map.empty).handJson shouldBe empty
+    }
+  }
+
   "the clone report" should {
     "list each group's tokens, lines and copies after its heading" in {
       val group = Clones.Group(60, 8, Seq(Clones.Copy("a/One.scala", 3, 10, 1, 2), Clones.Copy("a/Two.scala", 5, 12, 1, 2)))

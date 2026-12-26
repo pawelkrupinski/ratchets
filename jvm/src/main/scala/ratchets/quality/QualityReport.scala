@@ -196,7 +196,7 @@ object QualityReport {
     private val suppressions = WarningSuppressions.of(everySource.map(s => s.path -> s.text))
     private val optionalBooleans = OptionalBooleans.of(everySource.map(s => s.path -> s.text))
     private val ports = PortDecorators.declared(root)
-    private val portLinks = PortDecorators.measure(PortDecorators.sources(root, rules), ports)
+    private val portLinks = PortDecorators.measure(if (ports.isEmpty) Nil else PortDecorators.sources(root, rules), ports)
     private val construction =
       options.get("--construction").map(sites => ConstructionIo.sites(Files.readAllLines(Paths.get(sites)).asScala.toSeq))
     private val sourceRules = SourceRules.of(
@@ -313,7 +313,7 @@ object QualityReport {
       stringIds: Map[String, Seq[Safety.Finding]],
       jsonCursors: Map[String, Seq[Safety.Finding]],
       trees: Map[String, scala.meta.Source],
-      handJson: Map[String, Seq[Safety.Finding]]
+      handJson: Map[String, Seq[Safety.Finding]] = Map.empty
   )
 
   /** Each source's methods, keyed; a source scalameta cannot parse fails the measure, naming it (a source left out

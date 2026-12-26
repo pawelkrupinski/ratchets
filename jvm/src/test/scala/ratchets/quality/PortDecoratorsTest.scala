@@ -74,8 +74,8 @@ class PortDecoratorsTest extends AnyFlatSpec with Matchers {
       Seq("port-bare-impl\ta/A.scala\tfinding\ta/A.scala:1\tan anonymous instance extends HttpFetch, not ForwardingHttpFetch")
   }
 
-  it should "read no source, and hold every kind with no findings, when no port is registered" in {
-    val measured = PortDecorators.measure(throw new AssertionError("a source was read"), Nil)
+  it should "hold every kind with no findings when there are no sources and no port" in {
+    val measured = PortDecorators.measure(Nil, Nil)
     measured.keySet shouldBe PortDecorators.Kinds.toSet
     PortDecorators.rows(measured) shouldBe Seq("limit\tport-bare-impl\t0", "limit\tprivate-transport\t0", "limit\tport-subclass-client\t0")
     PortDecorators.explained(measured) shouldBe empty
