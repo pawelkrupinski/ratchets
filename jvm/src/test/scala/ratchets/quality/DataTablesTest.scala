@@ -56,6 +56,10 @@ class DataTablesTest extends AnyFlatSpec with Matchers with LoneElement {
     DataTables.of("A.scala", "object Rows { def table = Seq(1) }", Set("A.scala:Rows.table", "A.scala:Rows.gone")) shouldBe Nil
   }
 
+  "a val binding a pattern of several names" should "name no table" in {
+    DataTables.of("A.scala", "object Rows { val (first, second) = (Seq(1), Seq(2)) }", Set("A.scala:Rows.first")) shouldBe Nil
+  }
+
   "the declared tables" should "be the table rows of the one exception table, a row off its shape left to the check" in {
     val root = java.nio.file.Files.createTempDirectory("data-tables")
     val file = root.resolve(DataTables.DeclaredPath)
