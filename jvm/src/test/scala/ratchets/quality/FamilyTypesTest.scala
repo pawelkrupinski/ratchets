@@ -23,6 +23,7 @@ class FamilyTypesTest extends AnyWordSpec with Matchers {
   "the assertions of a point block" should {
     "be a matcher, an assertion call, one applied further or one selected from, and nothing else" in {
       pointBlocks("    thePoint { x shouldBe 1 }") shouldBe Seq(Seq(3))
+      pointBlocks("    thePoint(x shouldBe 1)") shouldBe Seq(Seq(3))
       pointBlocks("    thePoint { assert(x == 1) }") shouldBe Seq(Seq(3))
       pointBlocks("    thePoint { intercept[Boom](run()).getMessage }") shouldBe Seq(Seq(3))
       pointBlocks("    thePoint { fixture.assertResult(1)(x) }") shouldBe Seq(Seq(3))
