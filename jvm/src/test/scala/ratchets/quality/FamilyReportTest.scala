@@ -32,6 +32,17 @@ class FamilyReportTest extends AnyWordSpec with Matchers {
   private val block =
     "    val parts = url.split('/').toList.filter(p => p.nonEmpty && p != \"..\").map(_.trim.toLowerCase(java.util.Locale.ROOT)).distinct.sorted.mkString(\"|\")\n"
 
+  /** Six classes extending one branch of a port: the family of `p.Port`. */
+  private def portFamily: Health = {
+    val text = "package p\n\ntrait Port { def get(): Int }\ntrait GetOnly extends Port { def only: Int }\n" +
+      (1 to 6).map(n => s"final class G$n extends GetOnly { def get(): Int = $n; def only: Int = $n }\n").mkString
+    val source = Source("m/src/main/scala/p/Port.scala", text, production = true)
+    FamilyMeasure.measure(Seq(source), _.map(s => s -> FamilyTypes.read(s, TestRules.knowledge.sql)))._1.head
+  }
+
+  private val clonedMembers =
+    (1 to 5).map(n => member(s"C$n", s"  def get(url: String): String = {\n$block    parts.take($n)\n  }\n"))
+
   private val clean = (1 to 5).map(n => member(s"M$n", s"  def get(url: String): String = url.take($n)\n"))
 
   "a family without a smell" should {
@@ -44,8 +55,7 @@ class FamilyReportTest extends AnyWordSpec with Matchers {
 
   "a family whose members share a block of logic" should {
     "say its largest clones" in {
-      val health = fetchOf(
-        (1 to 5).map(n => member(s"C$n", s"  def get(url: String): String = {\n$block    parts.take($n)\n  }\n"))*)
+      val health = fetchOf(clonedMembers*)
       health.dominant shouldBe Some("family-clones")
       FamilyReport.why(health) should fullyMatch regex """1 clones holding logic among 5 judged members \(\d+ tokens x5\)"""
     }
@@ -86,10 +96,7 @@ class FamilyReportTest extends AnyWordSpec with Matchers {
 
   "a family's branches" should {
     "be measured under each base, the largest first" in {
-      val text = "package p\n\ntrait Port { def get(): Int }\ntrait GetOnly extends Port { def only: Int }\n" +
-        (1 to 6).map(n => s"final class G$n extends GetOnly { def get(): Int = $n; def only: Int = $n }\n").mkString
-      val source = Source("m/src/main/scala/p/Port.scala", text, production = true)
-      val health = FamilyMeasure.measure(Seq(source), _.map(s => s -> FamilyTypes.read(s, TestRules.knowledge.sql)))._1.head
+      val health = portFamily
       val branches = FamilyReport.breakdown(health, 5)
       branches.map(_.family.root.name) shouldBe Seq("GetOnly")
       branches.map(_.members) shouldBe Seq(6)
@@ -99,8 +106,7 @@ class FamilyReportTest extends AnyWordSpec with Matchers {
 
   "the report of a family past the score limit" should {
     val limits = Families.Limits(minimum = 5, minimumCloned = 3, score = 0)
-    val cloned = fetchOf(
-      (1 to 5).map(n => member(s"C$n", s"  def get(url: String): String = {\n$block    parts.take($n)\n  }\n"))*)
+    val cloned = fetchOf(clonedMembers*)
     val tokens = cloned.clones.head.tokens
     val top = "C1 m/src/main/scala/tools/C1.scala:3 (2), C2 m/src/main/scala/tools/C2.scala:3 (2), C3 m/src/main/scala/tools/C3.scala:3 (2)"
 
@@ -148,10 +154,7 @@ class FamilyReportTest extends AnyWordSpec with Matchers {
     }
 
     "explain each branch of a big family under its own base" in {
-      val text = "package p\n\ntrait Port { def get(): Int }\ntrait GetOnly extends Port { def only: Int }\n" +
-        (1 to 6).map(n => s"final class G$n extends GetOnly { def get(): Int = $n; def only: Int = $n }\n").mkString
-      val source = Source("m/src/main/scala/p/Port.scala", text, production = true)
-      val health = FamilyMeasure.measure(Seq(source), _.map(s => s -> FamilyTypes.read(s, TestRules.knowledge.sql)))._1.head
+      val health = portFamily
       val lines = FamilyReport.explained(Seq(health), Families.Limits(minimum = 5, minimumCloned = 3, score = 0))
       lines should contain("family\tp.Port\tbranch\tm/src/main/scala/p/Port.scala:4\tGetOnly: score 0, smell 0 over 6 judged of 6 members; no smell")
       lines should contain("family\tp.Port\tbase\tm/src/main/scala/p/Port.scala:4\tp.GetOnly")
@@ -162,8 +165,7 @@ class FamilyReportTest extends AnyWordSpec with Matchers {
     val limits = Families.Limits(minimum = 5, minimumCloned = 3, score = 0)
 
     "say the largest two clones first, the most repeated helpers first, and rank the branches by size" in {
-      val cloned = fetchOf(
-        (1 to 5).map(n => member(s"C$n", s"  def get(url: String): String = {\n$block    parts.take($n)\n  }\n"))*)
+      val cloned = fetchOf(clonedMembers*)
       val smaller = cloned.clones.head.copy(tokens = cloned.clones.head.tokens - 10, copies = cloned.clones.head.copies.take(3))
       val larger = cloned.clones.head.copy(tokens = cloned.clones.head.tokens + 10)
       FamilyReport.why(cloned.copy(clones = Seq(smaller, larger))) shouldBe
@@ -199,8 +201,7 @@ class FamilyReportTest extends AnyWordSpec with Matchers {
   }
 
   "whether a family is measured, how alike two token runs are and how the families rank" should {
-    val cloned = fetchOf(
-      (1 to 5).map(n => member(s"C$n", s"  def get(url: String): String = {\n$block    parts.take($n)\n  }\n"))*)
+    val cloned = fetchOf(clonedMembers*)
 
     "need the minimum of members, or fewer when two of them share a clone" in {
       val limits = Families.Limits(minimum = 6, minimumCloned = 3, score = 0)
