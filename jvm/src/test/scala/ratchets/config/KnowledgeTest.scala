@@ -124,4 +124,12 @@ class KnowledgeTest extends AnyWordSpec with Matchers {
       MeasureRules.Empty.isWireSource("a_endpoints/x/Y.scala") shouldBe false
     }
   }
+
+  "a json-parse row" should {
+    "name an object and a method, refused otherwise" in {
+      val refused = intercept[IllegalArgumentException](Knowledge.parse("probe", Seq("json-parse\tparse")))
+      refused.getMessage should include("a `json-parse` row is `<Object>.<method>`, not `parse`")
+      Knowledge.parse("probe", Seq("json-parse\tJson.parse")).json.parses shouldBe Set("Json" -> "parse")
+    }
+  }
 }
