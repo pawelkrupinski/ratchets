@@ -14,6 +14,8 @@ class MeasureMainsSpec extends AnyFlatSpec with Matchers {
 
   private val Slack = "ratchets.bytecode.couplingfixture.slack"
   private val Repo = "ratchets.bytecode.effectfixture.repo"
+  private val Construction = "ratchets.bytecode.constructionfixture"
+  private val Controllers = "ratchets.bytecode.couplingfixture.controllers"
 
   private def text(path: Path): String = new String(Files.readAllBytes(path), StandardCharsets.UTF_8)
 
@@ -101,6 +103,15 @@ class MeasureMainsSpec extends AnyFlatSpec with Matchers {
     Files.isRegularFile(out.resolve("construction.tsv")) shouldBe true
   }
 
+  it should "write every construction site of the classes built with an effect" in {
+    val p = project(Construction)
+    val rules = put(p.root.resolve("effect-rules.tsv"), "adapter\tnothing.here.*\tno class here is an adapter, so every effect counts")
+    val out = p.root.resolve("out")
+    val args = common(p) ++ Seq("--effect-rules", rules.toString) ++ Seq("sites.tsv", "touches.tsv", "construction.tsv").map(out.resolve(_).toString)
+    EffectSites.main(args.toArray)
+    text(out.resolve("construction.tsv")) should include("ClockAtBirth")
+  }
+
   it should "refuse a project in which no class performs an effect" in {
     val p = project(Slack)
     val rules = put(p.root.resolve("effect-rules.tsv"), "adapter\tnothing.here.*\tno class here is an adapter, so every effect counts")
@@ -118,6 +129,24 @@ class MeasureMainsSpec extends AnyFlatSpec with Matchers {
     ClassCyclesReport.main((base ++ Seq(Slack, table.toString, order.toString)).toArray)
     text(inline) should not be empty
     text(table) should not be empty
+  }
+
+  "the exemption slack report of a repository with controllers" should "require the seams of the route interpreters and read their class files" in {
+    val p = project(Controllers)
+    val rules = put(
+      p.root.resolve("measure-rules.tsv"),
+      s"controller-type\t$Controllers.Controller\tthe type every controller extends, as the table says",
+      s"route-interpreter\t$Controllers.Routes\tthe interpreter every secured route is built through",
+      s"no-auth-route-interpreter\t$Controllers.OpenRoutes\tthe interpreter every open route is built through")
+    val baseline = put(p.root.resolve("baseline.tsv"), s"fanout\t$Controllers.Orders\t9", s"fanout\t$Controllers.Idle\t9")
+    val out = p.root.resolve("slack.md")
+    val capture = p.root.resolve("capture")
+    val args = couplingArguments(p, Nil) ++ Seq("--measure-rules", rules.toString, "--baseline", baseline.toString, out.toString, capture.toString)
+    ExemptionSlackReport.main(args.toArray)
+    text(out) should include("Required controller seams (never cut)")
+    text(out) should include(s"`$Controllers.Routes`: held by 1 of 1 controllers")
+    Files.isRegularFile(capture.resolve("EndpointInterpreter.tsv")) shouldBe true
+    Files.isRegularFile(capture.resolve(s"$Controllers.Idle.tsv")) shouldBe true
   }
 
   "the exemption slack report" should "read the classes of every subject and write the capture of each" in {

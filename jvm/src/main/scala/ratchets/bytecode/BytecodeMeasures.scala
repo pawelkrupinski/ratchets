@@ -105,10 +105,7 @@ import BytecodeMeasures.*
   * written beside the fan-outs output (the rows output without one) before any gate judges.
   */
 object CouplingReport {
-  def main(args: Array[String]): Unit = {
-    val code = run(args)
-    if (code != 0) sys.exit(code)
-  }
+  def main(args: Array[String]): Unit = sys.exit(run(args))
 
   /** The report's work, and the exit code `main` ends with (what the exemption statuses say), so a spec reads it without ending its JVM. */
   private[bytecode] def run(args: Array[String]): Int = {
