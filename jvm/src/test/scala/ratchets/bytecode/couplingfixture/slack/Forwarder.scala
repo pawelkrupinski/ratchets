@@ -24,3 +24,11 @@ final class Ledger(store: Store, journal: Journal) {
   def balance: Int = store.count + journal.write(0)
 }
 final class Journal(store: Store) { private var n = 0; def write(x: Int): Int = { n += 1; store.count + x + n } }
+
+// Twins' methods pair its collaborators: the store with the hashing, the metrics with the tally -- two co-used groups.
+final class Twins(store: Store, hashing: Hashing, metrics: Metrics, tally: Tally) {
+  def keep(x: Int): Int = store.count + hashing.of(x)
+  def file(x: Int): Unit = store.put(hashing.of(x))
+  def measure(): Int = metrics.asked() + tally.bump()
+  def recount(): Int = tally.bump() + metrics.asked()
+}

@@ -100,6 +100,35 @@ class ExemptionSlackSpec extends AnyWordSpec with Matchers {
     }
   }
 
+  "a class that forwards into classes that are no collaborators" should {
+    "be folded away with no product for its holders to build" in {
+      val host = in("Host")
+      val relay = ExemptionSlack.of(
+        planted(in("Forwarder"), ExemptionSlack.Frozen, Set(in("Store"), in("Decoder")), Map(host -> Set(in("Forwarder"), in("Store")))))
+      relay.uses.map(u => (u.passThrough, u.builtHere)) shouldBe Seq((true, false), (true, false))
+      relay.fold.map(_.description) shouldBe Some("fold the class away: it only forwards")
+      relay.fold.map(_.elsewhere) shouldBe Some(Seq(host -> -1))
+    }
+  }
+
+  "the controller seams a class is gathered with" should {
+    "be required of the collaborators they map to, and a class the graph holds nothing for has no targets" in {
+      val seam = ControllerSeams.Seam(in("Store"), "controller seam: every route goes through it")
+      val live = ExemptionSlack.Live(b => Some(b.takeWhile(_ != '$')).filter(_ == in("Store")), (_, _) => false, (_, _) => false, Map.empty)
+      val subject = ExemptionSlack.gather(asker, ExemptionSlack.Frozen, classesOf(asker), live, Seq(seam))
+      subject.targets shouldBe empty
+      subject.required shouldBe Map(in("Store") -> "controller seam: every route goes through it")
+    }
+  }
+
+  "two groups of collaborators each used by the same methods" should {
+    "be listed in the order of their first member" in {
+      val twins = ExemptionSlack.of(
+        planted(in("Twins"), ExemptionSlack.Frozen, Set(in("Store"), in("Hashing"), in("Metrics"), in("Tally"))))
+      twins.coUsed shouldBe Seq(Seq(in("Hashing"), in("Store")), Seq(in("Metrics"), in("Tally")))
+    }
+  }
+
   "a collaborator the class constructs and uses no further" should {
     "be built here, no cut, while what it was handed for it is a pass-through" in {
       val built = ExemptionSlack.of(planted(in("Wiring"), ExemptionSlack.Frozen, Set(in("Store"), in("Router"))))
