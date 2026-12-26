@@ -65,4 +65,31 @@ class DataTablesTest extends AnyFlatSpec with Matchers with LoneElement {
     DataTables.declared(root) shouldBe Set("A.scala:Rows.table")
     DataTables.declared(root.resolve("nowhere")) shouldBe Set.empty[String]
   }
+
+  "a table of a nested object" should "be found under its owners, a class's and a trait's included" in {
+    val text =
+      """object Outer {
+        |  class Inner {
+        |    object Deep { val table = Seq("a") }
+        |  }
+        |  trait Holder {
+        |    object Shelf { val table = Seq("b") }
+        |  }
+        |}
+        |""".stripMargin
+    val verdicts = DataTables.of("A.scala", text, Set("A.scala:Outer.Inner.Deep.table", "A.scala:Outer.Holder.Shelf.table"))
+    verdicts.map(v => v.key -> v.isData).toMap shouldBe
+      Map("A.scala:Outer.Inner.Deep.table" -> true, "A.scala:Outer.Holder.Shelf.table" -> true)
+  }
+
+  "a call the table reads as data or not by its callee" should "follow the callee's name, its type arguments and its arguments" in {
+    verdict("  val table = Set[String](\"a\", \"b\")").isData shouldBe true
+    verdict("  val table = Seq(Duration.ofSeconds(5 + 1))").isData shouldBe true
+    verdict("  val table = Seq(Duration.ofSeconds(-5))").isData shouldBe true
+    verdict("  val table = Seq(Duration.ofSeconds(Prefix.length))").isData shouldBe false
+    verdict("  val table = Seq(Duration.ofSeconds(Prefix.length + 1))").isData shouldBe false
+    verdict("  val table = Seq(compute(1))").isData shouldBe false
+    verdict("  val table = Seq(compute(1)(2))").isData shouldBe false
+    verdict("  val table = Seq(Prefix.trim)").isData shouldBe true
+  }
 }
