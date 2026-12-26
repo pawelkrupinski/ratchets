@@ -147,4 +147,36 @@ class SafetyTest extends AnyWordSpec with Matchers {
       )
     }
   }
+  "the catch-all shapes" should {
+    "include a qualified throwable and a bound alternative, and read a caught error bound to a name as seen" in {
+      swallowed("try run() catch { case _: java.lang.Throwable => 0 }") shouldBe
+        Seq("catch arm `_: java.lang.Throwable` drops the error")
+      swallowed("try run() catch { case e: java.lang.Throwable => Left(e) }") shouldBe empty
+      swallowed("try run() catch { case t @ (_: Exception) => 0 }") shouldBe Seq("catch arm `t @ (_: Exception)` drops the error")
+      swallowed("try run() catch { case t @ (_: Exception) => log(t) }") shouldBe empty
+    }
+
+    "read a type named for a failure as the failure being seen" in {
+      swallowed("try run() catch { case _: Exception => (None: Option[PaymentFailure]) }") shouldBe empty
+    }
+
+    "read a recover's handler given as a block, a parenthesised function or a value" in {
+      swallowed("future.recover({ case _ => default })") shouldBe Seq(".recover arm `_` drops the error")
+      swallowed("future.recoverWith { case _ => other }") shouldBe Seq(".recoverWith arm `_` drops the error")
+      swallowed("future.recover(handler)") shouldBe empty
+    }
+  }
+
+  "the members of a package object" should {
+    "be named after it" in {
+      method("package object shapes { def f(force: Boolean): Int = 0 }", "f").owner shouldBe "shapes"
+    }
+  }
+
+  "a Boolean parameter" should {
+    "count when written qualified" in {
+      method("object Example { def f(force: scala.Boolean): Int = 0 }", "f").signature.booleans.map(_.what) shouldBe
+        Seq("force: Boolean")
+    }
+  }
 }
