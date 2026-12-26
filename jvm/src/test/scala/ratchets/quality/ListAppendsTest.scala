@@ -91,6 +91,14 @@ class ListAppendsTest extends AnyWordSpec with Matchers {
     }
   }
 
+  "a module with no TASTy file" should {
+    "be read as no file and no hit" in {
+      val empty = ListAppends.Module("empty", Seq(Files.createTempDirectory("list-append-empty")), Nil)
+      val read = ListAppends.of(root, Seq(empty), excluded = Set.empty)
+      (read.tastyFiles, read.hits) shouldBe ((0, Nil))
+    }
+  }
+
   "a module whose TASTy the inspector cannot read" should {
     "fail naming the module, with the inspector's own error as the cause" in {
       val tasty = getClass.getResourceAsStream("/ratchets/quality/ListAppendShapes.tasty").readAllBytes()
