@@ -9,7 +9,10 @@ import scala.jdk.CollectionConverters.*
 object CouplingFixtures {
 
   /** Every class file of `pkg` (its own directory, not its sub-packages'), read. */
-  def compiled(pkg: String): Seq[ClassReferences.Compiled] = {
+  def compiled(pkg: String): Seq[ClassReferences.Compiled] = compiledFiles(pkg).map { case (_, bytes) => ClassReferences.read(bytes) }
+
+  /** Every class file of `pkg` (its own directory), as its file name and bytes, in name order. */
+  def compiledFiles(pkg: String): Seq[(String, Array[Byte])] = {
     // sbt 2 exports the test classes as a jar: read a `jar:` resource through the jar's file system
     val uri = getClass.getResource("/" + pkg.replace('.', '/')).toURI
     val dir =
@@ -26,6 +29,7 @@ object CouplingFixtures {
       .asScala
       .toSeq
       .filter(_.toString.endsWith(".class"))
-      .map(p => ClassReferences.read(Files.readAllBytes(p)))
+      .sortBy(_.toString)
+      .map(p => p.getFileName.toString -> Files.readAllBytes(p))
   }
 }

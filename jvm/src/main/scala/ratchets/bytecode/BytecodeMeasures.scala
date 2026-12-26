@@ -106,6 +106,12 @@ import BytecodeMeasures.*
   */
 object CouplingReport {
   def main(args: Array[String]): Unit = {
+    val code = run(args)
+    if (code != 0) sys.exit(code)
+  }
+
+  /** The report's work, and the exit code `main` ends with (what the exemption statuses say), so a spec reads it without ending its JVM. */
+  private[bytecode] def run(args: Array[String]): Int = {
     val a = arguments(args.toSeq)
     require(
       a.positional.size >= 1 && a.positional.size <= 6,
@@ -136,8 +142,7 @@ object CouplingReport {
         s"(${graph.coupled.size} on collaborators), ${milliseconds(started)} ms after the compiles, " +
         s"to ${a.positional.mkString(" and ")}; ${exemptions.rows.size} exemption rows, ${statuses.count(_.refusal.isDefined)} refused")
     ExemptionStatus.refusals(statuses).foreach(System.err.println)
-    val code = ExemptionStatus.exitCode(statuses)
-    if (code != 0) sys.exit(code)
+    ExemptionStatus.exitCode(statuses)
   }
 }
 

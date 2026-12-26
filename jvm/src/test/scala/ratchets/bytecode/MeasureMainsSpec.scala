@@ -1,0 +1,132 @@
+package ratchets.bytecode
+
+import java.nio.charset.StandardCharsets
+import java.nio.file.{Files, Path, Paths}
+import org.scalatest.flatspec.AnyFlatSpec
+import org.scalatest.matchers.should.Matchers
+import scala.jdk.CollectionConverters.*
+
+/** The report mains of the bytecode measures (CouplingReport, EffectSites, ClassCyclesReport, ExemptionSlackReport), run over a
+  * project written to a temporary folder from the class files and sources of the specs' own fixtures, as the build's export
+  * would describe it: what each writes, what it prints and the exit code a refused exemption table ends with.
+  */
+class MeasureMainsSpec extends AnyFlatSpec with Matchers {
+
+  private val Slack = "ratchets.bytecode.couplingfixture.slack"
+  private val Repo = "ratchets.bytecode.effectfixture.repo"
+
+  private def text(path: Path): String = new String(Files.readAllBytes(path), StandardCharsets.UTF_8)
+
+  private def put(path: Path, lines: String*): Path = {
+    Files.createDirectories(path.getParent)
+    Files.write(path, lines.map(_ + "\n").mkString.getBytes(StandardCharsets.UTF_8))
+    path
+  }
+
+  /** The repository root: the nearest folder above the specs' working directory holding the `jvm` build. */
+  private val repository: Path =
+    Iterator.iterate(Paths.get("").toAbsolutePath)(_.getParent).takeWhile(_ != null).find(d => Files.isDirectory(d.resolve("jvm/src/test"))).get
+
+  /** A project of one module `app` made of the fixture packages: its sources copied to `app/src/main/scala`, their class files
+    * (read from the test classes, a jar under sbt 2) copied beside, and `<exports>/app.tsv` describing them.
+    */
+  private final case class Project(root: Path, exports: Path)
+
+  private def project(packages: String*): Project = {
+    val root = Files.createTempDirectory("measure-mains")
+    val exports = root.resolve("exports")
+    val rows = packages.flatMap { pkg =>
+      val sourceDirectory = repository.resolve("jvm/src/test/scala").resolve(pkg.replace('.', '/'))
+      val sources = Files.list(sourceDirectory).iterator.asScala.filter(_.toString.endsWith(".scala")).toSeq.sortBy(_.toString)
+      val copied = sources.map { s =>
+        val relative = s"app/src/main/scala/${pkg.replace('.', '/')}/${s.getFileName}"
+        put(root.resolve(relative), text(s).stripSuffix("\n"))
+        relative -> text(s)
+      }
+      CouplingFixtures.compiledFiles(pkg).flatMap { case (file, bytes) =>
+        val binary = pkg + "." + file.stripSuffix(".class")
+        val top = file.stripSuffix(".class").takeWhile(_ != '$')
+        val owner = copied.find { case (_, source) => source.matches(s"(?s).*\\b(class|object|trait)\\s+$top\\b.*") }
+        owner.toSeq.flatMap { case (relative, _) =>
+          val classFile = root.resolve("classes").resolve(pkg.replace('.', '/')).resolve(file)
+          Files.createDirectories(classFile.getParent)
+          Files.write(classFile, bytes)
+          val sourceName = binary.replace('$', '.').stripSuffix(".")
+          Seq(s"class\t$relative\t$sourceName", s"product\t$relative\t$classFile", s"binary\t$sourceName\t$binary")
+        }
+      }
+    }
+    put(
+      exports.resolve("app.tsv"),
+      (ExportedModule.Format +: "module\tapp" +: rows.distinct)*)
+    put(exports.resolve("coupling-modules.tsv"), "app\t")
+    Project(root, exports)
+  }
+
+  private def common(p: Project): Seq[String] = Seq("--root", p.root.toString, "--exports", p.exports.toString)
+
+  private def couplingArguments(p: Project, exemptions: Seq[String]): Seq[String] =
+    common(p) ++ Seq(
+      "--layers", put(p.root.resolve("layers.tsv")).toString,
+      "--exemptions", put(p.root.resolve("exemptions.tsv"), exemptions*).toString)
+
+  "the coupling report" should "write every output beside the rows and exit 0 when no exemption is refused" in {
+    val p = project(Slack)
+    val out = p.root.resolve("out")
+    val args = couplingArguments(p, Nil) ++ Seq("--exempted", out.resolve("exempted.tsv").toString) ++
+      Seq("rows.tsv", "report.md", "edges.tsv", "fanouts.tsv", "collaborators.tsv", "shapes.tsv").map(out.resolve(_).toString)
+    CouplingReport.run(args.toArray) shouldBe 0
+    Seq("rows.tsv", "report.md", "edges.tsv", "fanouts.tsv", "collaborators.tsv", "shapes.tsv", "exempted.tsv", "limits.tsv").foreach { name =>
+      withClue(name)(Files.isRegularFile(out.resolve(name)) shouldBe true)
+    }
+    text(out.resolve("rows.tsv")) should startWith(CouplingBaseline.BaselineHeader.head)
+    text(out.resolve("edges.tsv")) should include(s"$Slack.Asker")
+  }
+
+  it should "end with the refusal's exit code when an exemption row exempts nothing" in {
+    val p = project(Slack)
+    val rows = p.root.resolve("rows.tsv")
+    val stale = s"class\t$Slack.Forwarder\t99\towner\tnothing needs it"
+    CouplingReport.run((couplingArguments(p, Seq("# kind\tpattern\tvalue\towner\twhy", stale)) :+ rows.toString).toArray) shouldBe 1
+    Files.isRegularFile(rows) shouldBe true
+  }
+
+  "the effect sites" should "write the sites, the touches and the construction sites of the production classes" in {
+    val p = project(Repo)
+    val rules = put(p.root.resolve("effect-rules.tsv"), "adapter\tnothing.here.*\tno class here is an adapter, so every effect counts")
+    val out = p.root.resolve("out")
+    val args = common(p) ++ Seq("--effect-rules", rules.toString) ++ Seq("sites.tsv", "touches.tsv", "construction.tsv").map(out.resolve(_).toString)
+    EffectSites.main(args.toArray)
+    text(out.resolve("sites.tsv")) should not be empty
+    Files.isRegularFile(out.resolve("construction.tsv")) shouldBe true
+  }
+
+  it should "refuse a project in which no class performs an effect" in {
+    val p = project(Slack)
+    val rules = put(p.root.resolve("effect-rules.tsv"), "adapter\tnothing.here.*\tno class here is an adapter, so every effect counts")
+    val args = common(p) ++ Seq("--effect-rules", rules.toString, p.root.resolve("s.tsv").toString, p.root.resolve("t.tsv").toString)
+    intercept[IllegalStateException](EffectSites.main(args.toArray)).getMessage should include("effectSites: no effect site in")
+  }
+
+  "the class cycles report" should "read an order given inline or as a table of classes" in {
+    val p = project(Slack)
+    val inline = p.root.resolve("inline.md")
+    val table = p.root.resolve("table.md")
+    val order = put(p.root.resolve("order.tsv"), "Asker\t0", "Forwarder\t1")
+    val base = couplingArguments(p, Nil)
+    ClassCyclesReport.main((base ++ Seq(Slack, inline.toString, "Asker<Forwarder")).toArray)
+    ClassCyclesReport.main((base ++ Seq(Slack, table.toString, order.toString)).toArray)
+    text(inline) should not be empty
+    text(table) should not be empty
+  }
+
+  "the exemption slack report" should "read the classes of every subject and write the capture of each" in {
+    val p = project(Slack)
+    val baseline = put(p.root.resolve("baseline.tsv"), s"fanout\t$Slack.Asker\t9")
+    val out = p.root.resolve("slack.md")
+    val capture = p.root.resolve("capture")
+    ExemptionSlackReport.main((couplingArguments(p, Nil) ++ Seq("--baseline", baseline.toString, out.toString, capture.toString)).toArray)
+    text(out) should include("Asker")
+    Files.isRegularFile(capture.resolve(s"$Slack.Asker.tsv")) shouldBe true
+  }
+}
