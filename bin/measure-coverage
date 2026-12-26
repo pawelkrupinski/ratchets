@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# Runs the JVM specs with statement coverage (sbt-scoverage) and leaves the report at target/self/scoverage.xml, which
+# `python3 -m ratchets.uncovered_gate` judges (bin/ratchets runs both). The compiler's sourceroot is the repository root so a statement's
+# source reads jvm/src/main/scala/... , the path the registry's baseline keys on. --server runs sbt in this process (bin/test says why).
+# (`clean` first: sbt 2 caches a test task's result, and a cached run writes no coverage data, which reads as uncovered)
+
+set -euo pipefail
+cd "$(dirname "$0")/.."
+root=$(pwd -P)
+(cd jvm && nice -n 19 sbt --server --batch clean 'set coverageEnabled := true' "set Compile / scalacOptions += \"-sourceroot:$root\"" test coverageReport)
+mkdir -p target/self
+report=$(find jvm/target -path '*scoverage-report/scoverage.xml' -print -quit)
+[ -n "$report" ] || { echo "bin/measure-coverage: sbt wrote no scoverage.xml" >&2; exit 2; }
+cp "$report" target/self/scoverage.xml

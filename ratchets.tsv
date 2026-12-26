@@ -52,3 +52,9 @@ setting	concept-languages	py js scala
 setting	concept-js-roots	node/js-quality web
 floor	quality/concept-baseline.tsv:concept-files	100
 table-language	quality/concept-baseline.tsv	Python,JavaScript,JVM
+
+# The JVM coverage gate (ratchets.uncovered_gate): `bin/measure-coverage` runs the specs under sbt-scoverage and leaves target/self/scoverage.xml;
+# the statements no spec ran, per source file of jvm/src/main, frozen at today's count in the baseline; a row only falls.
+setting	uncovered-reports	target/self/scoverage.xml
+trailer	Coverage	admits a new or raised uncovered row
+floor	quality/uncovered-baseline.tsv:coverage-files	60
