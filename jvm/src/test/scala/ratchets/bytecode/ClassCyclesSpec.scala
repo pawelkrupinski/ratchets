@@ -83,4 +83,14 @@ class ClassCyclesSpec extends AnyWordSpec with Matchers {
         "order group(s) matching no class of `p`: Zed")
     }
   }
+  "the report of a package with no cycle" should {
+    "say the classes can be ordered, and list the upward edges of two group pairs lowest first" in {
+      ClassCycles.report(apart, "q", None) should include("None: the classes can be ordered as they stand.")
+      val layered = Graph(
+        Seq("p.A", "p.B", "p.C").map(t),
+        Set("p.A" -> "p.B", "p.A" -> "p.C", "p.B" -> "p.C"))
+      val rows = ClassCycles.upward(layered, "p", ClassCycles.Order.inline("A<B<C"))
+      rows.map(_._1) shouldBe Seq(("A", "B"), ("A", "C"), ("B", "C"))
+    }
+  }
 }

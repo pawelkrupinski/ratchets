@@ -99,6 +99,23 @@ class ApiSurfaceTest extends AnyWordSpec with Matchers {
     }
   }
 
+  "the surface tool" should {
+    "refuse a missing flag with its usage, and a source that does not parse naming it" in {
+      val usage = "ApiSurface --root <directory of scala sources> --out <file>"
+      intercept[RuntimeException](ApiSurface.main(Array.empty[String])).getMessage shouldBe usage
+      intercept[RuntimeException](ApiSurface.main(Array("--root", "somewhere"))).getMessage shouldBe usage
+      val root = Files.createTempDirectory("surface-broken")
+      try {
+        Files.write(root.resolve("Broken.scala"), "object {".getBytes(StandardCharsets.UTF_8))
+        val refused = intercept[RuntimeException](ApiSurface.main(Array("--root", root.toString, "--out", root.resolve("api.txt").toString)))
+        refused.getMessage should include("Broken.scala")
+      } finally {
+        Files.deleteIfExists(root.resolve("Broken.scala"))
+        Files.deleteIfExists(root)
+      }
+    }
+  }
+
   "the library's own public Scala" should {
     "give every public val and def an explicit type (an inferred one is not compared by the API guard)" in {
       val root = LibraryTree.file("jvm/src/main/scala")
