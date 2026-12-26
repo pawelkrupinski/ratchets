@@ -320,4 +320,60 @@ class MethodMeasuresTest extends AnyWordSpec with Matchers {
       MethodMeasures.of("Broken.scala", "object { def").left.map(_.takeWhile(_ != ' ')) shouldBe Left("Broken.scala:1:")
     }
   }
+
+  "the constructs the nesting walk reads" should {
+    "count a try with a handler term as one structure, its handler one deeper" in {
+      val tried = method(
+        """object Tries {
+          |  def run(handler: PartialFunction[Throwable, Int]): Int =
+          |    try compute() catch handler finally cleanup()
+          |}""".stripMargin,
+        "run"
+      )
+      tried.cognitive shouldBe 1
+    }
+
+    "count a do-while loop as one structure" in {
+      val spin = method(
+        """object Loops {
+          |  def spin(n: Int): Int = {
+          |    var i = 0
+          |    do { i += 1 } while (i < n)
+          |    i
+          |  }
+          |}""".stripMargin,
+        "spin"
+      )
+      spin.cognitive shouldBe 1
+    }
+
+    "read a context function's and a polymorphic function's body one level deeper" in {
+      val deeper = method(
+        """object Functions {
+          |  def run(flag: Boolean): Int = {
+          |    val ctx = (n: Int) ?=> if (flag) n else 0
+          |    val poly = [T] => (x: T) => if (flag) x else x
+          |    ctx(using 1)
+          |  }
+          |}""".stripMargin,
+        "run"
+      )
+      deeper.cognitive shouldBe 7 // ctx: the `if` at depth 1 (2) and its else (1); poly: its lambda body at depth 2, the `if` (3) and its else (1)
+    }
+
+    "name the members of a package object after it" in {
+      val member = MethodMeasures
+        .of("Example.scala", "package object shapes { def pick(flag: Boolean) = if (flag) 1 else 2 }", TestRules.knowledge.sql)
+        .fold(fail(_), identity)
+        .head
+      member.qualifiedName shouldBe "shapes.pick"
+    }
+
+    "default a method's findings to none" in {
+      val bare = MethodMeasures.Method("", "bare", 3, 5, 0, 1, 0)
+      (bare.qualifiedName, bare.lines) shouldBe (("bare", 3))
+      (bare.swallowed, bare.dispatch, bare.decisions, bare.operators) shouldBe ((Nil, Nil, Nil, Nil))
+      bare.signature should be theSameInstanceAs Safety.Signature.Empty
+    }
+  }
 }
