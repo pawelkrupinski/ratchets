@@ -40,4 +40,25 @@ class MeasureRulesTest extends AnyWordSpec with Matchers {
         Seq(s"id-name\tcitySlug\t$why", s"id-name\tcitySlug\t$why"))
     }
   }
+
+  "a refused row" should {
+    "say which: an unknown kind with its line, an empty profile entry, a controller row without its two others" in {
+      val unknown = intercept[IllegalArgumentException](MeasureRules.parse(Seq(s"# a comment", s"nonsense\tvalue\t$why")))
+      unknown.getMessage should (include("line 2").and(include("unknown row kind `nonsense`")))
+      val empty = intercept[IllegalArgumentException](MeasureRules.parse(Seq(s"profile\tzio,,quill\t$why")))
+      empty.getMessage shouldBe "measure-rules.tsv: `profile` names an empty value"
+      val partial = intercept[IllegalArgumentException](MeasureRules.parse(Seq(s"controller-type\tweb.Controller\t$why")))
+      partial.getMessage should include("come together")
+    }
+
+    "read the three controller rows together as the controllers" in {
+      val rules = MeasureRules.parse(
+        Seq(
+          s"controller-type\tweb.Controller\t$why",
+          s"route-interpreter\tweb.Routes\t$why",
+          s"no-auth-route-interpreter\tweb.OpenRoutes\t$why"))
+      rules.controllers shouldBe Some(("web.Controller", "web.Routes", "web.OpenRoutes"))
+      MeasureRules.parse(Nil).controllers shouldBe None
+    }
+  }
 }
