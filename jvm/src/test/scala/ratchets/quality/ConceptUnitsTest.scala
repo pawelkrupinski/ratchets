@@ -130,6 +130,20 @@ class ConceptUnitsTest extends AnyWordSpec with Matchers {
     }
   }
 
+  "the written units" should {
+    "escape a control character of a literal as a JSON unicode escape" in {
+      val root = Files.createTempDirectory("concept-units-control")
+      try {
+        Files.createDirectories(root.resolve("lib"))
+        val source = "object Tabs {\n  def label(x: Int): String = if (x > 0) \"a\tb\" else \"c\"\n}\n"
+        Files.write(root.resolve("lib/Tabs.scala"), source.getBytes(StandardCharsets.UTF_8))
+        val out = root.resolve("units.json")
+        ConceptUnits.main(Array("--root", root.toString, "--out", out.toString, "lib/Tabs.scala"))
+        new String(Files.readAllBytes(out), StandardCharsets.UTF_8) should include("a\\u0009b")
+      } finally Files.walk(root).sorted(java.util.Comparator.reverseOrder()).forEach(p => Files.delete(p))
+    }
+  }
+
   "the units a source holds" should {
     "include a var holding a lambda, a context function, a named and an anonymous given's members and an enum's" in {
       val found = units(
