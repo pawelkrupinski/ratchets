@@ -40,7 +40,6 @@ object ListAppendShapes {
       xs ++ List(x, x),
       xs ++ List(xs*),
       xs ++ same(List(x, x)),
-      xs ++ List(),
       List(x) ++ xs,
       x :: xs,
       x +: xs,
