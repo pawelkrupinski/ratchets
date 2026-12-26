@@ -127,6 +127,7 @@ class MixedMethodsTest extends AnyFlatSpec with Matchers {
 
   "a long path to IO" should "be cut to its first two steps and its IO call" in {
     MixedMethods.shortened("a -> b -> c -> d") shouldBe "a -> b -> ... -> d"
+    MixedMethods.shortened("a -> b -> c") shouldBe "a -> b -> c"
   }
 
   "the explanation" should "list a mixed method's sites, its decisions and the dispatch left out of its count, and each chain's reads with their frames" in {

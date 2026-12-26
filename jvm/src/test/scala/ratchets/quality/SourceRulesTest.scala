@@ -31,6 +31,7 @@ class SourceRulesTest extends AnyWordSpec with Matchers {
       kind("catch-all", "def f() = try run() catch { case e: Exception => 0 }") shouldBe empty
       kind("catch-all", "def f() = try run() catch { case e if e.getMessage == null => 0 }") shouldBe empty
       kind("catch-all", "def f(x: Int) = x match { case 1 => 1; case _ => 0 }") shouldBe empty
+      kind("catch-all", "def f() = future.recover(handler)") shouldBe empty // the arms are not in view
       kind("catch-all", "def f(x: Try[Int]) = x match { case Failure(_) => 0; case e => 1 }") shouldBe empty
       kind("catch-all", "def f() = future.recover { case _: TimeoutException => 0 }") shouldBe empty
       kind("catch-all", "def f() = future.map { case _ => 0 }") shouldBe empty
