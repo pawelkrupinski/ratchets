@@ -33,7 +33,7 @@ final case class MixedSite(
 object MixedSite {
 
   /** How many production implementations a site's call may run: `Polymorphic` two or more, else `Single`. */
-  enum Dispatch { case Single, Polymorphic }
+  enum Dispatch derives CanEqual { case Single, Polymorphic }
 
   /** `line` of the class file method `method`, its lines whose calls and lambdas no run of it executes together with
     * that line's, and -- where it builds a lambda one call of a combinator runs at most one of (an `Either.fold`'s side)

@@ -51,7 +51,7 @@ object DeadCode {
   }
 
   /** Which side of the build a source is on: the production code, or the tests that use it. */
-  enum SourceSide { case Main, Test }
+  enum SourceSide derives CanEqual { case Main, Test }
 
   /** Every analysis read: its sources, its class -> class dependencies (source names; another module's class mapped
     * back to its source name) and each class's used names.

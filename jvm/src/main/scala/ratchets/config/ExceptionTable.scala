@@ -14,7 +14,7 @@ package ratchets.config
 object ExceptionTable {
 
   /** The columns a table's rows have: a limited table's rows end in their limit, a presence table's in their why. */
-  enum Layout {
+  enum Layout derives CanEqual {
     case Limited, Presence
   }
 

@@ -31,7 +31,7 @@ object WrittenCode {
   private val Named = """[A-Za-z_$][\w$]*""".r
 
   /** The language a source is written in: Java writes every method it compiles to. */
-  enum Language {
+  enum Language derives CanEqual {
     case Scala, Java
   }
 

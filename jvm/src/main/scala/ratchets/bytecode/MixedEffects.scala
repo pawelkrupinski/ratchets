@@ -41,10 +41,10 @@ object MixedEffects {
   final case class Source(path: String, classes: Seq[ClassReferences.Compiled])
 
   /** What the entry of a site is: `Stamping` when it is an adapter's method that also performs other IO. */
-  enum EntryRole { case Plain, Stamping }
+  enum EntryRole derives CanEqual { case Plain, Stamping }
 
   /** A site call's production implementations ([[EffectIndex.implementations]]): `Polymorphic` two or more, else `Single`. */
-  enum Dispatch { case Single, Polymorphic }
+  enum Dispatch derives CanEqual { case Single, Polymorphic }
 
   /** An effect performed at `path:line`, by the class file method `method` (`binary#name`), through `reaches`: the IO
     * call itself, or `<production method> -> ... -> <IO call>`. `entry`: the source it reads or writes ([[entryOf]]).
