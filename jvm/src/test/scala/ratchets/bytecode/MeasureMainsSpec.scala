@@ -99,6 +99,24 @@ class MeasureMainsSpec extends AnyFlatSpec with Matchers {
     Files.isRegularFile(rows) shouldBe true
   }
 
+  it should "end its process with that exit code (main exits only for a refusal, so an in-process sbt run is never cut short)" in {
+    val p = project(Slack)
+    val rows = p.root.resolve("rows.tsv")
+    val stale = s"class\t$Slack.Forwarder\t99\towner\tnothing needs it"
+    def location(c: Class[?]) = Paths.get(c.getProtectionDomain.getCodeSource.getLocation.toURI).toString
+    val classPath = Seq(CouplingReport.getClass, classOf[scala.Predef.type], classOf[scala.runtime.Scala3RunTime.type])
+      .map(location)
+      .distinct
+      .mkString(java.io.File.pathSeparator)
+    val javaBinary = Paths.get(System.getProperty("java.home"), "bin", "java").toString
+    val command = Seq(javaBinary, "-cp", classPath, "ratchets.bytecode.CouplingReport") ++
+      couplingArguments(p, Seq("# kind\tpattern\tvalue\towner\twhy", stale)) :+ rows.toString
+    val process =
+      new ProcessBuilder(command*).redirectErrorStream(true).redirectOutput(p.root.resolve("child.log").toFile).start()
+    process.waitFor() shouldBe 1
+    withClue(text(p.root.resolve("child.log"))) { Files.isRegularFile(rows) shouldBe true }
+  }
+
   "the effect sites" should "write the sites, the touches and the construction sites of the production classes" in {
     val p = project(Repo)
     val out = p.root.resolve("out")
