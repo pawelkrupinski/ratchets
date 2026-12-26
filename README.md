@@ -370,6 +370,8 @@ tables, and `bin/ratchets [BASE..HEAD]` runs the table check, `api_guard`, `py_t
 `@typescript-eslint/typescript-estree` come transitively and no package row explains them: a library gap). The shell gate holds `bin/`. CI's `ratchets` job runs it on every push from the last commit the workflow passed (`gate_base`).
 The library's own Scala is held too: `bin/ratchets` first runs `bin/measure-self` (`sbt measureSelf` in `jvm/`: the quality, effect and coupling measures over `jvm/src/main/scala`, rules in `quality/baselines/`), then `jvm_gate` judges the rows (above, v0.26.0).
 
+The JVM module's statement coverage is held the same way: `bin/ratchets` then runs `bin/measure-coverage` (the specs and the report mains on the minimal and maximal consumers under sbt-scoverage, after a `clean`: a cached sbt 2 test run writes no coverage data), and `uncovered_gate` judges `target/self/scoverage.xml` against `quality/uncovered-baseline.tsv`: the uncovered statements per file only fall.
+
 ## Releasing (`bin/release`)
 
 Never `git tag`: `bin/release vX.Y.Z` (from a checkout whose HEAD is the pushed origin/main commit that carries the release: `version.py`
