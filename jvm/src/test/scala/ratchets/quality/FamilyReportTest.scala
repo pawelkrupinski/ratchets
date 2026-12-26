@@ -40,6 +40,16 @@ class FamilyReportTest extends AnyWordSpec with Matchers {
     FamilyMeasure.measure(Seq(source), _.map(s => s -> FamilyTypes.read(s, TestRules.knowledge.sql)))._1.head
   }
 
+  private val helperMembers = (1 to 5).map { n =>
+    member(s"H$n", s"  def get(url: String): String = if (busy(url.length + $n)) url.take($n) else url.drop($n)\n$predicate")
+  }
+
+  private def firstThreeOfClean = {
+    val base = fetchOf(clean*)
+    val Seq(first, second, third) = base.family.members.take(3)
+    (base, first, second, third)
+  }
+
   private val clonedMembers =
     (1 to 5).map(n => member(s"C$n", s"  def get(url: String): String = {\n$block    parts.take($n)\n  }\n"))
 
@@ -64,9 +74,7 @@ class FamilyReportTest extends AnyWordSpec with Matchers {
   "a family whose members repeat a helper" should {
     "say the helper and how many members hold it" in {
       // the copied helper is also a clone of the members; a tie goes to the clones, so the report reads the concepts alone
-      val health = fetchOf((1 to 5).map { n =>
-        member(s"H$n", s"  def get(url: String): String = if (busy(url.length + $n)) url.take($n) else url.drop($n)\n$predicate")
-      }*)
+      val health = fetchOf(helperMembers*)
       health.concepts.map(_.name) shouldBe Seq("busy")
       FamilyReport.why(health.copy(clones = Nil)) should include("1 helpers repeated across members (busy x5)")
     }
@@ -74,8 +82,7 @@ class FamilyReportTest extends AnyWordSpec with Matchers {
 
   "a family with members past a limit" should {
     "say the first two and how many there are" in {
-      val base = fetchOf(clean*)
-      val Seq(first, second, third) = base.family.members.take(3)
+      val (base, first, second, third) = firstThreeOfClean
       val health = base.copy(overLimit = Seq(
         first -> OverLimit("get", 4, "cognitive 12"),
         second -> OverLimit("get", 5, "cyclomatic 11"),
@@ -138,8 +145,7 @@ class FamilyReportTest extends AnyWordSpec with Matchers {
     }
 
     "explain a family's methods past a limit, a test member as a test and a scenario stub as scenario data" in {
-      val base = fetchOf(clean*)
-      val Seq(first, second, third) = base.family.members.take(3)
+      val (base, first, second, third) = firstThreeOfClean
       val health = base.copy(overLimit = Seq(
         first -> OverLimit("get", 4, "cognitive 12"),
         second.copy(origin = FamilyTypes.Origin.Test) -> OverLimit("get", 7, "cyclomatic 11"),
@@ -175,9 +181,7 @@ class FamilyReportTest extends AnyWordSpec with Matchers {
     }
 
     "say the repeated helpers by the members holding them, then by name" in {
-      val repeated = fetchOf((1 to 5).map { n =>
-        member(s"H$n", s"  def get(url: String): String = if (busy(url.length + $n)) url.take($n) else url.drop($n)\n$predicate")
-      }*)
+      val repeated = fetchOf(helperMembers*)
       val first = repeated.concepts.head
       val other = first.copy(name = "alpha", copies = first.copies.take(2))
       val same = first.copy(name = "aardvark")
