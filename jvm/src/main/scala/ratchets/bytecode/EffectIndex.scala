@@ -255,7 +255,7 @@ private[bytecode] final class EffectIndex(sources: Seq[MixedEffects.Source], rul
   private def bareBuilders(owner: String): Map[String, Set[String]] = buildersMemo.getOrElseUpdate(
     owner, {
       val direct = directBuilders(owner)
-      direct.keys.map(l => l -> builderRoots(direct, l, Set(l))).toMap
+      direct.keys.map(l => l -> builderRoots(direct, l)).toMap
     }
   )
 
@@ -270,12 +270,13 @@ private[bytecode] final class EffectIndex(sources: Seq[MixedEffects.Source], rul
       .groupBy(_._1)
       .map { case (k, v) => k -> v.map(_._2).toSet }
 
-  /** The methods that build `lambda`, through the lambdas that build it (`seen`: those already followed). */
-  private def builderRoots(direct: Map[String, Set[String]], lambda: String, seen: Set[String]): Set[String] =
-    direct.getOrElse(lambda, Set.empty).flatMap { builder =>
-      if (!builder.startsWith("$anonfun$")) Set(methodOfLifted(builder))
-      else if (seen(builder)) Set.empty[String]
-      else builderRoots(direct, builder, seen + builder)
+  /** The methods that build `lambda`, through the lambdas that build it. Every lambda a method's body names is a key of
+    * `direct` (the class file only builds a lambda by an invokedynamic of its own class), and lambdas nest as a tree: a
+    * builder lambda is a key, and no chain of builders loops back.
+    */
+  private def builderRoots(direct: Map[String, Set[String]], lambda: String): Set[String] =
+    direct(lambda).flatMap { builder =>
+      if (!builder.startsWith("$anonfun$")) Set(methodOfLifted(builder)) else builderRoots(direct, builder)
     }
 
   /** The method a lifted body belongs to (`run$$anonfun$1` is `run`'s). */
