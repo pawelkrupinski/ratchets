@@ -106,4 +106,20 @@ class EffectIndexSpec extends AnyWordSpec with Matchers {
         Set("$anonfun$4", "nestedLocal$$anonfun$1").map(l => s"$shapes#$l")
     }
   }
+
+  "the methods that build a lambda" should {
+    "be followed through the lambdas that build it, to the methods" in {
+      val direct = Map("$anonfun$2" -> Set("$anonfun$1"), "$anonfun$1" -> Set("run$$anonfun$1", "plain"))
+      index.builderRoots(direct, "$anonfun$2", Set("$anonfun$2")) shouldBe Set("run", "plain")
+    }
+
+    "stop at a builder already followed, so a cycle ends" in {
+      val cycle = Map("$anonfun$1" -> Set("$anonfun$2"), "$anonfun$2" -> Set("$anonfun$1", "m"))
+      index.builderRoots(cycle, "$anonfun$1", Set("$anonfun$1")) shouldBe Set("m")
+    }
+
+    "be none for a lambda no method names" in {
+      index.builderRoots(Map("$anonfun$1" -> Set("$anonfun$9")), "$anonfun$1", Set("$anonfun$1")) shouldBe empty
+    }
+  }
 }
