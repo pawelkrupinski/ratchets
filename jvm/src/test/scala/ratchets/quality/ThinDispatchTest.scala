@@ -150,6 +150,9 @@ class ThinDispatchTest extends AnyFlatSpec with Matchers {
     calls("a match { case Right(v) => v; case Failed => 0 }") shouldBe Seq(None)
     calls("a match { case Right(v) => v; case Mode.Fast => 0 }") shouldBe Seq(None)
     calls("a match { case Right(v) | Left(v) => v; case Failed => 0 }") shouldBe Seq(None)
+    calls("a match { case Failed => 0; case Right(v) => v }") shouldBe Seq(None)
+    calls("a match { case Right(v) => v; case Left(e) | Mode.Slow => 0 }") shouldBe Seq(None)
+    calls("a match { case Some[Int](v) => v; case None => 0 }") shouldBe Nil
     calls("a match { case Right(v) => v; case x @ Failed => 0 }") shouldBe Seq(None)
     calls("a match { case Right(v) => v; case Left(e) => e }") shouldBe Nil
     calls("a match { case this.Success(v) => v; case this.Failure(e) => e }") shouldBe Seq(None)

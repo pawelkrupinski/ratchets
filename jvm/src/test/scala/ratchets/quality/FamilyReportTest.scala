@@ -157,4 +157,44 @@ class FamilyReportTest extends AnyWordSpec with Matchers {
       lines should contain("family\tp.Port\tbase\tm/src/main/scala/p/Port.scala:4\tp.GetOnly")
     }
   }
+
+  "a family with several clones, repeated helpers and branches" should {
+    val limits = Families.Limits(minimum = 5, minimumCloned = 3, score = 0)
+
+    "say the largest two clones first, the most repeated helpers first, and rank the branches by size" in {
+      val cloned = fetchOf(
+        (1 to 5).map(n => member(s"C$n", s"  def get(url: String): String = {\n$block    parts.take($n)\n  }\n"))*)
+      val smaller = cloned.clones.head.copy(tokens = cloned.clones.head.tokens - 10, copies = cloned.clones.head.copies.take(3))
+      val larger = cloned.clones.head.copy(tokens = cloned.clones.head.tokens + 10)
+      FamilyReport.why(cloned.copy(clones = Seq(smaller, larger))) shouldBe
+        s"2 clones holding logic among 5 judged members (${larger.tokens} tokens x5, ${smaller.tokens} tokens x3)"
+      val tied = cloned.clones.head.copy(tokens = cloned.clones.head.tokens + 1)
+      FamilyReport.why(cloned.copy(clones = Seq(cloned.clones.head, tied))) should include(s"(${tied.tokens} tokens x5, ${cloned.clones.head.tokens} tokens x5)")
+    }
+
+    "say the repeated helpers by the members holding them, then by name" in {
+      val repeated = fetchOf((1 to 5).map { n =>
+        member(s"H$n", s"  def get(url: String): String = if (busy(url.length + $n)) url.take($n) else url.drop($n)\n$predicate")
+      }*)
+      val first = repeated.concepts.head
+      val other = first.copy(name = "alpha", copies = first.copies.take(2))
+      val same = first.copy(name = "aardvark")
+      FamilyReport.why(repeated.copy(clones = Nil, concepts = Seq(first, other))) should include("(busy x5, alpha x2)")
+      FamilyReport.why(repeated.copy(clones = Nil, concepts = Seq(first, same))) should include("(aardvark x5, busy x5)")
+    }
+
+    "explain the dominant component of a branch, and list the larger branch first" in {
+      val text = "package p\n\ntrait Port { def get(): Int }\ntrait GetOnly extends Port { def only: Int }\ntrait PutOnly extends Port { def put: Int }\n" +
+        (1 to 6).map(n => s"final class G$n extends GetOnly {\n  def get(): Int = {\n    $block  $n\n  }\n  def only: Int = $n\n}\n").mkString +
+        (1 to 5).map(n => s"final class P$n extends PutOnly { def get(): Int = $n; def put: Int = $n }\n").mkString
+      val source = Source("m/src/main/scala/p/Port.scala", text, production = true)
+      val health = FamilyMeasure.measure(Seq(source), _.map(s => s -> FamilyTypes.read(s, TestRules.knowledge.sql)))._1.find(_.family.root.id == "p.Port").get
+      FamilyReport.breakdown(health, 5).map(b => b.family.root.name -> b.members) shouldBe Seq("GetOnly" -> 6, "PutOnly" -> 5)
+      val branches = FamilyReport.explained(Seq(health), limits).filter(_.startsWith("family\tp.Port\tbranch\t"))
+      branches should have size 2
+      branches.head should include("GetOnly: score")
+      branches.head should include("clones: 1 clones holding logic among 6 judged members")
+      branches(1) should include("PutOnly: score")
+    }
+  }
 }
