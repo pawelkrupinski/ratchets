@@ -13,6 +13,9 @@ class TypedIdsTest extends AnyWordSpec with Matchers {
 
   private val Service = "api/src/main/scala/org/example/api/withdrawals/Service.scala"
 
+  private def serialised(source: String): Set[String] =
+    TypedIds.serialised(MethodMeasures.parse(Service, source).fold(fail(_), identity))
+
   private def found(source: String, path: String = Service): Seq[String] =
     TypedIds.of(path, MethodMeasures.parse(path, source).fold(fail(_), identity), TestRules.Everything).map(_.what)
 
@@ -90,6 +93,22 @@ class TypedIdsTest extends AnyWordSpec with Matchers {
     "count a domain case class and a plain class of the same fields" in {
       found("case class RecordedTurn(externalId: Option[String])") shouldBe Seq("externalId: Option[String]")
       found("class RecordedRow(externalId: String)") shouldBe Seq("externalId: String")
+    }
+  }
+
+  "a derived codec named through a package" should {
+    "serialise the class whether the codec type, the derive call or its type argument is qualified, and no other shape" in {
+      serialised("final class Event; object O { val c = io.circe.generic.auto.deriveCodec[pkg.Event] }") shouldBe
+        Set("Event")
+      serialised("final class Event; object O { val c: circe.Codec[Event] = x.deriveCodec }") shouldBe
+        Set("Event")
+      serialised("object O { val c = f(x)[Event]; val d: (Event, Int) = pair }") shouldBe
+        Set.empty[String]
+    }
+
+    "count a qualified collection of ids and leave out a collection the type projection names" in {
+      found("object O { def f(walletIds: scala.collection.immutable.Seq[String]): Unit = () }") should have size 1
+      found("object O { def f(walletIds: Outer#Seq[String]): Unit = () }") shouldBe empty
     }
   }
 
