@@ -287,9 +287,8 @@ object DeadCodeReport {
         DeadCodeAnalysis.Analysed(module, side, ExportedModule.read(exports.resolve(s"$module.tsv"))),
         DeadCodeAnalysis.Analysed(module, DeadCode.SourceSide.Test, ExportedModule.read(exports.resolve(s"$module.test.tsv"))))
     }
-    // a guard on the unit list itself: every module is read, production and test-side
-    val missing = modules.map(_._1).diff(units.map(_.module).distinct)
-    if (missing.nonEmpty || units.isEmpty) throw new IllegalStateException(s"deadCode: no analysis for ${missing.mkString(", ")}")
+    // a vacuity floor: every listed module yields both its units above, so only an empty list leaves none
+    if (units.isEmpty) throw new IllegalStateException("deadCode: no analysis: dead-code-modules.tsv lists no module")
     val jars = readLines(exports.resolve("library-jars.txt")).filter(_.nonEmpty).map(p => new java.io.File(p))
     val (libraryMethods, close) = DeadCodeAnalysis.libraryMethods(jars)
     val found =
