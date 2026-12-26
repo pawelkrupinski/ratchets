@@ -380,7 +380,6 @@ object QualityReport {
     case "cyclomatic"   => m.cyclomatic
     case "inner-defs"   => m.innerDefs
     case "method-lines" => m.lines
-    case unknown        => throw new IllegalArgumentException(s"no method measure $unknown")
   }
 
   /** The scanned counts and the limit rows, then every method past a limit, then every source past one. */
