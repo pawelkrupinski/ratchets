@@ -135,12 +135,14 @@ class PartialCallsTest extends AnyWordSpec with Matchers {
 
   "a null handed to a callee or compared" should {
     "not count when the callee's value is bound by a lambda, class, case, block or var of a Java type" in {
-      calls("def f(xs: Seq[Int]) = xs.map((w: java.util.Map[String, String]) => w.remove(null))") shouldBe empty
-      calls("class Holder(m: java.util.Map[String, String]) { def f = m.remove(null) }") shouldBe empty
-      calls("def f(o: Any) = o match { case y => y.remove(null) }") shouldBe empty
-      calls("def f = { val m = new java.util.HashMap[String, String](); m.remove(null) }") shouldBe empty
-      calls("def f = { var m = new java.util.HashMap[String, String](); m.remove(null) }") shouldBe empty
-      calls("def f = { val m: java.util.Map[String, String] = make(); m.remove(null) }") shouldBe empty
+      // `remove` is declared: only the value it is called on can say the callee is a Java API's
+      val ours = "def remove(a: String) = 1\n"
+      calls(ours + "def f(xs: Seq[Int]) = xs.map((w: java.util.Map[String, String]) => w.remove(null))") shouldBe empty
+      calls(ours + "class Holder(m: java.util.Map[String, String]) { def f = m.remove(null) }") shouldBe empty
+      calls(ours + "def f(o: Any) = o match { case y => y.remove(null) }") shouldBe empty
+      calls(ours + "def f = { val m = new java.util.HashMap[String, String](); m.remove(null) }") shouldBe empty
+      calls(ours + "def f = { var m = new java.util.HashMap[String, String](); m.remove(null) }") shouldBe empty
+      calls(ours + "def f = { val m: java.util.Map[String, String] = make(); m.remove(null) }") shouldBe empty
     }
 
     "count when the bound value is of ours, a Scala collection or its callee is declared" in {
@@ -152,7 +154,7 @@ class PartialCallsTest extends AnyWordSpec with Matchers {
 
     "read through a type application and an ascription to the callee's value" in {
       calls("def f(service: Service) = service.call[Int](null)") shouldBe empty
-      calls("def f(service: Service) = (service: Svc).call(null)") shouldBe empty
+      calls("def call(a: String) = 1\ndef f(service: Service) = (service: Svc).call(null)") shouldBe empty
       calls("def call(a: String) = 1\ndef f(x: Int) = (x + 1).call(null)") shouldBe Seq("null")
     }
   }

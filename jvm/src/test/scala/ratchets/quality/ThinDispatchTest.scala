@@ -146,4 +146,21 @@ class ThinDispatchTest extends AnyFlatSpec with Matchers {
     ThinDispatch.operators(body("for (x <- xs) yield x.a || x.b")).map(_.branches) shouldBe Seq(1)
     ThinDispatch.operators(body("xs.filter(_.a && other)")).map(_.call) shouldBe Seq(Some("&&"))
   }
+  "the user's types beside a wrapping Either" should "be seen through a bare name, a path, an alternative, a binding or `this`" in {
+    calls("a match { case Right(v) => v; case Failed => 0 }") shouldBe Seq(None)
+    calls("a match { case Right(v) => v; case Mode.Fast => 0 }") shouldBe Seq(None)
+    calls("a match { case Right(v) | Left(v) => v; case Failed => 0 }") shouldBe Seq(None)
+    calls("a match { case Right(v) => v; case x @ Failed => 0 }") shouldBe Seq(None)
+    calls("a match { case Right(v) => v; case Left(e) => e }") shouldBe Nil
+    calls("a match { case this.Success(v) => v; case this.Failure(e) => e }") shouldBe Seq(None)
+  }
+
+  "the enum fields" should "default to none" in {
+    ThinDispatch.of(Set("a"), body("a match { case Changed(r) => r; case _ => 0 }")).map(_.call) shouldBe Seq(None)
+    ThinDispatch.of(Set.empty, body("pacing match { case Pacing.Fast => 1; case _ => 2 }")) shouldBe Nil
+  }
+
+  "an atomic swap" should "need a carried call: a method of the lambda's parameter or of a plain path" in {
+    calls("if (state.modify(x => admit(x))) a.x() else a.y()") shouldBe Seq(Some("modify"))
+  }
 }
