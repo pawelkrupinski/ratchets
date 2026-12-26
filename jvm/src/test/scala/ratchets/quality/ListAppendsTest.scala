@@ -90,4 +90,18 @@ class ListAppendsTest extends AnyWordSpec with Matchers {
       an[IllegalArgumentException] should be thrownBy ListAppends.parseModules(Seq("api\t/a/classes"))
     }
   }
+
+  "a module whose TASTy the inspector cannot read" should {
+    "fail naming the module, with the inspector's own error as the cause" in {
+      val tasty = getClass.getResourceAsStream("/ratchets/quality/ListAppendShapes.tasty").readAllBytes()
+      val newerCompiler = tasty.clone()
+      newerCompiler(4) = 0xff.toByte // the major version: a file written by a compiler this one cannot read
+      val directory = Files.createTempDirectory("list-append-newer")
+      Files.write(directory.resolve("ListAppendShapes.tasty"), newerCompiler)
+      val module = ListAppends.Module("newer", Seq(directory), Seq(locationOf(classOf[List[?]])))
+      val failure = intercept[IllegalStateException](ListAppends.of(root, Seq(module), excluded = Set.empty))
+      failure.getMessage should include("the TASTy of module newer could not be read")
+      failure.getCause.getMessage should include("Forward incompatible TASTy file")
+    }
+  }
 }

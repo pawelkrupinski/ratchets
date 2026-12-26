@@ -5,6 +5,7 @@ import java.nio.file.{Files, Path, Paths}
 import scala.collection.immutable.VectorBuilder
 import scala.quoted.Quotes
 import scala.tasty.inspector.{Inspector, Tasty, TastyInspector}
+import scala.util.Try
 
 /** The appends to an immutable `List` (Paweł, 2026-12-13: "don't append to List, prepend then reverse"): appending
   * copies the whole list, O(n), so a loop that appends is O(n²), and `x :: xs` then one `.reverse` (or a `Vector`) says
@@ -61,15 +62,22 @@ object ListAppends {
     (collector.result, tastyFiles.size)
   }
 
+  /** The inspector throws on a TASTy it cannot unpickle (a newer compiler's, a truncated file) and answers false when
+    * the compile it runs reports errors; either way the module fails, named, with that as the cause.
+    */
   private def inspectAll(tastyFiles: Seq[Path], module: Module, collector: Collector): Unit =
-    if (
-      tastyFiles.nonEmpty && !TastyInspector.inspectAllTastyFiles(
-        tastyFiles.map(_.toString).toList,
-        Nil,
-        module.classpath.map(_.toString).toList
-      )(collector)
-    )
-      throw new IllegalStateException(s"list-append: the TASTy of module ${module.name} could not be read")
+    if (tastyFiles.nonEmpty)
+      Try(
+        TastyInspector.inspectAllTastyFiles(
+          tastyFiles.map(_.toString).toList,
+          Nil,
+          module.classpath.map(_.toString).toList
+        )(collector)
+      )
+        .filter(identity)
+        .failed
+        .foreach(cause =>
+          throw new IllegalStateException(s"list-append: the TASTy of module ${module.name} could not be read", cause))
 
   /** The rows bin/quality_ratchet.py holds: the vacuity floor's count, the limit, then a row per source holding an
     * append (its count).
