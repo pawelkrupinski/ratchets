@@ -71,8 +71,9 @@ class ValueClassLambdasTest extends AnyWordSpec with Matchers {
           |  def u(ids: List[Id], f: java.util.UUID => String) = ids.map(id => { f(id.value) })
           |  def v(ids: List[Id], f: java.util.UUID => String) = ids.map { id => f(id.value) }
           |  def w(ids: List[Id], f: java.util.UUID => String) = for (id <- ids) yield { f(id.value) }
+          |  def x(ids: List[Id]) = { val g = { (u: java.util.UUID) => u.toString }; ids.map(id => g(id.value)) }
           |}""".stripMargin
-      hitsIn(source) shouldBe Seq(3, 4, 5, 6, 7, 8, 9, 10)
+      hitsIn(source) shouldBe Seq(3, 4, 5, 6, 7, 8, 9, 10, 11)
     }
 
     "be no hit for a method, a member, a map, a shadowing name or a field that is no value class's" in {
@@ -107,6 +108,7 @@ class ValueClassLambdasTest extends AnyWordSpec with Matchers {
         """package a
           |class A(g: java.util.UUID => String) { def go(ids: List[Id]) = ids.map(id => g(id.value)) }
           |class B(val g: java.util.UUID => String) { def go(ids: List[Id]) = ids.map(id => g(id.value)) }
+          |class D(var g: java.util.UUID => String) { def go(ids: List[Id]) = ids.map(id => g(id.value)) }
           |case class C(g: java.util.UUID => String) { def go(ids: List[Id]) = ids.map(id => g(id.value)) }""".stripMargin
       hitsIn(source) shouldBe Seq(2)
     }

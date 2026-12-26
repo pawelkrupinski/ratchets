@@ -8,6 +8,9 @@ object ListAppendShapes {
 
   type Rows = List[Int]
 
+  /** An inline method hands its caller's argument back inside an Inlined tree. */
+  transparent inline def same(inline values: List[Int]): List[Int] = values
+
   def appends(xs: List[Int], rows: Rows, x: Int): Seq[Any] = {
     var grown = xs
     grown :+= x // append
@@ -23,6 +26,7 @@ object ListAppendShapes {
       (x :: xs) :+ x, // append
       xs.map(_ + 1) :+ x, // append
       xs.foldLeft[List[Int]](Nil)((accumulator, value) => accumulator :+ value), // append
+      xs ++ same(List(x)), // append
       grown
     )
   }
@@ -35,6 +39,8 @@ object ListAppendShapes {
       xs ++ ys,
       xs ++ List(x, x),
       xs ++ List(xs*),
+      xs ++ same(List(x, x)),
+      xs ++ List(),
       List(x) ++ xs,
       x :: xs,
       x +: xs,
