@@ -47,6 +47,10 @@ class MixedDecisionsTest extends AnyWordSpec with Matchers {
       sequencing("", "x <- { log(); List(1) }") shouldBe false
     }
 
+    "sequence an effect for a right-hand side of a shape the text cannot read" in {
+      sequencing("c: Boolean, xs: List[Int]", "x <- if (c) xs else xs") shouldBe true
+    }
+
     "read a collection through the val it is bound to, and through typed names of every shape" in {
       sequencing("", "x <- items", prelude = "val items = List(1)") shouldBe false
       sequencing("", "x <- items", prelude = "val items = other; val other = Nil") shouldBe false
@@ -59,6 +63,15 @@ class MixedDecisionsTest extends AnyWordSpec with Matchers {
     "stop following bound names past the depth it follows" in {
       val chain = (1 to 8).map(n => s"val a$n = a${n + 1}").mkString("; ") + "; val a9 = Nil"
       sequencing("", "x <- a1", prelude = chain) shouldBe true
+    }
+  }
+
+  "a for whose first enumerator is no generator" should {
+    "neither sequence nor run once" in {
+      val source = tree("object A { def f(xs: List[Int]) = { for { y = 1; x <- xs } yield y; for { y = 1; x <- xs } println(y) } }")
+      val reading = MixedDecisions.in(source)
+      reading.sequences(source.collect { case f: Term.ForYield => f }.head) shouldBe false
+      reading.single(source.collect { case f: Term.For => f }.head) shouldBe false
     }
   }
 
