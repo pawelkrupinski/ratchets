@@ -59,4 +59,25 @@ class MethodSpansTest extends AnyWordSpec with Matchers {
       } finally Files.walk(root).sorted(java.util.Comparator.reverseOrder()).forEach(p => Files.delete(p))
     }
   }
+  "the spans tool" should {
+    "write one row per method of the named sources, refuse a missing flag and a source it cannot parse" in {
+      val root = Files.createTempDirectory("spans")
+      val out = root.resolve("spans.tsv")
+      try {
+        Files.write(root.resolve("Genres.scala"), source.getBytes(StandardCharsets.UTF_8))
+        MethodSpans.main(Array("--root", root.toString, "--out", out.toString, "Genres.scala"))
+        Files.readAllLines(out).size shouldBe 3
+        MethodSpans.main(Array("--root", root.toString, "--out", out.toString))
+        Files.readString(out) shouldBe ""
+        val usage = "MethodSpans --root <repository> --out <tsv> <path>..."
+        intercept[RuntimeException](MethodSpans.main(Array("Genres.scala"))).getMessage shouldBe usage
+        intercept[RuntimeException](MethodSpans.main(Array("--root", root.toString, "Genres.scala"))).getMessage shouldBe usage
+        Files.write(root.resolve("Broken.scala"), "object {".getBytes(StandardCharsets.UTF_8))
+        intercept[RuntimeException](MethodSpans.main(Array("--root", root.toString, "--out", out.toString, "Broken.scala"))) should not be null
+      } finally {
+        Seq("Genres.scala", "Broken.scala", "spans.tsv").foreach(f => Files.deleteIfExists(root.resolve(f)))
+        Files.deleteIfExists(root)
+      }
+    }
+  }
 }
