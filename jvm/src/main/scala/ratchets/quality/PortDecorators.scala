@@ -86,9 +86,11 @@ object PortDecorators {
 
   /** Each source's findings by kind: (kind, path) -> findings; a source mentioning no port's word is not parsed, and one
    *  scalameta cannot read fails the measure, naming it (a source left out would be a hole in the ratchet). */
-  def measure(sources: Seq[SourceFile], ports: Seq[Port]): Map[String, Map[String, Seq[Safety.Finding]]] = {
+  def measure(sources: => Seq[SourceFile], ports: Seq[Port]): Map[String, Map[String, Seq[Safety.Finding]]] = {
     val words = ports.flatMap(_.words).distinct
-    val read = sources.filter(s => words.exists(s.text.contains)).map(s => s.path -> MethodMeasures.parse(s.path, s.text))
+    val read =
+      if (words.isEmpty) Nil // no port, no sources read
+      else sources.filter(s => words.exists(s.text.contains)).map(s => s.path -> MethodMeasures.parse(s.path, s.text))
     val found = MethodMeasures.treesOrFail("ports", read).map { case (path, tree) => path -> of(tree, ports) }
     Kinds.map(kind => kind -> found.map { case (path, byKind) => path -> byKind.getOrElse(kind, Nil) }.filter(_._2.nonEmpty).toMap).toMap
   }

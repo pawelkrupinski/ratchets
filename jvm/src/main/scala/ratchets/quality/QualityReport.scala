@@ -196,9 +196,7 @@ object QualityReport {
     private val suppressions = WarningSuppressions.of(everySource.map(s => s.path -> s.text))
     private val optionalBooleans = OptionalBooleans.of(everySource.map(s => s.path -> s.text))
     private val ports = PortDecorators.declared(root)
-    private val portLinks =
-      if (ports.isEmpty) Map.empty[String, Map[String, Seq[Safety.Finding]]]
-      else PortDecorators.measure(PortDecorators.sources(root, rules), ports)
+    private val portLinks = PortDecorators.measure(PortDecorators.sources(root, rules), ports)
     private val construction =
       options.get("--construction").map(sites => ConstructionIo.sites(Files.readAllLines(Paths.get(sites)).asScala.toSeq))
     private val sourceRules = SourceRules.of(
