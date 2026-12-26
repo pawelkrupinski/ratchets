@@ -42,6 +42,7 @@ uncovered	jvm/src/main/scala/ratchets/quality/LoopQueries.scala	1
 uncovered	jvm/src/main/scala/ratchets/quality/MixedMethods.scala	1
 uncovered	jvm/src/main/scala/ratchets/quality/PointMarkers.scala	4
 uncovered	jvm/src/main/scala/ratchets/quality/PortDecorators.scala	4
+uncovered	jvm/src/main/scala/ratchets/quality/SafetyRows.scala	1
 uncovered	jvm/src/main/scala/ratchets/quality/TestCloneText.scala	2
 uncovered	jvm/src/main/scala/ratchets/quality/ThinDispatch.scala	4
 uncovered	jvm/src/main/scala/ratchets/quality/TypedIds.scala	1
