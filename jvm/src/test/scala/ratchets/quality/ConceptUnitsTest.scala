@@ -129,4 +129,63 @@ class ConceptUnitsTest extends AnyWordSpec with Matchers {
       } finally Files.walk(root).sorted(java.util.Comparator.reverseOrder()).forEach(p => Files.delete(p))
     }
   }
+
+  "the units a source holds" should {
+    "include a var holding a lambda, a context function, a named and an anonymous given's members and an enum's" in {
+      val found = units(
+        """object Holder {
+          |  var step = (n: Int) => n + 1
+          |  val ctx = (n: Int) ?=> n + 2
+          |  given named: Ordering[Int] with {
+          |    def compare(x: Int, y: Int): Int = x - y
+          |  }
+          |  given Ordering[String] with {
+          |    def compare(x: String, y: String): Int = x.length - y.length
+          |  }
+          |  enum Mode { case Fast, Slow; def label: String = toString }
+          |}
+          |""".stripMargin)
+      found.map(_.name).toSet shouldBe
+        Set("Holder.step", "Holder.ctx", "Holder.named.compare", "Holder.given.compare", "Holder.Mode.label")
+    }
+
+    "treat several names bound to one lambda as no unit of their own, keeping the lambda's nested definitions" in {
+      val found = units(
+        """object Holder {
+          |  val f, g = (n: Int) => { def inner(m: Int) = m; inner(n) }
+          |}
+          |""".stripMargin)
+      found.map(_.name) shouldBe Seq("Holder.inner")
+    }
+
+    "bind a class declared inside a method as a placeholder" in {
+      val found = unit(
+        """object Holder {
+          |  def make(n: Int) = { class Local(v: Int); new Local(n) }
+          |}
+          |""".stripMargin,
+        "Holder.make")
+      found.bound should contain("Local")
+    }
+
+    "keep the literals of a unit, a null as such, and write a control character escaped" in {
+      val text = "object Holder { def tag(n: Int) = (null, 'x', \"\\u0001\", 3.5) }"
+      val found = unit(text, "Holder.tag")
+      found.shape should contain allOf ("<null>", "<num>", "<str>")
+      found.literals should contain("null")
+      val root = Files.createTempDirectory("concept-units-literals")
+      try {
+        Files.createDirectories(root.resolve("lib"))
+        Files.write(root.resolve("lib/Holder.scala"), text.getBytes(StandardCharsets.UTF_8))
+        val out = root.resolve("units.json")
+        ConceptUnits.main(Array("--root", root.toString, "--out", out.toString, "lib/Holder.scala"))
+        new String(Files.readAllBytes(out), StandardCharsets.UTF_8) should include("\\u0001")
+      } finally Files.walk(root).sorted(java.util.Comparator.reverseOrder()).forEach(p => Files.delete(p))
+    }
+
+    "refuse a source nested past the stack, naming the file" in {
+      val deep = "object Holder { def f = " + ("g(" * 20000) + "1" + (")" * 20000) + " }"
+      ConceptUnits.unitsOf("lib/Deep.scala", deep) shouldBe Left("lib/Deep.scala: nests too deeply to read")
+    }
+  }
 }
