@@ -36,4 +36,74 @@ class EffectIndexSpec extends AnyWordSpec with Matchers {
       index.taskBodies should contain(s"$fixture.Job#call")
     }
   }
+
+  private def methodOf(owner: String, name: String): ClassReferences.Method = index.methods(owner)(name).head
+
+  "the methods a call may run" should {
+    "be the nearest ancestors' declaration when the classes between declare none" in {
+      index.targets(s"$fixture.Low#n") shouldBe Seq(s"$fixture.Base#n")
+    }
+  }
+
+  "the overload a call runs" should {
+    val strings = s"$fixture.Strings"
+
+    "be the method of the call's descriptor when the class declares two or more of the name" in {
+      index.overload(strings, "put", Set("(Ljava/lang/String;)I")).map(_.descriptor) shouldBe Seq("(Ljava/lang/String;)I")
+      index.overload(strings, "put", Set("(I)I")).map(_.descriptor) shouldBe Seq("(I)I")
+    }
+
+    "be the methods of the bridge's arity, for the descriptor of the erased bridge a generic override takes" in {
+      index.overload(strings, "put", Set("(Ljava/lang/Object;)I")).map(_.descriptor).toSet shouldBe
+        Set("(Ljava/lang/String;)I", "(I)I")
+    }
+
+    "be none for a name with one method" in {
+      index.overload(s"$fixture.Base", "n", Set("()I")) shouldBe Nil
+    }
+  }
+
+  "the lambdas a lazy val's initializer hands to production code" should {
+    "be kept by the object: a class's own `$lzyINIT`, and a trait's getter that a subtype's `$lzyINIT` runs" in {
+      val own = s"$fixture.LazyOwn"
+      index.keptLambdas(own, methodOf(own, "held$lzyINIT2")) shouldBe Set("held$lzyINIT2$$anonfun$1")
+      val holder = s"$fixture.LazyHolder"
+      index.keptLambdas(holder, methodOf(holder, "held")) shouldBe Set("held$$anonfun$1")
+    }
+
+    "be kept when handed to a production method, with the lambdas nested in them, out of the initializer's own code" in {
+      val own = s"$fixture.LazyOwn"
+      val initializer = index.methods(own).keys.find(_.startsWith("kept$lzyINIT")).get
+      index.keptLambdas(own, methodOf(own, initializer)) shouldBe Set(s"$initializer$$$$anonfun$$1")
+      index.lifted(own, methodOf(own, initializer)) shouldBe Nil
+    }
+
+    "be none for a method that is no initializer" in {
+      val own = s"$fixture.LazyOwn"
+      index.keptLambdas(own, methodOf(own, "held")) shouldBe empty
+    }
+
+    "be left out of the initializer's own code, with the lambdas nested in them" in {
+      val own = s"$fixture.LazyOwn"
+      index.lifted(own, methodOf(own, "held$lzyINIT2")) shouldBe Nil
+    }
+  }
+
+  "the bare lambdas of a method's local vals" should {
+    val shapes = s"$fixture.Shapes$$"
+    val built = new EffectIndex(
+      Seq(MixedEffects.Source("jvm/src/test/scala/ratchets/bytecode/indexfixture/Lambdas.scala", CouplingFixtures.compiled(fixture))),
+      MixedEffects.Rules(adapters = Nil, roots = Nil, knowledge = TestRules.knowledge, siteRules = Set(MixedEffects.SiteRule.BuiltLambdas))
+    )
+
+    "be the method's own code, with the lambdas nested in them, and the bridges standing for them" in {
+      built.lifted(shapes, methodOf(shapes, "local")).toSet shouldBe
+        Set("$anonfun$2", "$anonfun$3", "$anonfun$3$$anonfun$1", "$anonfun$adapted$1", "$anonfun$adapted$2").map(l => s"$shapes#$l")
+    }
+
+    "include the bare lambda a lifted lambda builds, when it is on the method's lines" in {
+      built.lifted(shapes, methodOf(shapes, "nestedLocal")).toSet shouldBe
+        Set("$anonfun$4", "nestedLocal$$anonfun$1").map(l => s"$shapes#$l")
+    }
+  }
 }

@@ -426,6 +426,31 @@ class MixedMethodsTest extends AnyFlatSpec with Matchers {
       access("twice second", "twice", waiting, path)) shouldBe empty
   }
 
+  it should "leave out a callee's reads a call reaches through a method with no site, when the callee's own reads are no leaf of a line (the clock's)" in {
+    val ghost = "a.Chains#ghost -> a.Chains#callee -> a.Stamps#now -> java.time.Clock#instant"
+    chains(
+      read("caller own", "caller"),
+      read("caller calls", "caller", ghost),
+      read("callee own", "callee", "a.Stamps#now -> java.time.Clock#instant")) shouldBe empty
+  }
+
+  it should "keep no line apart for two sites on one line that disagree on their branches (a read and a call there), and keep it apart when they agree" in {
+    def branch(line: String, exclusive: String*) =
+      MixedSite.Branch("a.Repeats#twice", repeatLine(line), exclusive.map(repeatLine).toSet)
+    val callee = "a.Repeats#different -> a.MongoRepo#list -> com.mongodb.X#y"
+    def sites(firstRead: Seq[MixedSite.Branch], firstCall: Seq[MixedSite.Branch], second: Seq[MixedSite.Branch]) = Seq(
+      access("twice first", "twice", find).copy(branches = firstRead),
+      access("twice first", "twice", "a.MongoRepo#count", callee).copy(branches = firstCall),
+      access("twice second", "twice", find).copy(branches = second),
+      access("different list", "different", "a.MongoRepo#list")
+    )
+    val first = Seq(branch("twice first", "twice second"))
+    val second = Seq(branch("twice second", "twice first"))
+    repeats(sites(first, first, second)*) shouldBe empty
+    repeats(sites(first, Seq(branch("twice first")), Seq(branch("twice second")))*) shouldBe
+      Seq(s"$repeatPath:Repeats.twice" -> 2)
+  }
+
   /** The `twice` shapes' two reads of one entry, each reading `first` / `second` as its operands (`?`: not resolved).
     */
   private def twiceReading(first: String, second: String) =
