@@ -74,4 +74,28 @@ class HandJsonTest extends AnyFlatSpec with Matchers {
     off.handJson.values.flatten shouldBe empty
     HandJson.rows(off.handJson, Knowledge.Base.json) shouldBe empty
   }
+
+  "a path built from a path root" should "stay a Reads being built through a lookup method call" in {
+    found("""object O { val r = (__.\("a") \ "b").read[Int] }""") shouldBe empty
+    found("""object O { def f(v: Value) = (v.\("a") \ "b").as[Int] }""") shouldBe Seq("lookup \\", "lookup \\")
+    found("""object O { def f(js: JsValue) = (js.value \ "b").as[Int] }""") shouldBe Seq("lookup \\")
+  }
+
+  "a node match inside a decoder" should "be none through each shape of the decoder's name, and counted elsewhere" in {
+    val match1 = "{ case JsNumber(n) => JsSuccess(n.toInt); case _ => JsError(\"x\") }"
+    found(s"object O { val r = Reads.apply$match1 }") shouldBe empty
+    found(s"object O { val r = Reads[Int]$match1 }") shouldBe empty
+    found(s"object O { val r = Format.of[Int]$match1 }") shouldBe empty
+    found(s"object O { val r = convert$match1 }") shouldBe Seq("node match JsNumber")
+    found(s"object O { val r = other.apply$match1 }") shouldBe Seq("node match JsNumber")
+    found(s"object O { val r = Reads.of[Int] $match1 }") shouldBe empty
+  }
+
+  it should "be none inside an anonymous decoder's own helper, however its type is written" in {
+    found("object O { val r = new Reads[Int] { def helper(js: JsValue) = js match { case JsNumber(n) => 1; case _ => 0 } } }") shouldBe empty
+    found("object O { val r = new Reads { def helper(js: JsValue) = js match { case JsNumber(n) => 1; case _ => 0 } } }") shouldBe empty
+    found("object O { val r = new Ordering[Int] { def helper(js: JsValue) = js match { case JsNumber(n) => 1; case _ => 0 } } }") shouldBe
+      Seq("node match JsNumber")
+    found("object O { val r = new play.api.libs.json.Reads[Int] { def helper(js: JsValue) = js match { case JsNumber(n) => 1; case _ => 0 } } }") shouldBe empty
+  }
 }
