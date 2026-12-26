@@ -47,6 +47,11 @@ class PointMarkersTest extends AnyWordSpec with Matchers {
           |  "a refund future" in {
           |    for { sent <- refund() } yield thePoint { sent shouldBe true }
           |  }
+          |  "a refund observer" in {
+          |    new Observer {
+          |      thePoint { observed shouldBe 1 }
+          |    }
+          |  }
           |""".stripMargin) shouldBe empty
     }
   }
@@ -66,6 +71,15 @@ class PointMarkersTest extends AnyWordSpec with Matchers {
         5 -> PointMarkers.Rule.LastStatement,
         6 -> PointMarkers.Rule.OnePerTest,
         10 -> PointMarkers.Rule.OnePerTest)
+    }
+  }
+
+  "a marker inside a call that registers no test case" should {
+    "be refused, as it belongs to no test body" in {
+      findings("""  registry.test("a refund") {
+          |    thePoint { refunds.size shouldBe 1 }
+          |  }
+          |""".stripMargin) shouldBe Seq(5 -> PointMarkers.Rule.LastStatement)
     }
   }
 
