@@ -23,6 +23,82 @@ class ApiSurfaceTest extends AnyWordSpec with Matchers {
     }
   }
 
+  private def lines(source: String): Seq[String] = ApiSurface.of("Example.scala", source).fold(why => fail(why), identity)
+
+  "the surface lines" should {
+    "name each object, trait, class and its members, a default shown as `= _`" in {
+      lines(
+        "package p\nobject A {\n  val Limit: Int = 3\n  var count: Long = 0L\n  def run[T](a: T, b: Int = 1)(using c: String): Unit = ()\n  type Id = String\n}\n" +
+          "trait Port { def read(path: String): String; val name: String; var n: Int; type Out }\n" +
+          "case class Pair(val left: Int, right: String = \"x\")\nclass Plain(a: Int)"
+      ) shouldBe Seq(
+        "jvm p.A object",
+        "jvm p.A.Limit: Int",
+        "jvm p.A.count: Long",
+        "jvm p.A.run[T](a: T, b: Int = _)(using c: String): Unit",
+        "jvm p.A.Id type = String",
+        "jvm p.Port trait",
+        "jvm p.Port.read(path: String): String",
+        "jvm p.Port.name: String",
+        "jvm p.Port.n: Int",
+        "jvm p.Port.Out type",
+        "jvm p.Pair case class",
+        "jvm p.Pair.<init>(val left: Int, right: String = _)",
+        "jvm p.Plain class",
+        "jvm p.Plain.<init>(a: Int)"
+      )
+    }
+
+    "name an enum, its cases, a given and an extension's members, and show parents and type parameters" in {
+      lines(
+        "package p\nenum Color { case Red, Green; case Blue(shade: Int) }\n" +
+          "object B extends Base with Other {\n  given ordering: Ordering[Int] = Ordering.Int\n  given named: Show[Int] with { def show: String = \"\" }\n" +
+          "  extension (n: Int) { def double: Int = n * 2 }\n}\ntrait Box[A, B] extends Base"
+      ) shouldBe Seq(
+        "jvm p.Color enum",
+        "jvm p.Color.<init>",
+        "jvm p.Color.Red case",
+        "jvm p.Color.Green case",
+        "jvm p.Color.Blue case",
+        "jvm p.Color.Blue.<init>(shade: Int)",
+        "jvm p.B object extends Base with Other",
+        "jvm p.B.ordering given: Ordering[Int]",
+        "jvm p.B.named given: Show[Int]",
+        "jvm p.B.double: Int",
+        "jvm p.Box[A, B] trait extends Base"
+      )
+    }
+
+    "leave out a private member and everything inside it" in {
+      lines("package p\nobject A {\n  private val hidden: Int = 1\n  private[p] object Inner { val x: Int = 1 }\n  def shown: Int = 2\n}") shouldBe Seq(
+        "jvm p.A object",
+        "jvm p.A.shown: Int"
+      )
+    }
+
+    "say why a source does not parse" in {
+      ApiSurface.of("Broken.scala", "object {").isLeft shouldBe true
+    }
+  }
+
+  "the surface file" should {
+    "start with the fingerprint of the sources and list the sorted distinct lines" in {
+      val root = Files.createTempDirectory("surface")
+      val out = root.resolve("api.txt")
+      try {
+        Files.write(root.resolve("A.scala"), "package p\nobject A { def b: Int = 1; def a: Int = 2 }".getBytes(StandardCharsets.UTF_8))
+        ApiSurface.main(Array("--root", root.toString, "--out", out.toString))
+        val written = Files.readAllLines(out).asScala.toSeq
+        written.head should fullyMatch regex "# sources [0-9a-f]{64}"
+        written.tail shouldBe Seq("jvm p.A object", "jvm p.A.a: Int", "jvm p.A.b: Int")
+      } finally {
+        Files.deleteIfExists(out)
+        Files.deleteIfExists(root.resolve("A.scala"))
+        Files.deleteIfExists(root)
+      }
+    }
+  }
+
   "the library's own public Scala" should {
     "give every public val and def an explicit type (an inferred one is not compared by the API guard)" in {
       val root = LibraryTree.file("jvm/src/main/scala")
