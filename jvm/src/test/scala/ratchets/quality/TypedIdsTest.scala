@@ -1,6 +1,7 @@
 package ratchets.quality
 
 import ratchets.TestRules
+import scala.meta.transversers.XtensionCollectionLikeUI
 import org.scalatest.matchers.should.Matchers
 import org.scalatest.wordspec.AnyWordSpec
 
@@ -138,6 +139,25 @@ class TypedIdsTest extends AnyWordSpec with Matchers {
         "string-id\tm/src/main/scala/A.scala\tfinding\tm/src/main/scala/A.scala:1\twalletId: String",
         "string-id\tm/src/main/scala/A.scala\tfinding\tm/src/main/scala/A.scala:1\tclientId: String"
       )
+    }
+  }
+
+  "a bare type" should {
+    "be a String, Int or Long qualified or not, or one inside a collection, and nothing else" in {
+      def bare(tpe: String): Boolean = {
+        val tree = MethodMeasures.parse("O.scala", s"object O { def f(x: $tpe): Unit = () }").fold(fail(_), identity)
+        TypedIds.isBare(tree.collect { case p: scala.meta.Term.Param => p.decltpe.get }.head)
+      }
+      bare("String") shouldBe true
+      bare("scala.Long") shouldBe true
+      bare("Seq[Int]") shouldBe true
+      bare("Option[scala.Long]") shouldBe true
+      bare("String*") shouldBe true
+      bare("Map[String, String]") shouldBe false
+      bare("Custom[String]") shouldBe false
+      bare("WalletId") shouldBe false
+      bare("(String, Int)") shouldBe false
+      bare("Seq[Seq[String]]") shouldBe true
     }
   }
 }

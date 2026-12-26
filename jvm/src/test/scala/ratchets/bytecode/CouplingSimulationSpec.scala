@@ -138,4 +138,32 @@ class CouplingSimulationSpec extends AnyWordSpec with Matchers {
         include("`rank-violation` `org.example.api.addresses->?`: (none) -> 0")
     }
   }
+  "a moves file naming a class twice" should {
+    "be refused, naming the class, unless both rows move it to one place" in {
+      val refused = intercept[IllegalArgumentException](
+        moves(s"$sends.Validator\torg.example.api.addresses", s"$sends.Validator\torg.example.api.checks"))
+      refused.getMessage shouldBe s"moves: $sends.Validator moved twice"
+      moves(s"$sends.Validator\torg.example.api.addresses", s"$sends.Validator\torg.example.api.addresses").renames.size shouldBe 1
+    }
+  }
+
+  "a nested class of a moved class that moves elsewhere" should {
+    "take the rename of the longest class it lies under" in {
+      val m = CouplingSimulation.Moves(
+        Map(s"$sends.Validator" -> "org.example.api.addresses.Validator", s"$sends.Validator.Rule" -> "org.example.api.rules.Rule"),
+        Set.empty,
+        Nil)
+      CouplingSimulation.renamed(m)(s"$sends.Validator.Rule.Inner") shouldBe "org.example.api.rules.Rule.Inner"
+      CouplingSimulation.renamed(m)(s"$sends.Validator.Other") shouldBe "org.example.api.addresses.Validator.Other"
+    }
+  }
+
+  "the report of a move that makes a cycle" should {
+    "list the packages of the cycle, and say none for a move that changes no row" in {
+      val cyclic = CouplingSimulation.report(graph, table, root, moves(s"$sends.Validator\torg.example.api.invoices"))
+      cyclic should include("## Package cycles after (1)")
+      cyclic should include("- 2 packages: `org.example.api.invoices`, `org.example.api.sends`")
+      CouplingSimulation.report(graph, table, root, moves(s"$sends.Validator\t$sends")) should include("None.")
+    }
+  }
 }
