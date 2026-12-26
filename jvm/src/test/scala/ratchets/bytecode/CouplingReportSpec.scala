@@ -128,6 +128,20 @@ class CouplingReportSpec extends AnyFlatSpec with Matchers {
       "Contract `items` (2 members, one dependency for `services.items.*`; 1 classes use it): `models.A`, `services.items.R`")
   }
 
+  it should "count the classes past the fan-out limit by threshold, and name every package past the distance limit" in {
+    val leaves = (1 to 16).map(n => t(s"leaf$n.Leaf"))
+    val packA = (1 to 8).map(n => t(s"packa.A$n"))
+    val packB = (1 to 8).map(n => t(s"packb.B$n"))
+    val hub = Graph(
+      t("hub.Hub") +: (leaves ++ packA ++ packB),
+      (leaves.map(l => "hub.Hub" -> l.name) ++ Seq("hub.Hub" -> "packa.A1", "hub.Hub" -> "packb.B1")).toSet)
+    val text = CouplingBaseline.report(hub, Map.empty).linesIterator.toSeq
+    text should contain("Classes past the fan-out limit (not exempt): 1 -- >9: 1, >14: 1, >20: 0, >30: 0")
+    val far = text.find(_.startsWith("Packages of 8+ types past the distance limit (not exempt): ")).get
+    far should include("`packa` 1.00")
+    far should include("`packb` 1.00")
+  }
+
   it should "name the packages split across modules" in {
     lines.dropWhile(_ != "## Split packages").drop(2) shouldBe Seq("- `shared`: common (1), worker (1)")
   }
