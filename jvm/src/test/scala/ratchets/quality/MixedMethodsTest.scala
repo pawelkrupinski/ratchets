@@ -120,6 +120,11 @@ class MixedMethodsTest extends AnyFlatSpec with Matchers {
     left.copy(arm = None).excludes(right) shouldBe false
   }
 
+  "an effect site's branches column" should "leave out a damaged entry and everything outward of it" in {
+    MixedSite.Branch.parse("garbled;a.X#m@6=") shouldBe Nil
+    MixedSite.Branch.parse("a.X#m@6=;a.X#m@x=3;a.Y#n@9=") shouldBe Seq(MixedSite.Branch("a.X#m", 6, Set.empty))
+  }
+
   "a long path to IO" should "be cut to its first two steps and its IO call" in {
     MixedMethods.shortened("a -> b -> c -> d") shouldBe "a -> b -> ... -> d"
   }

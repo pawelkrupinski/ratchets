@@ -221,7 +221,8 @@ class SourceRulesTest extends AnyWordSpec with Matchers {
         "client: Thing = PaymentClient.default()",
         "client: Thing = PaymentClient.live()",
         "client: Thing = PaymentClient.live(config).get",
-        "client: Thing = PaymentClient"
+        "client: Thing = PaymentClient",
+        "client: Thing = PaymentClient.live[Config](config)"
       )
       shapes.foreach(p => withClue(p)(kind("default-collaborator", s"def f($p) = 1") should have size 1))
       kind("default-collaborator", "class C(val clock: Clock = Clock.systemUTC())") should have size 1
@@ -244,7 +245,8 @@ class SourceRulesTest extends AnyWordSpec with Matchers {
         "path: String = PaymentClient.DefaultPath",
         "kind: Programme = ShopClient.Programme",
         "kind: Programme = Shop.Client.Programme",
-        "limit: Int = ShopService.MaxItems"
+        "limit: Int = ShopService.MaxItems",
+        "codec: Codec = Codec.of[Utf]()"
       )
       shapes.foreach(p => withClue(p)(kind("default-collaborator", s"def f($p) = 1") shouldBe empty))
       kind("default-collaborator", "def f(clock: Clock) = 1") shouldBe empty

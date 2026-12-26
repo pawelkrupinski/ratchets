@@ -57,6 +57,12 @@ class BranchChainSpec extends AnyWordSpec with Matchers {
     }
   }
 
+  "reads of two different entries" should {
+    "be no repeat" in {
+      rows.get("Joined.twoEntries") shouldBe None
+    }
+  }
+
   "two reads of one entry one run makes both of" should {
     "repeat in a switch arm followed by a read after the switch" in {
       rows.get("Joined.afterSwitch") shouldBe Some(2)
@@ -76,6 +82,14 @@ class BranchChainSpec extends AnyWordSpec with Matchers {
 
     "repeat when a loop's turns take both sides of an if" in {
       rows.get("Joined.inLoop") shouldBe Some(2)
+    }
+
+    "repeat in two calls on one line, each reaching a read" in {
+      rows.get("Joined.oneLine") shouldBe Some(2)
+    }
+
+    "repeat in a read after a call that reaches one" in {
+      rows.get("Joined.viaWrapper") shouldBe Some(2)
     }
 
     "repeat when a try's read throws to a handler reading again" in {

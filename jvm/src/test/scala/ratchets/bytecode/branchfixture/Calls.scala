@@ -165,6 +165,21 @@ final class Joined(store: Store) {
     n
   }
 
+  // two different entries read in one run: no repeat
+  def twoEntries(id: String): Boolean = {
+    val found = store.find(id)
+    found && store.count(id) > 0
+  }
+
+  // two calls on one line, each reaching a read of the same entry
+  def oneLine(id: String): Boolean = once(id) && twice(id)
+  def once(id: String): Boolean = store.find(id)
+  def twice(id: String): Boolean = !store.find(id)
+
+  // a callee holding no read of its own, reaching one through a call
+  def viaWrapper(id: String): Boolean = wrapper(id) && store.find(id)
+  def wrapper(id: String): Boolean = once(id)
+
   def retried(id: String): Boolean =
     try
       store.find(id)
