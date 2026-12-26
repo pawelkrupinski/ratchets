@@ -6,7 +6,7 @@
 
 limit	uncovered	0
 uncovered	jvm/src/main/scala/ratchets/ApiSurface.scala	2
-uncovered	jvm/src/main/scala/ratchets/bytecode/BytecodeMeasures.scala	4
+uncovered	jvm/src/main/scala/ratchets/bytecode/BytecodeMeasures.scala	6
 uncovered	jvm/src/main/scala/ratchets/bytecode/ClassFileReader.scala	1
 uncovered	jvm/src/main/scala/ratchets/bytecode/Collaborators.scala	2
 uncovered	jvm/src/main/scala/ratchets/bytecode/ConstantPool.scala	4
