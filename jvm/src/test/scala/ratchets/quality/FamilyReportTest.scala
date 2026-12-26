@@ -197,4 +197,30 @@ class FamilyReportTest extends AnyWordSpec with Matchers {
       branches(1) should include("PutOnly: score")
     }
   }
+
+  "whether a family is measured, how alike two token runs are and how the families rank" should {
+    val cloned = fetchOf(
+      (1 to 5).map(n => member(s"C$n", s"  def get(url: String): String = {\n$block    parts.take($n)\n  }\n"))*)
+
+    "need the minimum of members, or fewer when two of them share a clone" in {
+      val limits = Families.Limits(minimum = 6, minimumCloned = 3, score = 0)
+      Families.measured(cloned, limits) shouldBe true
+      Families.measured(cloned.copy(clones = Nil), limits) shouldBe false
+      Families.measured(cloned.copy(clones = Nil), limits.copy(minimum = 5)) shouldBe true
+    }
+
+    "be the share of bigrams two runs have in common, none for runs holding none" in {
+      Families.similarity(Nil, Nil) shouldBe 0.0
+      Families.similarity(Seq("a"), Seq("a")) shouldBe 0.0
+      Families.similarity(Seq("a", "b", "c"), Seq("a", "b", "c")) shouldBe 1.0
+      Families.similarity(Seq("a", "b", "c"), Seq("a", "b", "d")) shouldBe (1.0 / 3.0)
+    }
+
+    "rank the highest score first, the larger smell and then the root's name among equals" in {
+      val plain = fetchOf(clean*)
+      val limits = Families.Limits(minimum = 5, minimumCloned = 3, score = 0)
+      Families.ranked(Seq(plain, cloned), limits).map(_.score) shouldBe Seq(20, 0)
+      Families.ranked(Seq(cloned, plain), limits).map(_.score) shouldBe Seq(20, 0)
+    }
+  }
 }
