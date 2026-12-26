@@ -134,9 +134,12 @@ object QualityReport {
     println((run.summary((System.nanoTime - started) / 1000000) +: FamilyReport.pastLines(run.families, Families.Limits.Default)).mkString("\n"))
   }
 
-  /** Fails the run naming the sources a measure could not read (a source left out would be a hole in the ratchet). */
-  private[quality] def failUnread(measure: String, unread: Seq[String]): Nothing =
-    throw new IllegalStateException(s"quality: $measure cannot read ${unread.size} source(s):\n${unread.mkString("\n")}")
+  /** A measure's result, or a failed run naming the sources it could not read (a source left out would be a hole in the ratchet). */
+  private[quality] def readOrFail[A](measure: String, result: Either[Seq[String], A]): A =
+    result.fold(
+      unread =>
+        throw new IllegalStateException(s"quality: $measure cannot read ${unread.size} source(s):\n${unread.mkString("\n")}"),
+      identity)
 
   /** CPD is one thread a run and the measure's longest part: the production and the test clone runs go beside the
     * (parallel) parse, and the families' test sources are read beside it too, their production trees reused from it.
@@ -175,13 +178,9 @@ object QualityReport {
     private val testSources = TestClones.testSources(root, rules)
     private val (measurement, groups, (testGroups, testCloneMillis), (familyHealth, familiesUnread)) =
       measureBesideCpd(sources, testSources, rules, dataTypes)
-    if (familiesUnread.nonEmpty) failUnread("families", familiesUnread)
-    val families: Seq[Families.Health] = familyHealth
+    val families: Seq[Families.Health] = readOrFail("families", Either.cond(familiesUnread.isEmpty, familyHealth, familiesUnread))
     private val familyLimits = Families.Limits.Default
-    private val pointMarkers = PointMarkers.of(testSources.map(s => s.path -> s.text)) match {
-      case Right(findings) => findings
-      case Left(unread)    => failUnread("point markers", unread)
-    }
+    private val pointMarkers = readOrFail("point markers", PointMarkers.of(testSources.map(s => s.path -> s.text)))
     val measured: Map[String, Seq[Measured]] = measurement.methods
     private val effects =
       EffectMeasures.of(root, sources, measured, Paths.get(options("--effects")), Paths.get(options("--touches")))

@@ -167,9 +167,13 @@ class QualityReportTest extends AnyWordSpec with Matchers {
     }
   }
 
-  "a measure that cannot read sources" should {
-    "fail the run, naming the measure and each source" in {
-      the[IllegalStateException] thrownBy QualityReport.failUnread("families", Seq("A.scala:1 boom", "B.scala:2 bang")) should
+  "a measure's result" should {
+    "be its value when every source was read" in {
+      QualityReport.readOrFail("families", Right(Seq(1, 2))) shouldBe Seq(1, 2)
+    }
+
+    "fail the run, naming the measure and each source it could not read" in {
+      the[IllegalStateException] thrownBy QualityReport.readOrFail("families", Left(Seq("A.scala:1 boom", "B.scala:2 bang"))) should
         have message "quality: families cannot read 2 source(s):\nA.scala:1 boom\nB.scala:2 bang"
     }
   }
