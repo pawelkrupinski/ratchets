@@ -714,6 +714,12 @@ aggregate, an older run's directory beside a newer) the newest report by modific
 `-exceptions`, `-trailer`, `-skip` for `uncovered` and `mutants`.
 
 ## Changelog
+### v0.58.1
+
+- BREAKING: none. The JVM main sources compile under `-Wvalue-discard` and `-Wnonunit-statement` (8 deliberate discards are now
+  `val _ =`), so a consumer that compiles them inside a module held to those flags as errors no longer needs to exempt the module. No
+  behaviour change; rows and verdicts don't change.
+
 ### v0.58.0
 
 - BREAKING: none for gates (no verdict changes). Results: a kind whose baseline freezes rows past its limit but whose measure emitted none
