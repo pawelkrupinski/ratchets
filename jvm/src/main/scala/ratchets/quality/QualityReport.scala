@@ -207,20 +207,15 @@ object QualityReport {
       SourceRules.Adapters.of(
         Files.readAllLines(root.resolve(EffectMeasures.RulesTable)).asScala.toSeq,
         measurement.trees.keys))
-    private val tastyResults = TastyRules.read(
-      root,
-      ListAppends.parseModules(Files.readAllLines(Paths.get(options("--tasty-inputs"))).asScala.toSeq),
-      Seq(ListAppends.Rule, LogThrowables.Rule))
-    private val listAppends = tastyResults.head
-    private val logThrowables = tastyResults(1)
+    private val tasty =
+      TastyRules.read(root, TastyRules.parseModules(Files.readAllLines(Paths.get(options("--tasty-inputs"))).asScala.toSeq))
 
     def rows: Seq[String] =
       QualityReport.rows(sources, measured, dataTables(sources, DataTables.declared(root))) ++ cloneRows(groups) ++
         valueClassRows(valueClassLambdas) ++ SafetyRows.rows(measurement) ++
         TestClones.rows(testSources.size, testGroups) ++ TypedIds.rows(measurement.stringIds) ++
         ListEmpties.rows(everySource.size, listEmpties) ++
-        WarningSuppressions.rows(everySource.size, suppressions) ++ ListAppends.rows(listAppends) ++
-        LogThrowables.rows(logThrowables) ++
+        WarningSuppressions.rows(everySource.size, suppressions) ++ tasty.rows ++
         JsonCursors.rows(measurement.jsonCursors) ++ SourceRules.rows(sources.size, sourceRules) ++ Families.rows(families, familyLimits) ++
         PointMarkers.rows(pointMarkers) ++ OptionalBooleans.rows(optionalBooleans) ++ effects.rows ++
         HandJson.rows(measurement.handJson, rules.knowledge.json) ++
@@ -233,7 +228,7 @@ object QualityReport {
       SafetyRows.explained(measurement) ++ TestClones.explained(testGroups) ++
         TypedIds.explained(measurement.stringIds) ++ ListEmpties.explained(listEmpties) ++
         WarningSuppressions.explained(suppressions) ++
-        ListAppends.explained(listAppends) ++ LogThrowables.explained(logThrowables) ++ JsonCursors.explained(measurement.jsonCursors) ++
+        tasty.explained ++ JsonCursors.explained(measurement.jsonCursors) ++
         SourceRules.explained(sourceRules) ++
         FamilyReport.explained(families, familyLimits) ++ PointMarkers.explained(pointMarkers) ++
         OptionalBooleans.explained(optionalBooleans) ++ effects.explained ++ HandJson.explained(measurement.handJson) ++
@@ -249,7 +244,7 @@ object QualityReport {
       s"quality: ${sources.size} sources, ${measured.values.map(_.size).sum} methods, ${groups.size} clone groups, " +
         s"${testSources.size} test sources, ${testGroups.size} test clone groups ($testCloneMillis ms), " +
         s"${valueClassLambdas.hits.size} value-class lambdas in ${valueClassLambdas.sources} sources, " +
-        s"${listEmpties.size} empty Lists, ${listAppends.hits.size} List appends and ${logThrowables.hits.size} interpolated log Throwables in ${listAppends.tastyFiles} TASTy files, " +
+        s"${listEmpties.size} empty Lists, ${tasty.summary}, " +
         s"${Families.ranked(families, familyLimits).size} families, ${Families.past(families, familyLimits).size} " +
         s"past ${familyLimits.score}, $elapsedMillis ms"
   }

@@ -46,38 +46,24 @@ object ListAppends {
     * left out would be a hole in the ratchet.
     */
   def of(root: Path, modules: Seq[Module], excluded: Set[String]): Result =
-    TastyRules.read(root, modules, Seq(Rule), excluded).head
+    TastyRules.read(root, modules, excluded).listAppends
 
-  /** The append rule over one compilation unit's TASTy; [[TastyRules]] runs it beside the other rules in one pass. */
-  private[quality] object Rule extends TastyRules.UnitRule {
-    val label = "list-append"
-
-    def hits(using quotes: Quotes)(root: Path, unit: quotes.reflect.Tree): Vector[Hit] = {
-      import quotes.reflect.*
-      unitHits(root, unit, Symbol.requiredClass("scala.collection.immutable.List"), Symbol.requiredClass("scala.collection.IterableOnce"))
-    }
+  /** The appends in one compilation unit's TASTy; [[TastyRules]] reads it beside the other rules in one pass. */
+  private[quality] def hits(using quotes: Quotes)(root: Path, unit: quotes.reflect.Tree): Vector[Hit] = {
+    import quotes.reflect.*
+    unitHits(root, unit, Symbol.requiredClass("scala.collection.immutable.List"), Symbol.requiredClass("scala.collection.IterableOnce"))
   }
 
   /** The rows bin/quality_ratchet.py holds: the vacuity floor's count, the limit, then a row per source holding an
     * append (its count).
     */
-  def rows(result: Result): Seq[String] =
-    Seq(s"scanned\tlist-append-tasty-files\t${result.tastyFiles}", "limit\tlist-append\t0") ++
-      result.hits.groupBy(_.path).toSeq.sortBy(_._1).map((path, hits) => s"list-append\t$path\t${hits.size}")
+  def rows(result: Result): Seq[String] = TastyRules.rows("list-append", result)
 
   /** One line an append for bin/ratchet-explain: `list-append<TAB><path><TAB>finding<TAB><path>:<line><TAB><call>`. */
-  def explained(result: Result): Seq[String] =
-    result.hits.map(hit => s"list-append\t${hit.path}\tfinding\t${hit.path}:${hit.line}\t${hit.call}")
+  def explained(result: Result): Seq[String] = TastyRules.explained("list-append", result)(_.call)
 
   /** The module inputs `sbt qualityTastyInputs` writes: `<module><TAB><class dirs, ':'-joined><TAB><classpath>`. */
-  def parseModules(lines: Seq[String]): Seq[Module] =
-    lines.filter(_.trim.nonEmpty).map { line =>
-      line.split('\t') match {
-        case Array(name, directories, classpath) =>
-          Module(name, TastyRules.split(directories), TastyRules.split(classpath))
-        case _ => throw new IllegalArgumentException(s"list-append: not a module input line: $line")
-      }
-    }
+  def parseModules(lines: Seq[String]): Seq[Module] = TastyRules.parseModules(lines)
 
   /** The appends at a position in the unit's own source: a library's inline expansion never counts, while a caller's
     * own code inside one does.

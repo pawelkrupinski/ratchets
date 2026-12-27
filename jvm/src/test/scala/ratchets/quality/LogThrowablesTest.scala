@@ -32,7 +32,7 @@ class LogThrowablesTest extends AnyWordSpec with Matchers {
   private lazy val result: ListAppends.Result = {
     val classpath = Seq(locationOf(LogThrowableShapes.getClass), locationOf(classOf[List[?]]), locationOf(classOf[Logger]))
     val module = ListAppends.Module("quality", Seq(fixtureDirectory()), classpath)
-    TastyRules.read(root, Seq(module), Seq(LogThrowables.Rule)).head
+    TastyRules.read(root, Seq(module)).logThrowables
   }
 
   private def markedLines: Seq[Int] =

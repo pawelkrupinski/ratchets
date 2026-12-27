@@ -28,6 +28,9 @@ object LogThrowableShapes {
     def interpolates(e: Throwable): Unit = logger.info(s"strict: $e") // hit
   }
 
+  /** An inline method hands its caller's message back inside an Inlined tree. */
+  transparent inline def same(inline message: String): String = message
+
   def hits(logger: Logger, marker: Marker, e: Throwable, broken: BrokenInput, failure: Failure, timeout: Timeout, n: Int): Unit = {
     logger.error(s"x: $e") // hit
     logger.error(s"x: $broken") // hit
@@ -37,6 +40,8 @@ object LogThrowableShapes {
     logger.info(raw"x: $e") // hit
     logger.debug(f"x: $e%s") // hit
     logger.trace(s"x: ${e}") // hit
+    logger.error((s"x: $e": String)) // hit
+    logger.error(same(s"x: $e")) // hit
     logger.error(marker, s"x: $e") // hit
     logger.error( // hit
       s"""x: $e""")

@@ -29,47 +29,29 @@ object LogThrowables {
   /** The string interpolators: a Throwable among their arguments is the hit. */
   val Interpolators: Set[String] = Set("s", "f", "raw")
 
+  private val Kind = "log-interpolated-throwable"
   private val LoggerClass = "com.typesafe.scalalogging.Logger"
   private val MarkerClass = "org.slf4j.Marker"
   private val StringContextClass = "scala.StringContext"
 
   /** The rows bin/quality_ratchet.py holds: the vacuity floor's count, the limit, then a row per source holding a hit. */
-  def rows(result: Result): Seq[String] =
-    Seq(s"scanned\tlog-interpolated-throwable-tasty-files\t${result.tastyFiles}", "limit\tlog-interpolated-throwable\t0") ++
-      result.hits
-        .groupBy(_.path)
-        .toSeq
-        .sortBy(_._1)
-        .map((path, hits) => s"log-interpolated-throwable\t$path\t${hits.size}")
+  def rows(result: Result): Seq[String] = TastyRules.rows(Kind, result)
 
-  /** One line a hit for bin/ratchet-explain: `log-interpolated-throwable<TAB><path><TAB>finding<TAB><path>:<line><TAB><level>`. */
+  /** One line a hit for bin/ratchet-explain: `log-interpolated-throwable<TAB><path><TAB>finding<TAB><path>:<line><TAB><level>: <remedy>`. */
   def explained(result: Result): Seq[String] =
-    result.hits.map(hit =>
-      s"log-interpolated-throwable\t${hit.path}\tfinding\t${hit.path}:${hit.line}\t${hit.call}: pass the exception as the cause argument or interpolate its message")
+    TastyRules.explained(Kind, result)(hit => s"${hit.call}: pass the exception as the cause argument or interpolate its message")
 
-  /** The rule over one compilation unit's TASTy; [[TastyRules]] runs it beside the other rules in one pass. */
-  private[quality] object Rule extends TastyRules.UnitRule {
-    val label = "log-interpolated-throwable"
+  /** The hits in one compilation unit's TASTy; [[TastyRules]] reads it beside the other rules in one pass. */
+  private[quality] def hits(using quotes: Quotes)(root: Path, unit: quotes.reflect.Tree): Vector[Hit] =
+    unitHits(root, unit)
 
-    def hits(using quotes: Quotes)(root: Path, unit: quotes.reflect.Tree): Vector[Hit] = {
-      import quotes.reflect.*
-      scala.util.Try(Symbol.requiredClass(LoggerClass)).toOption.fold(Vector.empty[Hit])(logger =>
-        unitHits(root, unit, logger, TypeRepr.of[Throwable], Symbol.requiredClass(StringContextClass)))
-    }
-  }
-
-  private def unitHits(using quotes: Quotes)(
-      root: Path,
-      unit: quotes.reflect.Tree,
-      loggerClass: quotes.reflect.Symbol,
-      throwable: quotes.reflect.TypeRepr,
-      stringContext: quotes.reflect.Symbol): Vector[Hit] = {
+  private def unitHits(using quotes: Quotes)(root: Path, unit: quotes.reflect.Tree): Vector[Hit] = {
     import quotes.reflect.*
     val unitSource = unit.pos.sourceFile.path
     val found = Vector.newBuilder[Hit]
     val seen = scala.collection.mutable.Set.empty[Int]
     def note(call: Tree): Unit =
-      logCall(call, loggerClass, throwable, stringContext)
+      logCall(call)
         .filter(_ => call.pos.sourceFile.path == unitSource && seen.add(call.pos.start))
         .foreach(level => found += Hit(ListAppends.relative(root, unitSource), call.pos.startLine + 1, level))
     val traverser = new TreeTraverser {
@@ -86,20 +68,20 @@ object LogThrowables {
     found.result()
   }
 
+  /** Whether `value`'s static type derives from the class named `className` (a class not on the classpath derives from
+    * nothing, so a build without scala-logging reads no hit, and no lookup can fail).
+    */
+  private def derivesFrom(using quotes: Quotes)(value: quotes.reflect.Term, className: String): Boolean =
+    value.tpe.widen.dealias.baseClasses.exists(_.fullName == className)
+
   /** The level when `call` is a Logger call whose message interpolates a Throwable. */
-  private def logCall(using quotes: Quotes)(
-      call: quotes.reflect.Tree,
-      loggerClass: quotes.reflect.Symbol,
-      throwable: quotes.reflect.TypeRepr,
-      stringContext: quotes.reflect.Symbol): Option[String] = {
+  private def logCall(using quotes: Quotes)(call: quotes.reflect.Tree): Option[String] = {
     import quotes.reflect.*
     call match {
       case Apply(function, arguments) =>
         selection(function) match {
-          case Select(receiver, level) if Levels.contains(level) && receiver.tpe.widen.dealias.derivesFrom(loggerClass) =>
-            messageOf(arguments)
-              .filter(interpolatesThrowable(_, throwable, stringContext))
-              .map(_ => level)
+          case Select(receiver, level) if Levels.contains(level) && derivesFrom(receiver, LoggerClass) =>
+            messageOf(arguments).filter(interpolatesThrowable).map(_ => level)
           case _ => None
         }
       case _ => None
@@ -109,28 +91,23 @@ object LogThrowables {
   /** The message of a call the macro rewrites: the one argument, or the one after a leading slf4j Marker. The calls with a
     * cause (`error(message, cause)`) or with arguments (`error(message, a, b)`) pass the message on as it is.
     */
-  private def messageOf(using quotes: Quotes)(arguments: List[quotes.reflect.Term]): Option[quotes.reflect.Term] = {
-    import quotes.reflect.*
+  private def messageOf(using quotes: Quotes)(arguments: List[quotes.reflect.Term]): Option[quotes.reflect.Term] =
     arguments match {
-      case List(message) => Some(message)
-      case List(marker, message) if marker.tpe.widen.derivesFrom(Symbol.requiredClass(MarkerClass)) => Some(message)
-      case _ => None
+      case List(message)                                          => Some(message)
+      case List(marker, message) if derivesFrom(marker, MarkerClass) => Some(message)
+      case _                                                      => None
     }
-  }
 
   /** Whether `message` is `s"..."`, `f"..."` or `raw"..."` with an argument typed as a (non-empty) Throwable subtype. */
-  private def interpolatesThrowable(using quotes: Quotes)(
-      message: quotes.reflect.Term,
-      throwable: quotes.reflect.TypeRepr,
-      stringContext: quotes.reflect.Symbol): Boolean = {
+  private def interpolatesThrowable(using quotes: Quotes)(message: quotes.reflect.Term): Boolean = {
     import quotes.reflect.*
     message match {
-      case Inlined(_, _, expansion) => interpolatesThrowable(expansion, throwable, stringContext)
-      case Typed(expression, _)     => interpolatesThrowable(expression, throwable, stringContext)
+      case Inlined(_, _, expansion) => interpolatesThrowable(expansion)
+      case Typed(expression, _)     => interpolatesThrowable(expression)
       case Apply(function, arguments) =>
         selection(function) match {
-          case Select(context, name) if Interpolators.contains(name) && context.tpe.widen.derivesFrom(stringContext) =>
-            interpolated(arguments).exists(isThrowable(_, throwable))
+          case Select(context, name) if Interpolators.contains(name) && derivesFrom(context, StringContextClass) =>
+            interpolated(arguments).exists(isThrowable)
           case _ => false
         }
       case _ => false
@@ -146,17 +123,15 @@ object LogThrowables {
     }
   }
 
+  /** The interpolated arguments: the one varargs sequence the call passes. */
   private def interpolated(using quotes: Quotes)(arguments: List[quotes.reflect.Term]): List[quotes.reflect.Term] = {
     import quotes.reflect.*
-    arguments match {
-      case List(Typed(Repeated(values, _), _)) => values
-      case values                              => values
-    }
+    arguments.collect { case Typed(Repeated(values, _), _) => values }.flatten
   }
 
-  private def isThrowable(using quotes: Quotes)(value: quotes.reflect.Term, throwable: quotes.reflect.TypeRepr): Boolean = {
+  private def isThrowable(using quotes: Quotes)(value: quotes.reflect.Term): Boolean = {
     import quotes.reflect.*
     val valueType = value.tpe.widen
-    !(valueType =:= TypeRepr.of[Nothing]) && !(valueType =:= TypeRepr.of[Null]) && valueType <:< throwable
+    !(valueType =:= TypeRepr.of[Nothing]) && !(valueType =:= TypeRepr.of[Null]) && valueType <:< TypeRepr.of[Throwable]
   }
 }
