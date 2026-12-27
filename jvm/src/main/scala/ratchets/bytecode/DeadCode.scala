@@ -282,17 +282,21 @@ object DeadCode {
       * forwarder.
       */
     def inheritedMethods(name: String): Set[String] =
-      (librarySupers(name) - "java.lang.Object").flatMap(entryPoints.libraryMethods) ++
+      (librarySupers(name, Set.empty) - "java.lang.Object").flatMap(entryPoints.libraryMethods) ++
         ownSuperMethods(name, Set.empty)
 
-    // the library supertypes of a class: walked up through our own classes' superclasses and interfaces (a class file
-    // whose supertypes loop is one the JVM refuses to load, ClassCircularityError, JVMS 5.3.5, so the walk ends)
-    private def librarySupers(name: String): Set[String] =
-      byBinary.get(name) match {
-        case None    => Set(name)
-        case Some(c) =>
-          (c.shape.superName +: c.shape.interfaces).filter(_.nonEmpty).toSet.flatMap(librarySupers)
-      }
+    // the library supertypes of a class: walked up through our own classes' superclasses and interfaces
+    private def librarySupers(name: String, seen: Set[String]): Set[String] =
+      if (seen(name)) Set.empty
+      else
+        byBinary.get(name) match {
+          case None    => Set(name)
+          case Some(c) =>
+            (c.shape.superName +: c.shape.interfaces)
+              .filter(_.nonEmpty)
+              .toSet
+              .flatMap((p: String) => librarySupers(p, seen + name))
+        }
 
     // `name` is one of our own classes: inheritedMethods is asked of a class of `byBinary`, and the recursion only follows
     // supertypes `byBinary` holds
