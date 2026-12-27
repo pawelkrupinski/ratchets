@@ -210,6 +210,31 @@ class HeldScope(unittest.TestCase):
         self.assertIsNone(document["gates"][0]["kinds"]["file-lines"]["reported_not_held"])
 
 
+class NotMeasuredInThisRun(unittest.TestCase):
+    """A kind the baseline freezes rows of that this run's measure emitted none of (a schedule-only measure) is not measured, never 0 remaining."""
+
+    def kind(self, baseline_rows: str, measured_rows: str) -> results.Json:
+        files = Files.in_memory()
+        files.write_text("baseline.tsv", f"# BASELINE\nlimit\tmutation\t0\n{baseline_rows}")
+        files.write_text("rows.tsv", f"scanned\tsources\t5\n{measured_rows}")
+        return results.gate_result(results.Gate("mutation", "baseline.tsv", "rows.tsv", None), files)["kinds"]["mutation"]
+
+    def test_frozen_rows_and_nothing_measured_is_not_measured_with_the_frozen_rows_kept(self) -> None:
+        kind = self.kind("mutation\ta.py:f\t2\n", "")
+        self.assertIsNone(kind["past_limit"])
+        self.assertIsNone(kind["reported_not_held"])
+        self.assertEqual([{"key": "a.py:f", "value": 2}], kind["frozen"])
+
+    def test_frozen_rows_and_some_measured_is_unchanged(self) -> None:
+        kind = self.kind("mutation\ta.py:f\t2\n", "mutation\ta.py:f\t2\n")
+        self.assertEqual([{"key": "a.py:f", "value": 2}], kind["past_limit"])
+
+    def test_nothing_frozen_and_nothing_measured_is_a_real_zero(self) -> None:
+        kind = self.kind("", "")
+        self.assertEqual([], kind["past_limit"])
+        self.assertEqual({"rows": 0, "total": 0}, kind["measured"])
+
+
 class FamilyComponents(unittest.TestCase):
     """A kept `family` row keeps the family's component rows (family_rows.left_to_table, the gate's own rule) while its score is within the row's limit."""
 

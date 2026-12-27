@@ -589,6 +589,10 @@ the rows past a limit (their `measured` then equals `past_limit`).
 
 COULD NOT MEASURE IS A VALUE, never 0: a gate whose rows are missing or malformed is `measured.state: could-not-measure` with the
 reason, and its kinds' `measured` and `past_limit` are null, not 0 or `[]` (a kind with no limit row is a frozen kind: every row measured is past its limit, so `past_limit` lists them all; `ce` is held to the coupling measure's `new-package-ce` limit row).
+NOT MEASURED IN THIS RUN is the same third answer for a kind: where the baseline freezes rows past the kind's limit (all of them for a kind with no
+limit row) and the run's measure emitted none of the kind (a mutation or coverage measure that only runs on a schedule), `past_limit` and
+`reported_not_held` are null, and the web page shows `not measured in this run (N frozen)` with the frozen count kept, never 0 remaining. A kind with
+frozen rows and measured rows, or with nothing frozen and nothing measured (a real 0), is unchanged.
 `frozen` is every baseline row of the kind, `exceptions` every exception-table row; `past_limit` every measured row above the
 kind's limit INSIDE the gate's held scope, held by the baseline or an exception or not (a gate's violations are `past_limit` rows neither holds, or rows past
 their frozen value). A file-level language registered with `held-prefix` / `held-contains` / `held-suffix` reads files it does not hold (its tests):
