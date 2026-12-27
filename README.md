@@ -723,11 +723,14 @@ aggregate, an older run's directory beside a newer) the newest report by modific
 `-exceptions`, `-trailer`, `-skip` for `uncovered` and `mutants`.
 
 ## Changelog
-### Unreleased
+### v0.59.0
 
-- NEW, BREAKING: none. The Scala warnings gate has kinds `infer-union` (-Winfer-union, E225) and `unreasonable-catch` (-Wunreasonable-catch,
+- BREAKING: three design_scopes signatures widen with a defaulted parameter, so every call keeps working: `fresh_introduced`
+  (`covers`), `frozen_under` (`covers`) and `introductions` (`measure` is optional, `label` added). No verdict or row changes for the
+  design gate.
+- NEW: the Scala warnings gate has kinds `infer-union` (-Winfer-union, E225) and `unreasonable-catch` (-Wunreasonable-catch,
   E235), matched on their 3.10.1 message texts; before they read `scalac-other`, so a consumer's `scalac-other` rows for them fall and
-  `update` records the two new kinds' rows (an `update` that moves them is a rise the unadmitted rule refuses: introduce them, below).
+  `update` records the two new kinds' rows (an `update` that moves them is a rise the unadmitted rule refuses: introduce them: see "Scala warnings").
   New setting `scala-warnings-introductions`: a one-time, per-kind introduction (README "Scala warnings"), the design gate's
   introductions mechanism with a `kind` row and the `Warnings:` trailer; unset, nothing changes.
 - The JVM main sources compile under `-Winfer-union` and `-Wshadow:all` (one union inferred in `Safety.swallowed` is now typed), so a
