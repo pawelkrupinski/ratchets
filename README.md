@@ -758,7 +758,7 @@ aggregate, an older run's directory beside a newer) the newest report by modific
   found from the statement's start/end offsets in its source, and prints how many ("ignored N statements inside logger calls"). A source it
   cannot read, or a report without offsets, is exit 2. README "Statements inside calls". A consumer's rows only fall.
 - New public: `ratchets.call_spans` (`call_spans`, `inside`, `utf16_units` and the lexer helpers), `report_gate.measured`,
-  `report_gate.ignored_names`, `report_gate.inside_calls`, `coverage_report.offsets`.
+  `report_gate.ignored_names`, `report_gate.ignored_in`, `report_gate.inside_calls`, `coverage_report.offsets`.
 
 ### v0.60.0
 

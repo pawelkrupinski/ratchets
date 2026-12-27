@@ -152,6 +152,12 @@ def inside_calls(checkout: Checkout, key: str, counted: Counted, names: frozense
     return sum(1 for span in counted.spans if span is not None and call_spans.inside(span, calls))
 
 
+def ignored_in(checkout: Checkout, measure: Measure, held: Dict[str, Counted]) -> Dict[str, int]:
+    """File -> its statements inside calls of the `-ignored-calls` names (0 for each when the setting is unset)."""
+    names = ignored_names(checkout, measure)
+    return {key: inside_calls(checkout, key, counted, names) if names else 0 for key, counted in held.items()}
+
+
 def measured(checkout: Checkout, measure: Measure) -> Tuple[Dict[str, int], int]:
     """File -> its count over every report, the newest report's value where several name a file, and how many statements the
     `-ignored-calls` setting left out (already taken off the counts); ValueError when no file is read."""
@@ -165,8 +171,7 @@ def measured(checkout: Checkout, measure: Measure) -> Tuple[Dict[str, int], int]
     held = {key: value for key, value in merged.items() if not (skip and re.search(skip, key))}
     if not held:
         raise ValueError(f"the {len(newest)} report(s) name no file{' outside the skip pattern' if merged else ''}: nothing was measured")
-    names = ignored_names(checkout, measure)
-    ignored = {key: inside_calls(checkout, key, counted, names) if names else 0 for key, counted in held.items()}
+    ignored = ignored_in(checkout, measure, held)
     return {key: counted.count - ignored[key] for key, counted in held.items()}, sum(ignored.values())
 
 

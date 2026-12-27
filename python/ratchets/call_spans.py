@@ -78,24 +78,34 @@ def skip_literal(text: str, i: int) -> int:
 def skip_string(text: str, i: int) -> int:
     """The index after the string whose opening quote is at `i` (interpolated when an identifier precedes it)."""
     interpolated = i > 0 and IDENTIFIER_PART.match(text[i - 1]) is not None
-    triple = text.startswith('"""', i)
-    i += 3 if triple else 1
+    return skip_triple(text, i + 3, interpolated) if text.startswith('"""', i) else skip_single(text, i + 1, interpolated)
+
+
+def skip_interpolation(text: str, i: int) -> int:
+    """The index after the `$$` or `${...}` of an interpolated string at `i`, else `i + 1`."""
+    if text.startswith("$$", i):
+        return i + 2
+    return skip_braces(text, i + 1) if text.startswith("${", i) else i + 1
+
+
+def skip_single(text: str, i: int, interpolated: bool) -> int:
+    """The index after a one-line string whose content starts at `i`."""
     while i < len(text):
-        if triple and text.startswith('"""', i):
+        if text[i] == '"':
+            return i + 1
+        i = i + 2 if text[i] == "\\" else skip_interpolation(text, i) if interpolated else i + 1
+    return i
+
+
+def skip_triple(text: str, i: int, interpolated: bool) -> int:
+    """The index after a triple-quoted string whose content starts at `i` (quotes beyond the closing three belong to it)."""
+    while i < len(text):
+        if text.startswith('"""', i):
             i += 3
             while text.startswith('"', i):
                 i += 1
             return i
-        if not triple and text[i] == '"':
-            return i + 1
-        if not triple and text[i] == "\\":
-            i += 2
-        elif interpolated and text.startswith("$$", i):
-            i += 2
-        elif interpolated and text.startswith("${", i):
-            i = skip_braces(text, i + 1)
-        else:
-            i += 1
+        i = skip_interpolation(text, i) if interpolated else i + 1
     return i
 
 

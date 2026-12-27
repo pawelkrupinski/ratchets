@@ -1197,8 +1197,11 @@ py call_spans.receiver_start(text: 'str', opening: 'int', names: 'FrozenSet[str]
 py call_spans.skip_braces(text: 'str', i: 'int') -> 'int'
 py call_spans.skip_char(text: 'str', i: 'int') -> 'int'
 py call_spans.skip_comment(text: 'str', i: 'int') -> 'int'
+py call_spans.skip_interpolation(text: 'str', i: 'int') -> 'int'
 py call_spans.skip_literal(text: 'str', i: 'int') -> 'int'
+py call_spans.skip_single(text: 'str', i: 'int', interpolated: 'bool') -> 'int'
 py call_spans.skip_string(text: 'str', i: 'int') -> 'int'
+py call_spans.skip_triple(text: 'str', i: 'int', interpolated: 'bool') -> 'int'
 py call_spans.utf16_units(text: 'str') -> 'str'
 py checkout.Checkout()
 py clone_groups.Copy()
@@ -2196,6 +2199,7 @@ py report_gate.counts(checkout: 'Checkout', measure: 'Measure') -> 'Dict[str, in
 py report_gate.expanded(candidates: 'Sequence[str]', report: 'str') -> 'List[str]'
 py report_gate.forms(path: 'str', checkout: 'Checkout') -> 'List[str]'
 py report_gate.header(measure: 'Measure', trailer: 'str') -> 'str'
+py report_gate.ignored_in(checkout: 'Checkout', measure: 'Measure', held: 'Dict[str, Counted]') -> 'Dict[str, int]'
 py report_gate.ignored_names(checkout: 'Checkout', measure: 'Measure') -> 'frozenset[str]'
 py report_gate.inside_calls(checkout: 'Checkout', key: 'str', counted: 'Counted', names: 'frozenset[str]') -> 'int'
 py report_gate.key_of(candidates: 'Sequence[str]', report: 'str', checkout: 'Checkout', roots: 'Sequence[str]') -> 'str'
