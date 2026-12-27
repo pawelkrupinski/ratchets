@@ -152,11 +152,18 @@ def analysis_of(text: str) -> Analysis:
     verdicts = {identifier: Verdict(known[identifier], tuple(kills[identifier]), covers[identifier]) for identifier in known}
     alone = [identifier for identifier in sorted(known) if is_redundant_alone(kills[identifier], killers)]
     groups = components(alone, {mutant: by for mutant, by in killers.items() if by <= frozenset(alone)})
-    grouped = {identifier for members, _ in groups for identifier in members}
-    return Analysis(
-        tuple(known.values()), len(killers), tuple(verdicts[i] for i in alone if i not in grouped),
-        tuple((tuple(verdicts[i] for i in members), tuple(sorted(mutants))) for members, mutants in groups),
-        tuple(verdicts[i] for i in sorted(known) if not kills[i]))
+    return Analysis(tuple(known.values()), len(killers), singles(alone, groups, verdicts), grouped(groups, verdicts),
+                    tuple(verdicts[i] for i in sorted(known) if not kills[i]))
+
+
+def singles(alone: List[str], groups: List[Tuple[List[str], List[str]]], verdicts: Dict[str, Verdict]) -> Tuple[Verdict, ...]:
+    """The redundant-alone tests in no group: deletable together."""
+    in_groups = {identifier for members, _ in groups for identifier in members}
+    return tuple(verdicts[identifier] for identifier in alone if identifier not in in_groups)
+
+
+def grouped(groups: List[Tuple[List[str], List[str]]], verdicts: Dict[str, Verdict]) -> Tuple[Tuple[Tuple[Verdict, ...], Tuple[str, ...]], ...]:
+    return tuple((tuple(verdicts[i] for i in members), tuple(sorted(mutants))) for members, mutants in groups)
 
 
 def is_redundant_alone(kills: List[str], killers: Dict[str, FrozenSet[str]]) -> bool:
