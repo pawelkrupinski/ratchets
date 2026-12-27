@@ -15,6 +15,32 @@ CALC = "src/main/scala/demo/Calc.scala"
 SOURCES = {CALC: "package demo\n", "src/main/scala/demo/Full.scala": "package demo\n"}
 
 
+LOGGING_SOURCE = (
+    'package demo\n\nobject Logs {\n  val emoji = "\U0001F600 é"\n  def run(n: Int): Unit = {\n'
+    '    logger.warn(s"bad ${describe(n)}")\n    logger.debug("a (b")\n    this.logger.error(\n      "multi",\n      failure(n))\n'
+    '    logger.warning(describe(n))\n    warn(describe(n))\n    audit(n); logger.info("x"); describe(n)\n  }\n}\n')
+LOGS = "src/main/scala/demo/Logs.scala"
+LOGGING_PIECES = ("bad ", "describe(n)", '"a (b"', '"multi"', "failure(n)", "describe(n)", "describe(n)", "audit(n)", '"x"', "describe(n)")
+
+
+def utf16_units(text: str) -> int:
+    return len(text.encode("utf-16-le")) // 2
+
+
+def logs_report(root: str, source: str = LOGGING_SOURCE) -> str:
+    """An scoverage.xml in the real tool's shape holding one uncovered statement per marked piece of `source` (a piece is found
+    after the previous one), offsets in UTF-16 units as scalac writes them."""
+    statements, at = [], 0
+    for piece in LOGGING_PIECES:
+        at = source.index(piece, at)
+        statements.append(
+            f'<statement package="demo" class="Logs" source="{root}/{LOGS}" method="run" start="{utf16_units(source[:at])}" '
+            f'end="{utf16_units(source[:at + len(piece)])}" line="1" branch="false" invocation-count="0" ignored="false"></statement>')
+        at += len(piece)
+    return f'<scoverage statement-count="{len(statements)}"><packages><package name="demo"><classes><class name="demo.Logs">' \
+           f'<methods><method name="run"><statements>{"".join(statements)}</statements></method></methods></class></classes></package></packages></scoverage>'
+
+
 class ReportGate(ScratchRepositoryCase):
     module = ""
     baseline = ""
@@ -174,6 +200,56 @@ class Uncovered(ReportGate):
         self.assertIn(f"gate=uncovered\tbaseline={self.baseline}", recorded)
         self.assertIn(f"uncovered\t{CALC}\t8\n", recorded)
         self.assertIn("scanned\tcoverage-files\t1\n", recorded)
+
+    def logs_project(self, names: str, source: str = LOGGING_SOURCE, with_source: bool = True) -> None:
+        extra = f"setting\tuncovered-ignored-calls\t{names}\n" if names else ""
+        self.project(logs_report(self.repo, source), extra=extra, files={LOGS: source} if with_source else {})
+
+    def test_without_the_ignored_calls_setting_every_uncovered_statement_counts(self) -> None:
+        self.logs_project("", with_source=False)
+        code, out = self.gate("update")
+        self.assertEqual(0, code, out)
+        self.assertNotIn("ignored", out)
+        self.assertIn(f"uncovered\t{LOGS}\t10\n", self.text(self.baseline))
+
+    def test_statements_inside_logger_calls_are_left_out_and_reported(self) -> None:
+        self.logs_project("trace,debug,info,warn,error")
+        code, out = self.gate("update")
+        self.assertEqual(0, code, out)
+        # the six inside a call of the set (`bad `, the describe in it, "a (b", "multi", failure(n), "x") are left out; the other
+        # four (logger.warning's argument, the bare warn's, audit(n), the describe after the info call) stay
+        self.assertIn("uncovered: ignored 6 statements inside logger calls (debug, error, info, trace, warn; uncovered-ignored-calls)", out)
+        self.assertIn(f"uncovered\t{LOGS}\t4\n", self.text(self.baseline))
+
+    def test_the_names_may_be_space_separated_and_a_narrower_set_ignores_less(self) -> None:
+        self.logs_project("error")
+        self.assertEqual(0, self.gate("update")[0])
+        self.assertIn(f"uncovered\t{LOGS}\t8\n", self.text(self.baseline))
+
+    def test_a_source_that_cannot_be_read_is_not_a_measure(self) -> None:
+        self.logs_project("warn", with_source=False)
+        for command in ("check", "update"):
+            code, out = self.gate(command)
+            self.assertEqual(2, code, out)
+            self.assertIn(f"{LOGS}: the source cannot be read", out)
+
+    def test_a_report_without_statement_offsets_is_not_a_measure_for_the_setting(self) -> None:
+        self.reports, self.report_path = "cobertura.xml", "cobertura.xml"
+        self.project(fixture("coveragepy-cobertura.xml", self.repo), extra="setting\tuncovered-ignored-calls\twarn\n", files={"pkg/calc.py": "x = 1\n"})
+        code, out = self.gate("update")
+        self.assertEqual(2, code, out)
+        self.assertIn("gives no start/end offsets", out)
+
+    def test_the_real_report_with_the_setting_but_no_call_in_its_source_counts_as_before(self) -> None:
+        """The offsets of sbt-scoverage 2.2.0's report address its source (the mutation report holds it) half-open: 'n > 0' is 65..70."""
+        source = ('package demo\n\nobject Calc {\n  def sign(n: Int): String =\n    if (n > 0) "pos"\n    else if (n < 0) "neg"\n    else "zero"\n\n'
+                  '  def unused(n: Int): Int = {\n    val a = n + 1\n    a * 2\n  }\n}\n')
+        self.assertEqual("n > 0", source[65:70])
+        self.project(fixture("scoverage.xml", self.repo), extra="setting\tuncovered-ignored-calls\ttrace,debug,info,warn,error\n", files={CALC: source})
+        code, out = self.gate("update")
+        self.assertEqual(0, code, out)
+        self.assertNotIn("ignored", out)
+        self.assertIn(f"uncovered\t{CALC}\t8\n", self.text(self.baseline))
 
 
 class SurvivingMutants(ReportGate):

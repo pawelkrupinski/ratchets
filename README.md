@@ -711,6 +711,7 @@ runs `sbt coverage test coverageReport` (add `coverageAggregate` for a multi-mod
 
     setting  uncovered-reports   target/scala-*/scoverage-report/scoverage.xml */target/scala-*/scoverage-report/scoverage.xml
     setting  uncovered-skip      /target/|/src_managed/                (a regex over the file's path: generated sources are not held)
+    setting  uncovered-ignored-calls  trace,debug,info,warn,error   (optional: statements inside logger calls are not counted, see below)
     trailer  Coverage            admits a new or raised uncovered row
     floor    quality/uncovered-baseline.tsv:coverage-files   <N, a little under today's file count>
 
@@ -731,12 +732,34 @@ with `stryker4s { reporters: ["console", "json"] }` (the default reporters write
 The report is the mutation-testing-elements schema (`schemaVersion` "2": `files` keyed by path under `projectRoot`, each with `mutants[].status`), so
 StrykerJS's JSON report is meant to read the same way (not run here: only stryker4s 0.16.1 was). A report with a `Pending` mutant, an unknown status, no `files` object or no JSON is exit 2.
 
+**Statements inside calls (`uncovered-ignored-calls`, scoverage.xml only).** A logger call's message and arguments are statements no test
+should have to run, and scoverage's XML names a statement by its `start`/`end` offsets and no symbol, so the exemption is read from the source.
+Set `uncovered-ignored-calls` to method names (comma or space separated, e.g. `trace,debug,info,warn,error`; unset, the default, changes nothing).
+An uncovered statement is then not counted when its span lies wholly inside a call `<receiver>.<name>(...)` with <name> in the set: from the
+start of the receiver chain (`logger`, `this.logger`, `a.b.c`: identifiers and dots) to the closing paren, so the call's own statement and
+those of its arguments, over any number of lines, with nested parens, and parens in strings (also `s"${...}"` and triple-quoted), characters
+and comments ignored. Not matched: a statement only partly inside, or after the closing paren; a method merely named alike (`warning`,
+`errorCount`); a bare `warn(...)` without a receiver; a receiver that is itself a call (`getLogger().warn(`). The offsets are half-open
+and count UTF-16 code units of the decoded UTF-8 source (checked against the source sbt-scoverage 2.2.0's report was written for; astral
+characters counting two is inferred from scalac's char arrays, not measured). The run prints `uncovered: ignored N statements inside logger
+calls (...)`, never silently. Could not measure (exit 2): a source file that cannot be read, or a report with no offsets for its uncovered
+statements (Cobertura, lcov) while the setting is set.
+
 **Could not measure (exit 2, never 0).** No `*-reports` setting, no file matching it, an unreadable, cut-short or unfinished report, a run whose
 reports name no file (or all of them skipped), fewer files than the `floor` row. Where several reports name one file (a module's report beside an
 aggregate, an older run's directory beside a newer) the newest report by modification time wins. Settings: `<prefix>-reports`, `-baseline`,
-`-exceptions`, `-trailer`, `-skip` for `uncovered` and `mutants`.
+`-exceptions`, `-trailer`, `-skip` for `uncovered` and `mutants`, and `uncovered-ignored-calls` for `uncovered` alone.
 
 ## Changelog
+### v0.61.0
+
+- NEW: the setting `uncovered-ignored-calls` (method names, default none: nothing changes unset). With scoverage reports the uncovered gate
+  leaves out the uncovered statements inside a call `<receiver>.<name>(...)` of those names (`trace,debug,info,warn,error` for logger calls),
+  found from the statement's start/end offsets in its source, and prints how many ("ignored N statements inside logger calls"). A source it
+  cannot read, or a report without offsets, is exit 2. README "Statements inside calls". A consumer's rows only fall.
+- New public: `ratchets.call_spans` (`call_spans`, `inside`, `utf16_units` and the lexer helpers), `report_gate.measured`,
+  `report_gate.ignored_names`, `report_gate.inside_calls`, `coverage_report.offsets`.
+
 ### v0.60.0
 
 - NEW: the JVM quality kind `log-interpolated-throwable` (`LogThrowables`, README "`log-interpolated-throwable`"): a scala-logging call
