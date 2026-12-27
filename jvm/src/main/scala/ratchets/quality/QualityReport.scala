@@ -470,7 +470,7 @@ object QualityReport {
   private[quality] def write(path: String, lines: Seq[String]): Unit = {
     val target = Paths.get(path)
     Option(target.toAbsolutePath.getParent).foreach(Files.createDirectories(_))
-    Files.write(target, lines.mkString("", "\n", "\n").getBytes(StandardCharsets.UTF_8))
+    val _ = Files.write(target, lines.mkString("", "\n", "\n").getBytes(StandardCharsets.UTF_8))
   }
 
   /** `f` over every element, on a pool of the measure's own (one thread per core): parsing is its whole cost. */

@@ -37,7 +37,12 @@ Test / baseDirectory := { val directory = (ThisProject / baseDirectory).value / 
 val consumerStrictness = Seq(
   "-deprecation", "-feature", "-unchecked", "-Ycheck-all-patmat", "-Wunused:explicits", "-Wunused:imports", "-Wunused:locals",
   "-Wunused:params", "-Wunused:patvars", "-Wunused:privates", "-Wconf:msg=unused implicit parameter:s", "-Werror")
-Compile / scalacOptions ++= consumerStrictness
+// A discarded value is a consumer's -Werror failure too (8 warnings measured in a consumer build 2026-12-27): a value that matters is used,
+// a deliberate discard is `val _ = expr`.
+val discardWarnings = Seq("-Wvalue-discard", "-Wnonunit-statement")
+Compile / scalacOptions ++= consumerStrictness ++ discardWarnings
+// the specs assert and delete without using the result (scalatest assertions, Files.deleteIfExists): only the main sources carry these two
+Test / scalacOptions --= discardWarnings
 // The sources and the specs compile under -language:strictEquality, as a consumer that holds its own modules to it compiles them: a type the
 // measures compare derives CanEqual; a spec compares empty collections typed and gives the JDK types it compares a local CanEqual.
 Compile / scalacOptions += "-language:strictEquality"
