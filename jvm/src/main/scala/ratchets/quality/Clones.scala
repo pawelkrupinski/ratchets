@@ -33,7 +33,7 @@ object Clones {
     def files: Seq[String] = copies.map(_.path).distinct.sorted
   }
 
-  /** The clone groups among `sources` (path -> text), largest first; none when CPD cannot lex a source (see `groupsOf`). */
+  /** The clone groups among `sources` (path -> text), largest first; a source CPD cannot read fails, naming it. */
   def of(sources: Seq[(String, String)], minimumTokens: Int = MinimumTokens): Seq[Group] = {
     val config = new CPDConfiguration()
     config.setMinimumTileSize(minimumTokens)
@@ -50,11 +50,12 @@ object Clones {
     } finally analysis.close()
   }
 
-  /** CPD's report is only handed over when no source failed to lex: its default (`skipLexicalErrors` off, and the
-    * switch is deprecated, so not set here) is to abandon the run (CpdAnalysis.performAnalysis returns before the
-    * consumer), so `report.getProcessingErrors` is empty in every report this consumer receives.
-    */
   private def groupsOf(report: CPDReport): Seq[Group] = {
+    val errors = report.getProcessingErrors.asScala
+    if (errors.nonEmpty) {
+      val named = errors.map(e => s"${e.getFileId.getOriginalPath}: ${e.getMsg}").mkString("\n")
+      throw new IllegalStateException(s"cpd: cannot read ${errors.size} source(s):\n$named")
+    }
     report.getMatches.asScala.toSeq.map { m =>
       val copies = m.getMarkSet.asScala.toSeq.map { mark =>
         val at = mark.getLocation
