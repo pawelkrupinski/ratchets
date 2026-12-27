@@ -54,23 +54,25 @@ class Analysis:
         return sum(1 for verdict in (*self.redundant, *grouped, *self.zero_kills) if verdict.test.file == file)
 
 
+def tests_in(path: str, body: Any) -> List[Test]:
+    """The tests one `testFiles` entry names; ValueError for an entry without a `tests` list or a test without an `id`."""
+    listed = body.get("tests") if isinstance(body, dict) else None
+    if not isinstance(listed, list):
+        raise ValueError(f"testFiles {path}: no `tests` list")
+    if not all(isinstance(entry, dict) and "id" in entry for entry in listed):
+        raise ValueError(f"testFiles {path}: a test without an `id`")
+    return [Test(path, str(entry["id"]), str(entry.get("name", entry["id"]))) for entry in listed]
+
+
 def tests_of(document: Dict[str, Any]) -> Dict[str, Test]:
     """Test id -> test, from `testFiles`; ValueError when the section is absent, empty or names an id twice."""
     section = document.get("testFiles")
-    if not isinstance(section, dict) or not section:
+    if not isinstance(section, dict):
         raise ValueError("no `testFiles` section: the report does not name its tests")
-    found: Dict[str, Test] = {}
-    for path, body in sorted(section.items()):
-        listed = body.get("tests") if isinstance(body, dict) else None
-        if not isinstance(listed, list):
-            raise ValueError(f"testFiles {path}: no `tests` list")
-        for entry in listed:
-            if not isinstance(entry, dict) or "id" not in entry:
-                raise ValueError(f"testFiles {path}: a test without an `id`")
-            identifier = str(entry["id"])
-            if identifier in found:
-                raise ValueError(f"testFiles: test id {identifier} named twice")
-            found[identifier] = Test(path, identifier, str(entry.get("name", identifier)))
+    tests = [test for path, body in sorted(section.items()) for test in tests_in(path, body)]
+    found = {test.id: test for test in tests}
+    if len(found) != len(tests):
+        raise ValueError("testFiles: a test id is named twice")
     if not found:
         raise ValueError("`testFiles` names no test")
     return found
@@ -95,6 +97,17 @@ def ids_in(mutant: Dict[str, Any], key: str, known: Dict[str, Test], where: str)
     return ids
 
 
+def killed_by(path: str, mutant: Dict[str, Any], known: Dict[str, Test]) -> FrozenSet[str]:
+    """The tests that killed `mutant` (none for a mutant of another status); ValueError for a Killed one with no `killedBy`."""
+    if mutant.get("status") != KILLED:
+        return frozenset()
+    where = f"{path} mutant {mutant.get('id')}"
+    by = ids_in(mutant, "killedBy", known, where)
+    if not by:
+        raise ValueError(f"{where}: Killed with no `killedBy`: the runner does not say which test killed it")
+    return by
+
+
 def killers_of(document: Dict[str, Any], known: Dict[str, Test]) -> Tuple[Dict[str, FrozenSet[str]], Dict[str, int]]:
     """Mutant description -> the test ids that kill it (Killed mutants only), and test id -> mutants it covers; ValueError for a
     Killed mutant with no `killedBy`, an unknown test id or status."""
@@ -103,16 +116,30 @@ def killers_of(document: Dict[str, Any], known: Dict[str, Test]) -> Tuple[Dict[s
     for path, body in sorted(document["files"].items()):
         mutation_report.count_of(path, body.get("mutants"))
         for mutant in body["mutants"]:
-            where = f"{path} mutant {mutant.get('id')}"
-            for identifier in ids_in(mutant, "coveredBy", known, where):
+            for identifier in ids_in(mutant, "coveredBy", known, f"{path} mutant {mutant.get('id')}"):
                 covers[identifier] += 1
-            if mutant.get("status") != KILLED:
-                continue
-            by = ids_in(mutant, "killedBy", known, where)
-            if not by:
-                raise ValueError(f"{where}: Killed with no `killedBy`: the runner does not say which test killed it")
-            killers[f"{describe(path, mutant)} (#{mutant.get('id')})"] = by
+            by = killed_by(path, mutant, known)
+            if by:
+                killers[f"{describe(path, mutant)} (#{mutant.get('id')})"] = by
     return killers, covers
+
+
+def refuse_unless_telling(killers: Dict[str, FrozenSet[str]]) -> None:
+    """ValueError (could not measure) for a report whose kills cannot say what a test adds: none, or one killer each (a bailing runner)."""
+    if not killers:
+        raise ValueError("no mutant is Killed: nothing says what any test adds")
+    if all(len(by) == 1 for by in killers.values()):
+        raise ValueError("every killed mutant names ONE killing test: the runner stops at the first failing test (StrykerJS: set `disableBail: true`), "
+                         "so a second killer would not be listed and no test could be called redundant")
+
+
+def kills_by_test(killers: Dict[str, FrozenSet[str]], known: Dict[str, Test]) -> Dict[str, List[str]]:
+    """Test id -> the mutants it kills, sorted."""
+    kills: Dict[str, List[str]] = {identifier: [] for identifier in known}
+    for mutant, by in sorted(killers.items()):
+        for identifier in by:
+            kills[identifier].append(mutant)
+    return kills
 
 
 def analysis_of(text: str) -> Analysis:
@@ -120,26 +147,21 @@ def analysis_of(text: str) -> Analysis:
     document = mutation_report.document_of(text)
     known = tests_of(document)
     killers, covers = killers_of(document, known)
-    if not killers:
-        raise ValueError("no mutant is Killed: nothing says what any test adds")
-    if all(len(by) == 1 for by in killers.values()):
-        raise ValueError("every killed mutant names ONE killing test: the runner stops at the first failing test (StrykerJS: set `disableBail: true`), "
-                         "so a second killer would not be listed and no test could be called redundant")
-    kills: Dict[str, List[str]] = {identifier: [] for identifier in known}
-    for mutant, by in sorted(killers.items()):
-        for identifier in by:
-            kills[identifier].append(mutant)
-
-    def verdict(identifier: str) -> Verdict:
-        return Verdict(known[identifier], tuple(kills[identifier]), covers[identifier])
-    alone = [identifier for identifier in sorted(known) if kills[identifier] and all(len(killers[m]) > 1 for m in kills[identifier])]
-    at_risk = {mutant: by for mutant, by in killers.items() if by <= frozenset(alone)}
-    groups = components(alone, at_risk)
+    refuse_unless_telling(killers)
+    kills = kills_by_test(killers, known)
+    verdicts = {identifier: Verdict(known[identifier], tuple(kills[identifier]), covers[identifier]) for identifier in known}
+    alone = [identifier for identifier in sorted(known) if is_redundant_alone(kills[identifier], killers)]
+    groups = components(alone, {mutant: by for mutant, by in killers.items() if by <= frozenset(alone)})
     grouped = {identifier for members, _ in groups for identifier in members}
     return Analysis(
-        tuple(known.values()), len(killers), tuple(verdict(i) for i in alone if i not in grouped),
-        tuple((tuple(verdict(i) for i in members), tuple(sorted(mutants))) for members, mutants in groups),
-        tuple(verdict(i) for i in sorted(known) if not kills[i]))
+        tuple(known.values()), len(killers), tuple(verdicts[i] for i in alone if i not in grouped),
+        tuple((tuple(verdicts[i] for i in members), tuple(sorted(mutants))) for members, mutants in groups),
+        tuple(verdicts[i] for i in sorted(known) if not kills[i]))
+
+
+def is_redundant_alone(kills: List[str], killers: Dict[str, FrozenSet[str]]) -> bool:
+    """A test that kills something, every mutant of which has another killer too."""
+    return bool(kills) and all(len(killers[mutant]) > 1 for mutant in kills)
 
 
 def components(alone: List[str], at_risk: Dict[str, FrozenSet[str]]) -> List[Tuple[List[str], List[str]]]:
@@ -174,7 +196,7 @@ def render(analysis: Analysis, source: str) -> str:
     out.append(f"REDUNDANT ({len(analysis.redundant)}): every mutant the test kills is also killed by another test; deleting it kills no fewer")
     lines(analysis.redundant, "  ")
     out.append(f"GROUPS ({len(analysis.groups)}): each test is redundant alone, not together; any ONE of a group can go, never all")
-    for number, (members, mutants) in enumerate(analysis.groups, 1):
+    for members, mutants in analysis.groups:
         out.append("  one of " + ", ".join(f"{v.test.file}: {v.test.name}" for v in members) + " is redundant; the rest must keep:")
         out.extend(f"      {mutant}" for mutant in mutants)
         lines(members, "    ")

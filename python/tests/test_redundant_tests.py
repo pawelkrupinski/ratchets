@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import json
 import unittest
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Set, Tuple
 
 from report_fixtures import fixture
 from scratch_git import ScratchRepositoryCase
@@ -34,6 +34,14 @@ def report(kills: Optional[Dict[str, List[str]]] = None, tests: Optional[Dict[st
             mutant.pop(key, None)
     return json.dumps({"schemaVersion": "2", "projectRoot": "@ROOT@", "files": {SOURCE: {"mutants": mutants}},
                        "testFiles": {path: {"tests": [{"id": i, "name": f"test {i}"} for i in ids]} for path, ids in (tests or TESTS).items()}})
+
+
+def real_report() -> str:
+    return fixture("mutation-report.json", "/p")
+
+
+def killers_named(text: str) -> Set[str]:
+    return {i for body in json.loads(text)["files"].values() for m in body["mutants"] for i in m.get("killedBy", [])}
 
 
 def names(verdicts: Any) -> List[str]:
@@ -97,9 +105,8 @@ class Analysis(unittest.TestCase):
         self.refused(report({}), "no mutant is Killed")
 
     def test_the_real_stryker4s_report_names_its_test_and_killedby(self) -> None:
-        document = json.loads(fixture("mutation-report.json", "/p"))
-        self.assertEqual({"0"}, {i for body in document["files"].values() for m in body["mutants"] for i in m.get("killedBy", [])})
-        self.refused(fixture("mutation-report.json", "/p"), "ONE killing test")
+        self.assertEqual({"0"}, killers_named(real_report()))
+        self.refused(real_report(), "ONE killing test")
 
 
 class Gate(ScratchRepositoryCase):
