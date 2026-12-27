@@ -2,7 +2,7 @@
 import type { KindStat, TableStats } from "./baselines.ts";
 import { limitOf } from "./baselines.ts";
 import type { Point } from "./monitor.ts";
-import { FAMILY_COMPONENTS } from "./results.ts";
+import { FAMILY_COMPONENTS, NOT_MEASURED_IN_RUN } from "./results.ts";
 
 export interface PastCell {
   label: string;
@@ -242,7 +242,7 @@ export function remainingRows(point: Point, kind: string, gated: boolean, keep: 
 function allRemainingRows(point: Point, kind: string, gated: boolean): RemainingRows {
   const gates = (point.measured?.rows ?? []).filter((row) => row.kind === kind);
   if (gates.length === 0) return { rows: derivedRows(point, kind, gated), source: "committed" };
-  if (gates.some((row) => row.remaining === null && row.measured.startsWith("could not measure"))) return { rows: null, source: "ci" };
+  if (gates.some((row) => row.remaining === null && (row.measured.startsWith("could not measure") || row.measured.startsWith(NOT_MEASURED_IN_RUN)))) return { rows: null, source: "ci" };
   if (gates.some((row) => row.remaining === null)) return { rows: derivedRows(point, kind, gated), source: "committed" }; // a library before 0.24.5 wrote no past_limit for a kind with no limit row
   return { rows: gates.flatMap((row) => (row.remaining ?? []).map((key) => `${row.gate}: ${key}`)), source: "ci" };
 }

@@ -269,6 +269,26 @@ test("remaining is unknown, never 0, where CI measured nothing or could not tell
   assert.match(html, /<tr class="kind"><th>(?:<button[^>]*><\/button>)?cognitive<\/th><td class="now remaining bad"><a [^>]*>5<\/a><\/td><td class="past differs"[^>]*>3 /);
 });
 
+test("a kind with frozen rows past its limit and none measured in this run is not measured, with its frozen count kept; others are unchanged", () => {
+  const unmeasured = withUncovered(0);
+  const cognitive = unmeasured.gates[0].kinds.cognitive;
+  cognitive.measured = { rows: 0, total: 0 };
+  cognitive.past_limit = [];
+  const [row] = measuredRows(unmeasured).filter((each) => each.kind === "cognitive");
+  assert.equal(row.measured, "not measured in this run (4 frozen)");
+  assert.equal(row.pastLimit, "not measured");
+  assert.equal(row.remaining, null);
+  assert.equal(row.frozen, 4);
+  const [kind] = summaryRows([ciPoint("now", unmeasured)]).filter((each) => each.kind === "cognitive");
+  assert.equal(kind.remaining.now, null, "not 0 remaining");
+  assert.equal(kind.remaining.source, "ci");
+  const measuredToo = withUncovered(0).gates[0].kinds.cognitive;
+  assert.equal(measuredRows({ ...unmeasured, gates: [{ ...unmeasured.gates[0], kinds: { cognitive: measuredToo } }] })[0].measured, "6 (sum 150)");
+  const clean = withUncovered(0);
+  clean.gates[0].kinds.cognitive = { ...cognitive, frozen: [], measured: { rows: 0, total: 0 }, past_limit: [] };
+  assert.equal(measuredRows(clean)[0].remaining?.length, 0, "nothing frozen, nothing measured: a real 0");
+});
+
 test("per kind is the first section of a project tab and its first column group is remaining", () => {
   const point = ciPoint("now", withUncovered(1));
   const html = renderPage({ projects: [{ name: "p", path: "/p", points: [point, { ...point, label: "a day ago" }, { ...point, label: "a week ago" }], local: null, refreshedAt: null }], staleSince: null, error: null, libraryVersion: "test" });

@@ -132,8 +132,19 @@ export interface MeasuredRow {
   reportedNotHeld: string[];
 }
 
+export const NOT_MEASURED_IN_RUN = "not measured in this run";
+
+/** A kind whose baseline freezes rows past its limit while this run's measure emitted none of the kind (a mutation or coverage measure
+ * that only runs on a schedule): not measured, which is not 0 remaining. Nothing frozen and nothing measured is a real 0. The same rule
+ * as the library's results.not_measured_in_run, applied here too so a document written before that rule reads the same. */
+function notMeasuredInRun(result: KindResult): boolean {
+  if (result.measured === null || result.measured.rows > 0) return false;
+  return result.frozen.some((row) => result.limit === null || row.value > result.limit);
+}
+
 function measuredText(gate: GateResult, result: KindResult): string {
   if (result.measured === null) return `could not measure: ${gate.measured.reason ?? "no reason recorded"}`;
+  if (notMeasuredInRun(result)) return `${NOT_MEASURED_IN_RUN} (${result.frozen.length} frozen)`;
   const { rows, total } = result.measured;
   return total === rows ? String(rows) : `${rows} (sum ${total})`;
 }
@@ -149,7 +160,7 @@ export function keptKeys(gate: GateResult, kind: string, result: KindResult): Se
 
 /** Past-limit rows no exception table keeps (frozen rows still count: only an exception takes a row off), from the same lists the document carries (never re-measured). */
 function remainingOf(gate: GateResult, kind: string, result: KindResult): string[] | null {
-  if (result.past_limit === null) return null;
+  if (result.past_limit === null || notMeasuredInRun(result)) return null;
   const held = keptKeys(gate, kind, result);
   return result.past_limit.map((row) => row.key).filter((key) => !held.has(key));
 }
@@ -163,7 +174,7 @@ export function measuredRows(document: ResultsDocument, declared: DeclaredLangua
       kind,
       limit: result.limit === null ? "none" : String(result.limit),
       measured: measuredText(gate, result),
-      pastLimit: result.past_limit === null ? "not measured" : String(result.past_limit.length),
+      pastLimit: result.past_limit === null || notMeasuredInRun(result) ? "not measured" : String(result.past_limit.length),
       frozen: result.limit === null ? result.frozen.length : result.frozen.filter((row) => row.value > (result.limit as number)).length,
       exceptions: result.exceptions.length,
       remaining: remainingOf(gate, kind, result),
