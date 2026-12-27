@@ -730,7 +730,8 @@ aggregate, an older run's directory beside a newer) the newest report by modific
   `update` records the two new kinds' rows (an `update` that moves them is a rise the unadmitted rule refuses: introduce them, below).
   New setting `scala-warnings-introductions`: a one-time, per-kind introduction (README "Scala warnings"), the design gate's
   introductions mechanism with a `kind` row and the `Warnings:` trailer; unset, nothing changes.
-- The JVM main sources compile under `-Winfer-union`.
+- The JVM main sources compile under `-Winfer-union` and `-Wshadow:all` (one union inferred in `Safety.swallowed` is now typed), so a
+  consumer compiling them as errors needs neither flag skipped for them. No behaviour change.
 
 ### v0.58.1
 
