@@ -5,6 +5,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 import net.sourceforge.pmd.cpd.{CPDConfiguration, CPDReport, CpdAnalysis}
 import net.sourceforge.pmd.lang.document.FileId
+import net.sourceforge.pmd.reporting.Report
 
 import scala.jdk.CollectionConverters.*
 
@@ -65,12 +66,15 @@ object Clones {
     } finally analysis.close()
   }
 
-  private def groupsOf(report: CPDReport): Seq[Group] = {
-    val errors = report.getProcessingErrors.asScala
+  /** A report that carries processing errors (a source CPD could not read) is no answer: fails naming each. */
+  private[quality] def refuseErrors(errors: Seq[Report.ProcessingError]): Unit =
     if (errors.nonEmpty) {
       val named = errors.map(e => s"${e.getFileId.getOriginalPath}: ${e.getMsg}").mkString("\n")
       throw new IllegalStateException(s"cpd: cannot read ${errors.size} source(s):\n$named")
     }
+
+  private def groupsOf(report: CPDReport): Seq[Group] = {
+    refuseErrors(report.getProcessingErrors.asScala.toSeq)
     report.getMatches.asScala.toSeq.map { m =>
       val copies = m.getMarkSet.asScala.toSeq.map { mark =>
         val at = mark.getLocation

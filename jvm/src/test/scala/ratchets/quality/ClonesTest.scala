@@ -1,6 +1,8 @@
 package ratchets.quality
 
 import ratchets.quality.CloneSources.{block, source}
+import net.sourceforge.pmd.lang.document.FileId
+import net.sourceforge.pmd.reporting.Report
 import org.scalatest.LoneElement
 import org.scalatest.matchers.should.Matchers
 import org.scalatest.wordspec.AnyWordSpec
@@ -67,6 +69,17 @@ class ClonesTest extends AnyWordSpec with Matchers with LoneElement {
       val failure = the[IllegalStateException] thrownBy
         Clones.of(Seq("a/Two.scala" -> "x", "a/One.scala" -> "y"), Clones.MinimumTokens, abandoned)
       failure.getMessage shouldBe "cpd: abandoned the run without a report over 2 source(s): a/One.scala, a/Two.scala"
+    }
+  }
+
+  "a report carrying processing errors" should {
+    "fail naming each unreadable source" in {
+      val errors = Seq("a/Bad.scala", "a/Worse.scala").map(path =>
+        new Report.ProcessingError(new IllegalArgumentException("unterminated"), FileId.fromPathLikeString(path)))
+      val failure = the[IllegalStateException] thrownBy Clones.refuseErrors(errors)
+      failure.getMessage should (startWith("cpd: cannot read 2 source(s):") and include("a/Bad.scala") and
+        include("a/Worse.scala"))
+      Clones.refuseErrors(Nil) shouldBe ()
     }
   }
 }
