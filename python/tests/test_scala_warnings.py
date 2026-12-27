@@ -63,13 +63,22 @@ class Kinds(unittest.TestCase):
                         "Problematic object instantiation: arg 1 is not transitively initialized (Hot)."):
             self.assertEqual("safe-init", scala_warnings.kind_of(message), message)
         for message in ("method x in object Y is deprecated since 1.0", "A pure expression does nothing in statement position",
-                        "unusedness is a word"):
+                        "unusedness is a word", "Catching is not a warning", "A type argument was inferred"):
             self.assertEqual("scalac-other", scala_warnings.kind_of(message), message)
 
     def test_every_kind_has_its_limit_row_and_none_is_named_twice(self) -> None:
         self.assertEqual(len(scala_warnings.KINDS), len(set(scala_warnings.KINDS)))
         limits = [row for row in scala_warnings.rows_of([]) if row[0] == "limit"]
         self.assertEqual([("limit", kind, 0.0) for kind in scala_warnings.KINDS], limits)
+
+
+    def test_the_union_and_catch_warnings_have_their_kinds_by_the_3_10_1_texts(self) -> None:
+        for message, kind in (("A type argument was inferred to be union type Int | String", "infer-union"),  # E225, captured from 3.10.1
+                              ("Catching Throwable can lead to unexpected behavior", "unreasonable-catch"),  # E235, captured from 3.10.1
+                              ("Catching everything can lead to unexpected behavior", "unreasonable-catch")):
+            self.assertEqual(kind, scala_warnings.kind_of(message), message)
+        for message in ("This may indicate a programming error.", "Catching Throwable is fine", "Type argument inferred to be union type"):
+            self.assertEqual("scalac-other", scala_warnings.kind_of(message), message)
 
 
 class Format(unittest.TestCase):
@@ -272,6 +281,72 @@ class Trailer(WarningsGate):
         bare = self.commit({BASELINE: self.text(BASELINE)}, "one more, no trailer")
         code, out = self.run_gate("check", f"{head}..{bare}")
         self.assertEqual(1, code, out)
+
+
+INTRODUCTIONS = "quality/scala-warnings-introductions.tsv"
+EXPLICIT = "warning\t{file}\t5\tunused explicit parameter in method f"
+INTRODUCED_FILES = ("src/main/scala/demo/Clean.scala", "src/main/scala/demo/Other.scala")
+INTRODUCTION_WHY = "-Wunused:explicits is newly on in the lint compile; its findings are frozen once and only fall from here on"
+
+
+class Introduction(WarningsGate):
+    """A kind the baseline never held is frozen once by a dated `kind` row (trailer `Warnings:`), never by a trailer setting."""
+    registry_extra = (f"setting\tscala-warnings-introductions\t{INTRODUCTIONS}\n"
+                      f"table\t{INTRODUCTIONS}\ttrailers=Warnings:kind\n")
+
+    def row(self, limit: int, kind: str = "unused-explicits") -> str:
+        return f"kind\t{kind}\t2026-12-27\t{INTRODUCTION_WHY}\t{limit}\n"
+
+    def introduce(self, files: Tuple[str, ...], limit: int, message: str = "introduce\n\nWarnings: -Wunused:explicits is newly measured") -> Tuple[int, str]:
+        """`files` warn, the table row added, `update` run and all committed: (the update's exit, the range's check words)."""
+        self.plant(*(EXPLICIT.format(file=f) for f in files))
+        self.write(INTRODUCTIONS, self.row(limit))
+        updated = self.run_gate("update")[0]
+        head = self.commit({BASELINE: self.text(BASELINE), INTRODUCTIONS: self.text(INTRODUCTIONS)}, message)
+        code, out = self.run_gate("check", f"{self.base}..{head}")
+        self.head = head
+        return updated if code == 0 else code, out
+
+    def test_an_introduction_admits_the_new_kinds_rows_once(self) -> None:
+        code, out = self.introduce(INTRODUCED_FILES, 2)
+        self.assertEqual(0, code, out)
+        for file in INTRODUCED_FILES:
+            self.assertIn(f"unused-explicits\t{file}\t1\n", self.text(BASELINE))
+
+    def test_a_second_push_adding_rows_of_the_kind_is_refused(self) -> None:
+        self.assertEqual(0, self.introduce(INTRODUCED_FILES[:1], 2)[0])
+        self.plant(*(EXPLICIT.format(file=f) for f in INTRODUCED_FILES))
+        updated = self.run_gate("update")[0]
+        later = self.commit({BASELINE: self.text(BASELINE)}, "more\n\nWarnings: and one more")
+        code, out = self.run_gate("check", f"{self.head}..{later}")
+        self.assertEqual((1, 1), (updated, code), out)
+        self.assertIn("GREW", out)
+
+    def test_more_rows_than_the_introductions_limit_are_refused(self) -> None:
+        code, out = self.introduce(INTRODUCED_FILES, 1)
+        self.assertEqual(1, code, out)
+
+    def test_a_kind_never_introduced_stays_refused(self) -> None:
+        self.write(INTRODUCTIONS, self.row(2, kind="unused-implicits"))
+        self.plant(*(EXPLICIT.format(file=f) for f in INTRODUCED_FILES))
+        self.assertEqual(1, self.run_gate("update")[0])
+        head = self.commit({BASELINE: self.text(BASELINE), INTRODUCTIONS: self.text(INTRODUCTIONS)}, "x\n\nWarnings: wrong kind")
+        code, out = self.run_gate("check", f"{self.base}..{head}")
+        self.assertEqual(1, code, out)
+
+    def test_a_falling_row_is_accepted_after_the_introduction(self) -> None:
+        self.assertEqual(0, self.introduce(INTRODUCED_FILES, 2)[0])
+        self.plant(EXPLICIT.format(file=INTRODUCED_FILES[0]))
+        self.assertEqual(1, self.run_gate("check")[0])  # the fall is to be recorded
+        self.assertEqual(0, self.run_gate("update")[0])
+        later = self.commit({BASELINE: self.text(BASELINE)}, "fall")
+        code, out = self.run_gate("check", f"{self.head}..{later}")
+        self.assertEqual(0, code, out)
+
+    def test_an_introduction_row_without_its_trailer_is_refused(self) -> None:
+        code, out = self.introduce(INTRODUCED_FILES, 2, "introduce with no trailer")
+        self.assertEqual(1, code, out)
+        self.assertIn(INTRODUCTIONS, out)
 
 
 class CouldNotMeasure(WarningsGate):

@@ -125,7 +125,7 @@ Everything repository-specific is a row of the consumer's `ratchets.tsv` at its 
                   python-extensionless       yes: a tracked extension-less file whose `#!` line names python is Python too (default no)
                   python-extra-rows | python-strict-files | pyright-python-env      <command>   opt-in commands, off by default: more quality rows
                   (a consumer's families), files held with no row past a limit, the directory of the python3 pyright resolves imports through
-                  scala-warnings-files | scala-warnings-baseline | scala-warnings-trailer | scala-warnings-exceptions      the Scala warnings gate (below)
+                  scala-warnings-files | scala-warnings-baseline | scala-warnings-trailer | scala-warnings-exceptions | scala-warnings-introductions      the Scala warnings gate (below)
                   suppress-warnings-exceptions      the second exception table of the JVM quality rows, `suppress-warnings` rows alone (below)
     trailer       <Key>  <what it admits>          (beside Coupling, Complexity, Duplication, Length, Typing, Design, Naming)
     plumbing      <path prefix>  <why>
@@ -289,6 +289,7 @@ without the code. Kinds, each with limit 0:
                         `AsInstanceOf` `wart-as-instance-of`; every wart WartRemover 3.6.3 has for Scala 3; another (a custom wart) is `wart-other`
     unused-<choice>     -Wunused by choice: unused-imports, unused-privates, unused-locals, unused-explicits, unused-implicits, unused-patvars
     value-discard       -Wvalue-discard          nonunit-statement   -Wnonunit-statement
+    infer-union         -Winfer-union (E225)     unreasonable-catch  -Wunreasonable-catch (E235)
     safe-init           -Wsafe-init (the initialization checker)
     scalac-other        any other warning (a deprecation, a pure expression in statement position, ...)
 
@@ -299,6 +300,14 @@ to `target/ratchets/*.lint.warnings.tsv` when Compile's export is written too). 
 (exit 2): no file matches, a file of another format or a malformed row, two files that read one source, no source read, or fewer
 sources than `floor<TAB><baseline>:scala-sources<TAB>N`. A compile that fails deletes its warnings file, so a red compile is exit
 2, never yesterday's rows.
+
+A kind a compile newly measures (a flag just turned on) is frozen once by an INTRODUCTION, the design gate's mechanism
+(`design_scopes.py`) keyed by kind, never by the trailer: `scala-warnings-introductions <path>` names a registered `table` row
+(`trailers=Warnings:kind`) and the push that first measures the kind adds a row `kind<TAB><kind><TAB><date><TAB><a specific why><TAB><limit>`
+(its commit carries `Warnings: <why>`). In that push alone the baseline may take the kind's file rows the measure finds, at most their
+value, while they number at most the limit; the row stays, so a later push adding a row of that kind is refused like any other, and
+a kind with no row stays refused. The measure judged is the checkout's own (the warnings files are build output no commit holds), so
+the limit is what bounds the freeze: set it to the count of files `update` writes.
 
 A warning that is right but whose alternative is worse (a reflection cast, a null a Java API requires, an enum name as a wire form, a
 guard-clause return) is kept on purpose, not frozen: `scala-warnings-exceptions` (default none) names the gate's exception table, the
@@ -714,6 +723,15 @@ aggregate, an older run's directory beside a newer) the newest report by modific
 `-exceptions`, `-trailer`, `-skip` for `uncovered` and `mutants`.
 
 ## Changelog
+### Unreleased
+
+- NEW, BREAKING: none. The Scala warnings gate has kinds `infer-union` (-Winfer-union, E225) and `unreasonable-catch` (-Wunreasonable-catch,
+  E235), matched on their 3.10.1 message texts; before they read `scalac-other`, so a consumer's `scalac-other` rows for them fall and
+  `update` records the two new kinds' rows (an `update` that moves them is a rise the unadmitted rule refuses: introduce them, below).
+  New setting `scala-warnings-introductions`: a one-time, per-kind introduction (README "Scala warnings"), the design gate's
+  introductions mechanism with a `kind` row and the `Warnings:` trailer; unset, nothing changes.
+- The JVM main sources compile under `-Winfer-union`.
+
 ### v0.58.1
 
 - BREAKING: none. The JVM main sources compile under `-Wvalue-discard` and `-Wnonunit-statement` (8 deliberate discards are now
