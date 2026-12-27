@@ -714,6 +714,17 @@ aggregate, an older run's directory beside a newer) the newest report by modific
 `-exceptions`, `-trailer`, `-skip` for `uncovered` and `mutants`.
 
 ## Changelog
+### v0.58.0
+
+- BREAKING: none for gates (no verdict changes). Results: a kind whose baseline freezes rows past its limit but whose measure emitted none
+  of the kind in this run (a mutation or coverage measure that runs on a schedule) is now "not measured in this run": `past_limit` and
+  `reported_not_held` are null, `frozen` is kept (new public `results.not_measured_in_run`). The web view reads it as "not measured in this
+  run (N frozen)" with no remaining count, also for documents written by older releases. Before, it read as 0 remaining.
+- Clones: a CPD run that ends without calling its report consumer (it abandons a run on a lexing failure) now fails naming the run and
+  its sources, instead of returning no clone groups (which read as "no duplication"). The processing-errors refusal is kept.
+- DeadCode keeps its guard against superclass loops among class files read from disk (stale outputs after a rename), now tested.
+- The library's own JVM sources: uncovered statements 844 -> 33 (tests, and deleted unreachable arms). Rows and verdicts don't change.
+
 ### v0.57.0
 
 - BREAKING: none. The library's JVM sources and specs now compile under `-language:strictEquality` (the library's own build sets it), so a
