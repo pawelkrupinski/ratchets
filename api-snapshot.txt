@@ -716,6 +716,11 @@ jvm ratchets.quality.ListEmpties object
 jvm ratchets.quality.ListEmpties.explained(hits: Seq[Hit]): Seq[String]
 jvm ratchets.quality.ListEmpties.of(sources: Seq[(String, String)]): Seq[Hit]
 jvm ratchets.quality.ListEmpties.rows(sources: Int, hits: Seq[Hit]): Seq[String]
+jvm ratchets.quality.LogThrowables object
+jvm ratchets.quality.LogThrowables.Interpolators: Set[String]
+jvm ratchets.quality.LogThrowables.Levels: Set[String]
+jvm ratchets.quality.LogThrowables.explained(result: Result): Seq[String]
+jvm ratchets.quality.LogThrowables.rows(result: Result): Seq[String]
 jvm ratchets.quality.LoopQueries object
 jvm ratchets.quality.LoopQueries.of(tree: Tree): Seq[Safety.Finding]
 jvm ratchets.quality.MethodMeasures object

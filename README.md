@@ -542,6 +542,20 @@ A consumer compiles the library's `jvm/src/main/resources` into the same module 
 `unmanagedResourceDirectories` entry). The row kinds a profile file may hold are in `ratchets.config.Knowledge`.
 `EffectSites` reads `--measure-rules` too, for its profiles.
 
+### `log-interpolated-throwable` (`LogThrowables`)
+
+One more per-source Scala kind, read from the compiled code like `list-append` (the TASTy of the modules `--tasty-inputs` lists, in the
+same pass; scanned floor `log-interpolated-throwable-tasty-files`), limit 0, one row `log-interpolated-throwable <path> <count>` a source. It
+counts the scala-logging calls (`error`, `warn`, `info`, `debug`, `trace` on a `com.typesafe.scalalogging.Logger`, so a `LazyLogging` or
+`StrictLogging` member too) whose message is an `s"..."`, `f"..."` or `raw"..."` interpolation with an argument whose static type is a
+`Throwable`. scala-logging's macro rewrites `logger.error(s"x: $e")` to slf4j `error("x: {}", e)`, and slf4j takes a trailing Throwable as THE
+EXCEPTION: the line logged reads `x: {}` and the text shows only in the stack trace (measured 2026-12-27 in a consumer: three sites). Fix it with
+the cause argument (`logger.error("x", e)`) or the text (`s"x: ${e.getMessage}"`). Only the calls the macro rewrites count: the message alone,
+or after a Marker; a call with a cause or with arguments (`error(s"x: $n", e)`, `error(s"x: $e", n)`) keeps its message as it is. Not read:
+`LoggerTakingImplicit` (an implicit context), and a module without scala-logging on its classpath reads no hit. A consumer that already runs
+`quality_ratchet` gets the kind with the bump: its first `update` records the `limit` row and today's rows, which only fall (no trailer, no
+introduction: as for every JVM quality kind, a baseline holding no `limit` row of it opts in with the change that adds one).
+
 ## Bumping every consumer (`bin/ratchets-bump`)
 
 One command moves every repository that pins the library to a release: `bin/ratchets-bump [TAG] [--consumers FILE] [--repo NAME ...]
@@ -723,6 +737,14 @@ aggregate, an older run's directory beside a newer) the newest report by modific
 `-exceptions`, `-trailer`, `-skip` for `uncovered` and `mutants`.
 
 ## Changelog
+### v0.60.0
+
+- NEW: the JVM quality kind `log-interpolated-throwable` (`LogThrowables`, README "`log-interpolated-throwable`"): a scala-logging call
+  whose message interpolates a Throwable logs `x: {}` and drops the text into the stack trace. Limit 0, a row per source, read from the same
+  TASTy as `list-append` in the same pass (`TastyRules`, which `ListAppends` now shares; no behaviour change there). A consumer's first
+  `quality_ratchet update` after the bump freezes today's rows; they only fall.
+- New public: `ratchets.quality.LogThrowables` (`Levels`, `Interpolators`, `rows`, `explained`).
+
 ### v0.59.0
 
 - BREAKING: three design_scopes signatures widen with a defaulted parameter, so every call keeps working: `fresh_introduced`

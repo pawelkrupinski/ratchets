@@ -26,6 +26,7 @@ limit	inner-defs	2
 limit	json-cursor	0
 limit	list-append	0
 limit	list-empty	0
+limit	log-interpolated-throwable	0
 limit	loop-query	0
 limit	magic-duration	0
 limit	method-lines	50

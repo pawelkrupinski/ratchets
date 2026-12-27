@@ -42,6 +42,9 @@ import scala.jdk.CollectionConverters.*
   * scanned suppress-warnings-sources)
   * list-append a source's appends to a List, read from the compiled code of the modules `--tasty-inputs` lists
   * (ListAppends; limit 0; scanned list-append-tasty-files)
+  * log-interpolated-throwable a source's scala-logging calls whose message interpolates a Throwable (`logger.error(s"x:
+  * $e")` logs `x: {}`), read from the same compiled code (LogThrowables; limit 0; scanned
+  * log-interpolated-throwable-tasty-files)
   *
   * mixed / clock-reads / repeat-reads a method deciding and doing IO, a call chain reading the clock or one source
   * twice (MixedMethods, over `--effects`, `sbt effectSites`' sites; limits 0, 1, 1); effect a source touching the
@@ -63,8 +66,8 @@ import scala.jdk.CollectionConverters.*
   * without it ([[ParametersRule]]). The measure rules' `test-method-lines` row adds the `test-method-lines` rows
   * (TestClones.longMethods), `test-tree` rows the test trees beside `src/test/scala` all the test measures read.
   *
-  * `--explain` writes one line for each safety finding, test clone copy, string id, empty List, List append and json
-  * cursor walk (SafetyRows, TestClones, TypedIds, ListEmpties, ListAppends and JsonCursors `explained`), what
+  * `--explain` writes one line for each safety finding, test clone copy, string id, empty List, List append, interpolated log Throwable and json
+  * cursor walk (SafetyRows, TestClones, TypedIds, ListEmpties, ListAppends, LogThrowables and JsonCursors `explained`), what
   * bin/ratchet-explain reads.
   *
   * `--files` writes every production source as `path<TAB>lines<TAB>cognitive` (its methods' summed cognitive
@@ -204,10 +207,12 @@ object QualityReport {
       SourceRules.Adapters.of(
         Files.readAllLines(root.resolve(EffectMeasures.RulesTable)).asScala.toSeq,
         measurement.trees.keys))
-    private val listAppends = ListAppends.of(
+    private val tastyResults = TastyRules.read(
       root,
       ListAppends.parseModules(Files.readAllLines(Paths.get(options("--tasty-inputs"))).asScala.toSeq),
-      Set.empty)
+      Seq(ListAppends.Rule, LogThrowables.Rule))
+    private val listAppends = tastyResults.head
+    private val logThrowables = tastyResults(1)
 
     def rows: Seq[String] =
       QualityReport.rows(sources, measured, dataTables(sources, DataTables.declared(root))) ++ cloneRows(groups) ++
@@ -215,6 +220,7 @@ object QualityReport {
         TestClones.rows(testSources.size, testGroups) ++ TypedIds.rows(measurement.stringIds) ++
         ListEmpties.rows(everySource.size, listEmpties) ++
         WarningSuppressions.rows(everySource.size, suppressions) ++ ListAppends.rows(listAppends) ++
+        LogThrowables.rows(logThrowables) ++
         JsonCursors.rows(measurement.jsonCursors) ++ SourceRules.rows(sources.size, sourceRules) ++ Families.rows(families, familyLimits) ++
         PointMarkers.rows(pointMarkers) ++ OptionalBooleans.rows(optionalBooleans) ++ effects.rows ++
         HandJson.rows(measurement.handJson, rules.knowledge.json) ++
@@ -227,7 +233,7 @@ object QualityReport {
       SafetyRows.explained(measurement) ++ TestClones.explained(testGroups) ++
         TypedIds.explained(measurement.stringIds) ++ ListEmpties.explained(listEmpties) ++
         WarningSuppressions.explained(suppressions) ++
-        ListAppends.explained(listAppends) ++ JsonCursors.explained(measurement.jsonCursors) ++
+        ListAppends.explained(listAppends) ++ LogThrowables.explained(logThrowables) ++ JsonCursors.explained(measurement.jsonCursors) ++
         SourceRules.explained(sourceRules) ++
         FamilyReport.explained(families, familyLimits) ++ PointMarkers.explained(pointMarkers) ++
         OptionalBooleans.explained(optionalBooleans) ++ effects.explained ++ HandJson.explained(measurement.handJson) ++
@@ -243,7 +249,7 @@ object QualityReport {
       s"quality: ${sources.size} sources, ${measured.values.map(_.size).sum} methods, ${groups.size} clone groups, " +
         s"${testSources.size} test sources, ${testGroups.size} test clone groups ($testCloneMillis ms), " +
         s"${valueClassLambdas.hits.size} value-class lambdas in ${valueClassLambdas.sources} sources, " +
-        s"${listEmpties.size} empty Lists, ${listAppends.hits.size} List appends in ${listAppends.tastyFiles} TASTy files, " +
+        s"${listEmpties.size} empty Lists, ${listAppends.hits.size} List appends and ${logThrowables.hits.size} interpolated log Throwables in ${listAppends.tastyFiles} TASTy files, " +
         s"${Families.ranked(families, familyLimits).size} families, ${Families.past(families, familyLimits).size} " +
         s"past ${familyLimits.score}, $elapsedMillis ms"
   }
