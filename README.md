@@ -690,7 +690,7 @@ marked. The page knows no project: everything comes from a local config and from
   branch switch or rebase in this checkout cannot break the running page. `--upgrade` fetches the origin's tags, installs the latest and restarts. The watchdog probes `/healthz` over HTTP every 30 s and restarts after two failed probes.
   The server stops its refresh timer and closes on SIGTERM.
 
-## The report gates (uncovered, surviving mutants)
+## The report gates (uncovered, surviving mutants, redundant tests)
 
 `uncovered_gate` reads coverage reports, `mutants_gate` mutation reports. Neither runs the tool: the consumer's CI job does (heavy: coverage
 compiles with instrumentation and runs every suite, mutation reruns the suite per mutant), then runs the gate over the files it wrote and uploads
@@ -732,6 +732,22 @@ with `stryker4s { reporters: ["console", "json"] }` (the default reporters write
 The report is the mutation-testing-elements schema (`schemaVersion` "2": `files` keyed by path under `projectRoot`, each with `mutants[].status`), so
 StrykerJS's JSON report is meant to read the same way (not run here: only stryker4s 0.16.1 was). A report with a `Pending` mutant, an unknown status, no `files` object or no JSON is exit 2.
 
+**Redundant tests (`redundant_tests_gate`, opt-in; unset, nothing changes).** The same mutation report says which test killed which mutant
+(`testFiles` names every test; each mutant has `coveredBy` and `killedBy` lists of test ids; stryker4s 0.16.1 writes both, checked on the fixture).
+`python3 -m ratchets.redundant_tests_gate report` lists, from it, the tests that add no strength, each with the mutants it kills so a person can check:
+
+- REDUNDANT: every mutant the test kills is also killed by another test, so deleting that one test kills no fewer mutants.
+- GROUPS: tests redundant alone but not together (two tests killing the same mutant, nothing else does). Reported as "one of A, B is redundant":
+  any ONE can go, never all (a mutant is listed that the rest must keep). Naming both as deletable would lose that mutant.
+- ZERO KILLS: tests that kill no mutant (with how many they cover; covering some and killing none means their asserts bite nothing here).
+
+`check|update` freeze the count per TEST FILE (a file's redundant tests, group members and zero-kill tests included; a row only falls; a new or raised
+row needs the `Redundant:` trailer), registry `setting redundant-tests-reports <globs>` and `-baseline`, `-exceptions`, `-trailer`, `-skip`, `floor
+quality/redundant-tests-baseline.tsv:test-files <N>`. Could not measure (exit 2, never "no redundant tests"): a Killed mutant without `killedBy`, a test id
+`testFiles` does not name, no `testFiles`, no killed mutant, and a report in which no mutant has two killers: a runner that stops at the first failing test
+lists one killer per mutant, so a test that would also have killed it looks unique (StrykerJS: `disableBail: true`; stryker4s's real fixture has one test, so
+it cannot say, and the cases are built in its shape). A count falls when a duplicate is removed and may rise when a new test repeats another's kills.
+
 **Statements inside calls (`uncovered-ignored-calls`, scoverage.xml only).** A logger call's message and arguments are statements no test
 should have to run, and scoverage's XML names a statement by its `start`/`end` offsets and no symbol, so the exemption is read from the source.
 Set `uncovered-ignored-calls` to method names (comma or space separated, e.g. `trace,debug,info,warn,error`; unset, the default, changes nothing).
@@ -751,6 +767,16 @@ aggregate, an older run's directory beside a newer) the newest report by modific
 `-exceptions`, `-trailer`, `-skip` for `uncovered` and `mutants`, and `uncovered-ignored-calls` for `uncovered` alone.
 
 ## Changelog
+### v0.62.0
+
+- NEW: the opt-in `redundant_tests_gate` (`report`, `check|update`) and measure kind `redundant-tests`: from the mutation report's `testFiles`, `coveredBy`
+  and `killedBy`, the tests whose every kill is also made by another test (deleting one kills no fewer mutants), the groups of tests redundant alone but
+  not together ("one of A, B is redundant"), and the tests that kill nothing, each with its mutants. `check|update` freeze a count per test file, only
+  falling. Settings `redundant-tests-reports` (unset: nothing changes), `-baseline`, `-exceptions`, `-trailer` (default `Redundant`), `-skip`. A report
+  without `killedBy`, without `testFiles`, or from a runner that bails at the first failing test is exit 2. README "Redundant tests".
+- New public: `ratchets.redundant_tests` (`analysis_of`, `render`, `Analysis`, `Verdict`, `Test`, `tests_of`, `killers_of`, `components`, `describe`, `ids_in`),
+  `ratchets.redundant_tests_gate` (`main`, `read`, `report`).
+
 ### v0.61.0
 
 - NEW: the setting `uncovered-ignored-calls` (method names, default none: nothing changes unset). With scoverage reports the uncovered gate
