@@ -2,13 +2,17 @@ package ratchets.bytecode
 
 import ratchets.bytecode.ClassReferences.{Compiled, Field, Method, Shape}
 import ratchets.bytecode.DeadCode.{Candidate, EntryPoints, Model, Source, SourceSide}
+import org.scalatest.concurrent.{Signaler, ThreadSignaler, TimeLimits}
 import org.scalatest.matchers.should.Matchers
+import org.scalatest.time.{Seconds, Span}
 import org.scalatest.wordspec.AnyWordSpec
 
 /** The dead-code finder (DeadCode.scala) over a hand-built model of Zinc's record and the
   * class files: which production classes and methods it reports, which entry points it keeps, and its coverage.
   */
-class DeadCodeSpec extends AnyWordSpec with Matchers {
+class DeadCodeSpec extends AnyWordSpec with Matchers with TimeLimits {
+
+  private given Signaler = ThreadSignaler
 
   private val Public = 0x0001
   private val Private = 0x0002
@@ -30,6 +34,9 @@ class DeadCodeSpec extends AnyWordSpec with Matchers {
         interfaces = interfaces,
         fields = fields.map(f => Field(f, isStatic = false, isFinal = true, Nil)),
         methods = methods))
+
+  private def loopingClass(name: String, superName: String): Compiled =
+    Compiled(name, Set.empty, Shape.empty.copy(superName = superName, methods = Seq(method("go"))))
 
   private def production(name: String, compiledClasses: Seq[Compiled], text: String = "") =
     shared(s"api/src/main/scala/${name.replace('.', '/')}.scala", Seq(name), compiledClasses, text)
@@ -196,6 +203,21 @@ class DeadCodeSpec extends AnyWordSpec with Matchers {
       val alone = DeadCode.find(Model(Seq(aliases), Seq("p.Aliases" -> "p.Library"), Map.empty), entryPoints)
       alone.candidates shouldBe Seq(candidate("class", "unreferenced", "p.Aliases"))
       alone.coverage.classes shouldBe 1
+    }
+  }
+
+  "class files whose superclasses loop (stale outputs after a rename)" should {
+    "end the supertype walk and still be read" in {
+      val looping = Model(
+        Seq(
+          production("p.Ping", Seq(loopingClass("p.Ping", "p.Pong"))),
+          production("p.Pong", Seq(loopingClass("p.Pong", "p.Ping")))),
+        Seq("p.Ping" -> "p.Pong", "p.Pong" -> "p.Ping"),
+        Map.empty
+      )
+      // a loop with no guard recurses until the stack overflows; the limit turns a hang into a failure too
+      val read = failAfter(Span(20, Seconds))(DeadCode.find(looping, entryPoints))
+      read.coverage.classes shouldBe 2
     }
   }
 
