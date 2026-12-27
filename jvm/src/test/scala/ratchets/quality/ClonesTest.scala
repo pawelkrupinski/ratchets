@@ -60,4 +60,13 @@ class ClonesTest extends AnyWordSpec with Matchers with LoneElement {
       Clones.rows(withinOne) shouldBe Seq("a/One.scala" -> 2)
     }
   }
+
+  "a run CPD abandons without calling the consumer (a source it cannot lex)" should {
+    "fail naming its sources, never read as no clones" in {
+      val abandoned: Clones.Perform = (_, _) => ()
+      val failure = the[IllegalStateException] thrownBy
+        Clones.of(Seq("a/Two.scala" -> "x", "a/One.scala" -> "y"), Clones.MinimumTokens, abandoned)
+      failure.getMessage shouldBe "cpd: abandoned the run without a report over 2 source(s): a/One.scala, a/Two.scala"
+    }
+  }
 }

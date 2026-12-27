@@ -1,6 +1,7 @@
 package ratchets.quality
 
 import java.nio.charset.StandardCharsets
+import java.util.concurrent.atomic.AtomicBoolean
 
 import net.sourceforge.pmd.cpd.{CPDConfiguration, CPDReport, CpdAnalysis}
 import net.sourceforge.pmd.lang.document.FileId
@@ -34,7 +35,16 @@ object Clones {
   }
 
   /** The clone groups among `sources` (path -> text), largest first; a source CPD cannot read fails, naming it. */
-  def of(sources: Seq[(String, String)], minimumTokens: Int = MinimumTokens): Seq[Group] = {
+  def of(sources: Seq[(String, String)], minimumTokens: Int = MinimumTokens): Seq[Group] =
+    of(sources, minimumTokens, (analysis, consumer) => analysis.performAnalysis(report => consumer(report)))
+
+  /** CPD's way of handing a report over: `perform` runs `analysis` and calls the consumer with its report. */
+  private[quality] type Perform = (CpdAnalysis, CPDReport => Unit) => Unit
+
+  /** CPD abandons a run it could not lex without calling the consumer (its default: `skipLexicalErrors` off), which
+    * would read as "no clones": a run whose consumer never ran fails here, naming its sources.
+    */
+  private[quality] def of(sources: Seq[(String, String)], minimumTokens: Int, perform: Perform): Seq[Group] = {
     val config = new CPDConfiguration()
     config.setMinimumTileSize(minimumTokens)
     config.setSourceEncoding(StandardCharsets.UTF_8)
@@ -45,7 +55,12 @@ object Clones {
         analysis.files().addSourceFile(FileId.fromPathLikeString(path), withoutImports(text))
       }
       val found = Seq.newBuilder[Group]
-      analysis.performAnalysis((report: CPDReport) => found ++= groupsOf(report))
+      val reported = new AtomicBoolean(false)
+      perform(analysis, report => { reported.set(true); found ++= groupsOf(report) })
+      if (!reported.get) {
+        val named = sources.map(_._1).sorted.mkString(", ")
+        throw new IllegalStateException(s"cpd: abandoned the run without a report over ${sources.size} source(s): $named")
+      }
       found.result().sortBy(g => (-g.tokens, g.copies.headOption.map(c => (c.path, c.startLine))))
     } finally analysis.close()
   }
