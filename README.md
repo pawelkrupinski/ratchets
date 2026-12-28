@@ -777,6 +777,12 @@ aggregate, an older run's directory beside a newer) the newest report by modific
 `-exceptions`, `-trailer`, `-skip` for `uncovered` and `mutants`, and `uncovered-ignored-calls` for `uncovered` alone.
 
 ## Changelog
+### v0.62.2
+
+- FIX (tests): `MeasureMainsSpec` finds its fixtures through `LibraryTree`, so it runs in a consumer that vendors the library as `vendor/ratchets`
+  (it walked up from the working directory for `jvm/src/test`, found nothing there and aborted with `None.get`). `LibraryTreeTest` refuses any
+  other working-directory lookup in the test sources. Consumers that run the JVM specs should take this release.
+
 ### v0.62.1
 
 - DOCS: `log-interpolated-throwable` reads only calls on a scala-logging `Logger`; a plain slf4j caller logs the interpolated string as written and
