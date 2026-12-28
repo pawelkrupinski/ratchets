@@ -776,6 +776,16 @@ reports name no file (or all of them skipped), fewer files than the `floor` row.
 aggregate, an older run's directory beside a newer) the newest report by modification time wins. Settings: `<prefix>-reports`, `-baseline`,
 `-exceptions`, `-trailer`, `-skip` for `uncovered` and `mutants`, and `uncovered-ignored-calls` for `uncovered` alone.
 
+## The hotspot report (`hotspots.py`)
+
+`python3 -m ratchets.hotspots --files <files.tsv> [--root .] [--since "90 days ago"] [--rev HEAD] [--top 15] [--pairs 10] [--min-shared 5]
+[--max-commit-files 40] [--min-sources 1] [--pathspec <git pathspec>]...` prints a markdown report (never a gate): the sources ranked by
+relative churn (lines added + deleted since `--since` over lines today) x cognitive complexity, and the pairs in different directories changed
+together in at least `--min-shared` commits. `<files.tsv>` is `path<TAB>lines<TAB>cognitive` per source (the caller's measure writes it; the
+module only reads it); `--pathspec` limits `git log` to where the sources live; a changed path that is no row of the table is never counted.
+Exit 0 the report, 2 could not measure (table unreadable, malformed or under `--min-sources` rows, git failed, or no commit in the window
+changed a source: a shallow clone ranks nothing).
+
 ## Changelog
 ### v0.62.2
 
