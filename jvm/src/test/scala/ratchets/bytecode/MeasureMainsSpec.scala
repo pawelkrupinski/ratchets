@@ -4,6 +4,7 @@ import java.nio.charset.StandardCharsets
 import java.nio.file.{Files, Path, Paths}
 import org.scalatest.flatspec.AnyFlatSpec
 import org.scalatest.matchers.should.Matchers
+import ratchets.LibraryTree
 import scala.jdk.CollectionConverters.*
 
 /** The report mains of the bytecode measures (CouplingReport, EffectSites, ClassCyclesReport, ExemptionSlackReport), run over a
@@ -25,9 +26,8 @@ class MeasureMainsSpec extends AnyFlatSpec with Matchers {
     path
   }
 
-  /** The repository root: the nearest folder above the specs' working directory holding the `jvm` build. */
-  private val repository: Path =
-    Iterator.iterate(Paths.get("").toAbsolutePath)(_.getParent).takeWhile(_ != null).find(d => Files.isDirectory(d.resolve("jvm/src/test"))).get
+  /** The library's test sources, in the library's checkout or in a consumer's `vendor/ratchets` (`LibraryTree`). */
+  private val testSources: Path = LibraryTree.file("jvm/src/test/scala")
 
   /** A project of one module `app` made of the fixture packages: its sources copied to `app/src/main/scala`, their class files
     * (read from the test classes, a jar under sbt 2) copied beside, and `<exports>/app.tsv` describing them.
@@ -38,7 +38,7 @@ class MeasureMainsSpec extends AnyFlatSpec with Matchers {
     val root = Files.createTempDirectory("measure-mains")
     val exports = root.resolve("exports")
     val rows = packages.flatMap { pkg =>
-      val sourceDirectory = repository.resolve("jvm/src/test/scala").resolve(pkg.replace('.', '/'))
+      val sourceDirectory = testSources.resolve(pkg.replace('.', '/'))
       val sources = Files.list(sourceDirectory).iterator.asScala.filter(_.toString.endsWith(".scala")).toSeq.sortBy(_.toString)
       val copied = sources.map { s =>
         val relative = s"app/src/main/scala/${pkg.replace('.', '/')}/${s.getFileName}"
