@@ -817,6 +817,13 @@ kind; `--advice` replaces the advice in the first line. The vacuity floor is `--
 found) or an unreadable range or baseline is "could not check", exit `--unreadable-exit` (default 2), with the reason on stderr.
 
 ## Changelog
+### v0.65.0
+
+- NEW (test support): `jvm/test-support/scala/ratchets/testsupport/` -- `Equivalence.assertEquivalent` (a corpus-wide old-vs-new comparison
+  that refuses an empty corpus and renders both sides when lines are only reordered) and `ThePoint.thePoint` (the marker the measures
+  recognise by name). Shipped as sources: a consumer adds the directory to its testkit module's `Test / unmanagedSourceDirectories` and
+  deletes its own copies.
+
 ### v0.64.0
 
 - NEW: `python -m ratchets.frozen_rows_warn`, the push-time warning of frozen baseline rows left in the files a push touched, generic over
