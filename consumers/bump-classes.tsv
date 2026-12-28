@@ -12,6 +12,7 @@ run	python/ratchets/version.py	imported by results.py, which consumers' CI runs
 run	python/*	the engine: baseline ratchet, gates, measures, parity harness, trailers
 run	jvm/src/main/*	the JVM measures, run through a consumer's sbt rows
 run	jvm/project/*	the sbt build of the JVM measures a consumer's rows compile
+run	jvm/test-support/*	the shared test sources a consumer compiles into its own tests (measured there as test members)
 run	jvm/build.sbt	the sbt build of the JVM measures a consumer's rows compile
 run	jvm/consumers.sbt	the sbt build of the JVM measures a consumer's rows compile
 run	sbt/*	the sbt export a consumer's build includes
