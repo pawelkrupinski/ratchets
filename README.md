@@ -787,6 +787,12 @@ Exit 0 the report, 2 could not measure (table unreadable, malformed or under `--
 changed a source: a shallow clone ranks nothing).
 
 ## Changelog
+### v0.63.0
+
+- NEW: `python -m ratchets.hotspots`, the churn x cognitive-complexity report, generic over where sources live: the caller supplies the
+  measured `files.tsv` and a `--pathspec`; `--min-sources` is the floor on the table's rows (exit 2 below it). Measuring stays in each
+  consumer's own wrapper. A consumer with its own hotspots script can replace it with a thin entry over this one.
+
 ### v0.62.2
 
 - FIX (tests): `MeasureMainsSpec` finds its fixtures through `LibraryTree`, so it runs in a consumer that vendors the library as `vendor/ratchets`
