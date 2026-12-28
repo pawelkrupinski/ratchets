@@ -777,6 +777,13 @@ aggregate, an older run's directory beside a newer) the newest report by modific
 `-exceptions`, `-trailer`, `-skip` for `uncovered` and `mutants`, and `uncovered-ignored-calls` for `uncovered` alone.
 
 ## Changelog
+### v0.62.1
+
+- DOCS: `log-interpolated-throwable` reads only calls on a scala-logging `Logger`; a plain slf4j caller logs the interpolated string as written and
+  gives no rows. README "Scala warnings": adding a kind is one `scala_warnings update` (it writes `limit <kind> 0` and the kind's rows), because any kind
+  with no `limit` row is "could not measure" (exit 2) until then; that first update needs no trailer. Pinned by a test.
+- FIX (tests): the web suite's fixture repositories commit unsigned, so a machine that signs commits no longer hangs the node tests.
+
 ### v0.62.0
 
 - NEW: the opt-in `redundant_tests_gate` (`report`, `check|update`) and measure kind `redundant-tests`: from the mutation report's `testFiles`, `coveredBy`
