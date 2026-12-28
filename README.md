@@ -566,6 +566,24 @@ argument to lose. A consumer that already runs
 `quality_ratchet` gets the kind with the bump: its first `update` records the `limit` row and today's rows, which only fall (no trailer, no
 introduction: as for every JVM quality kind, a baseline holding no `limit` row of it opts in with the change that adds one).
 
+## Test support (`jvm/test-support/scala`)
+
+Two small ScalaTest helpers a consumer's specs share, in package `ratchets.testsupport`. They are not the measures: they sit outside
+`jvm/src/main/scala` (so not in `api-snapshot.txt`, not measured) and a consumer adds the directory to its own test sources, with
+ScalaTest on that test classpath:
+
+    Test / unmanagedSourceDirectories += baseDirectory.value.getParentFile / "vendor" / "ratchets" / "jvm" / "test-support" / "scala"
+
+(adjust the path to where the module sits). `jvm/build.sbt` compiles the same directory as test sources, and `jvm/src/test/scala/ratchets/testsupport`
+holds their specs.
+
+- `Equivalence.assertEquivalent(inputs, frozen, current, minimum, show)`: a rewrite's proof that it changed nothing. A frozen copy of the old code
+  and the new one read every input of a recorded corpus as lines, which must be byte-identical. It first proves the comparison can fail (each
+  side's reading of the first input, deliberately broken, must be caught) and refuses an empty corpus, one under `minimum`, one function handed as both
+  sides and a corpus whose every reading is the same.
+- `ThePoint.thePoint { ... }`: an inline no-op marker for the assertions a test exists to make, which the families measure skips and
+  `PointMarkers` holds to one per test case, as its last statement.
+
 ## Bumping every consumer (`bin/ratchets-bump`)
 
 One command moves every repository that pins the library to a release: `bin/ratchets-bump [TAG] [--consumers FILE] [--repo NAME ...]
