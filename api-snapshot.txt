@@ -1718,6 +1718,16 @@ py freshness.is_input(path: 'str', inputs: 'Mapping[str, Tuple[str, ...]]') -> '
 py freshness.main(argv: 'Sequence[str]') -> 'int'
 py freshness.newest(files: 'Files', paths: 'Sequence[str]') -> 'Optional[Tuple[float, str]]'
 py freshness.stale(files: 'Files', measured: 'Sequence[str]', last: 'Tuple[float, str]') -> 'List[str]'
+py frozen_rows_warn.Baseline(tuple)
+py frozen_rows_warn.Held(tuple)
+py frozen_rows_warn.frozen_rows(label: 'str', text: 'str', whole: 'bool', skipped_kinds: 'Sequence[str]') -> 'Rows'
+py frozen_rows_warn.main(argv: 'Optional[Sequence[str]]' = None) -> 'int'
+py frozen_rows_warn.not_fallen(before: 'Rows', after: 'Rows', touched: 'Set[str]') -> 'List[Held]'
+py frozen_rows_warn.parse_baseline(spec: 'str') -> 'Baseline'
+py frozen_rows_warn.paths_matching(git: 'tool_git.Git', ref: 'str', pattern: 'str') -> 'List[str]'
+py frozen_rows_warn.report(held: 'Sequence[Held]', advice: 'str' = 'fix them and record the fall in the baseline, or say in the report why not') -> 'str'
+py frozen_rows_warn.rows_at(git: 'tool_git.Git', ref: 'str', baselines: 'Sequence[Baseline]', excluded: 'Sequence[str]', whole: 'bool', skipped_kinds: 'Sequence[str]') -> 'Rows'
+py frozen_rows_warn.sources_of(key: 'str') -> 'List[str]'
 py gate_base.NoBase(Exception)
 py gate_base.gate_base(after: 'str', branch: 'str', repo: 'tool_git.GitRepo', passed_heads: 'Callable[[], Iterable[str]]', since: 'Optional[str]' = None, workflow: 'str' = 'the gating workflow', main: 'str' = 'main', main_ref: 'str' = 'origin/main') -> 'str'
 py gate_base.github_passed_heads(http: 'tool_http.Http', repository: 'str', workflow: 'str', branch: 'str', token: 'str', api: 'str' = 'https://api.github.com') -> 'List[str]'

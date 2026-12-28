@@ -786,6 +786,18 @@ module only reads it); `--pathspec` limits `git log` to where the sources live; 
 Exit 0 the report, 2 could not measure (table unreadable, malformed or under `--min-sources` rows, git failed, or no commit in the window
 changed a source: a shallow clone ranks nothing).
 
+## The frozen-rows warning (`frozen_rows_warn.py`)
+
+`python3 -m ratchets.frozen_rows_warn --baseline [LABEL=]<glob> [--baseline ...] [--range A..B]... [--root .] [--exclude <file name>]...
+[--exclude-kind <kind>]... [--any-number] [--min-rows 1] [--advice <text>] [--unreadable-exit 2]` warns, for a pushed range, of every frozen
+baseline row whose source file the range changed and whose value did not fall (a row's files are the paths its key names: `<path>`,
+`<path>:<member>`, `<path>|<path>`). It never refuses: exit 0 whatever it finds, and no `--range` says nothing. `--baseline` is a glob
+over the tracked paths (`quality/baselines/*.tsv`) or a path, read at the range's base and head as `kind<TAB>key<TAB>value` rows
+(`limit` rows and non-numeric values are no frozen rows; decimals count only with `--any-number`); a metric prints as `<file name> <kind>`,
+or `LABEL <kind>` with `LABEL=<glob>` (an empty label prints the bare kind); `--exclude` skips a baseline by file name, `--exclude-kind` a
+kind; `--advice` replaces the advice in the first line. The vacuity floor is `--min-rows`: fewer frozen rows at the base (baselines not
+found) or an unreadable range or baseline is "could not check", exit `--unreadable-exit` (default 2), with the reason on stderr.
+
 ## Changelog
 ### v0.63.0
 
