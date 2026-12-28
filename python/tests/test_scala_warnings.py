@@ -158,6 +158,18 @@ class Verdicts(WarningsGate):
         self.assertEqual(0, code, out)
         self.assertIn("within", out)
 
+    def test_a_baseline_without_a_kinds_limit_row_is_could_not_measure_until_update_writes_it(self) -> None:
+        kept = "".join(line for line in self.text(BASELINE).splitlines(keepends=True) if not line.startswith(("limit\tsafe-init\t", "safe-init\t")))
+        self.assertNotEqual(self.text(BASELINE), kept)
+        self.write(BASELINE, kept)
+        code, out = self.run_gate("check")
+        self.assertEqual(2, code, out)
+        self.assertIn("no `limit<TAB>safe-init<TAB>N` row", out)
+        self.assertEqual(0, self.run_gate("update")[0])
+        self.assertIn("limit\tsafe-init\t0\n", self.text(BASELINE))
+        self.assertIn(f"safe-init\t{DEMO}\t1\n", self.text(BASELINE))
+        self.assertEqual(0, self.run_gate("check")[0])
+
     def test_update_writes_the_same_bytes_twice(self) -> None:
         first = self.text(BASELINE)
         self.assertEqual(0, self.run_gate("update")[0])

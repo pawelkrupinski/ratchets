@@ -301,6 +301,13 @@ to `target/ratchets/*.lint.warnings.tsv` when Compile's export is written too). 
 sources than `floor<TAB><baseline>:scala-sources<TAB>N`. A compile that fails deletes its warnings file, so a red compile is exit
 2, never yesterday's rows.
 
+ADDING A KIND to a baseline that exists (a release that measures one more kind, a flag just turned on): the baseline holds no `limit<TAB><kind><TAB>0`
+row of it, and `check` is exit 2 ("no `limit<TAB><kind><TAB>N` row"), could not measure, not a verdict about the code. It is the rule of every
+baseline ratchet (`baseline_ratchet.limit_of`: a kind with no `limit` row has no limit to hold a row to), not one of this gate. Run
+`python3 -m ratchets.scala_warnings update` once and commit the baseline: it writes `limit<TAB><kind><TAB>0` and a row for each file the
+compile reports the kind in. That first `update` needs no trailer (the change that adds a kind's `limit` row opts the kind in, as `opted_in` reads it); a
+kind already recorded that later gains rows is refused as above, unless an introduction or the trailer admits them.
+
 A kind a compile newly measures (a flag just turned on) is frozen once by an INTRODUCTION, the design gate's mechanism
 (`design_scopes.py`) keyed by kind, never by the trailer: `scala-warnings-introductions <path>` names a registered `table` row
 (`trailers=Warnings:kind`) and the push that first measures the kind adds a row `kind<TAB><kind><TAB><date><TAB><a specific why><TAB><limit>`
@@ -552,7 +559,10 @@ counts the scala-logging calls (`error`, `warn`, `info`, `debug`, `trace` on a `
 EXCEPTION: the line logged reads `x: {}` and the text shows only in the stack trace (measured 2026-12-27 in a consumer: three sites). Fix it with
 the cause argument (`logger.error("x", e)`) or the text (`s"x: ${e.getMessage}"`). Only the calls the macro rewrites count: the message alone,
 or after a Marker; a call with a cause or with arguments (`error(s"x: $n", e)`, `error(s"x: $e", n)`) keeps its message as it is. Not read:
-`LoggerTakingImplicit` (an implicit context), and a module without scala-logging on its classpath reads no hit. A consumer that already runs
+`LoggerTakingImplicit` (an implicit context), and a module without scala-logging on its classpath reads no hit. Only a receiver that derives from
+scala-logging's `Logger` is matched: a plain slf4j `org.slf4j.Logger` call (`logger.error(s"x: $e")`) is not read, so a build that logs through
+slf4j alone has no rows of this kind and reads a clean 0. The string it logs is the interpolation as written, with no macro rewrite to a Throwable
+argument to lose. A consumer that already runs
 `quality_ratchet` gets the kind with the bump: its first `update` records the `limit` row and today's rows, which only fall (no trailer, no
 introduction: as for every JVM quality kind, a baseline holding no `limit` row of it opts in with the change that adds one).
 
