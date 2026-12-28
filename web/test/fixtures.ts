@@ -10,7 +10,8 @@ export const FROZEN_TABLE = "# THE EXAMPLE BASELINE (a fixture)\nlimit\tcognitiv
 export const EXCEPTION_TABLE = "# THE EXAMPLE EXCEPTIONS TABLE (a fixture)\ncognitive\tc.py:k\t2026-12-01\tparser: one long switch\ncognitive\td.py:m\t2026-12-02\tgenerated: tables\n";
 
 function git(cwd: string, ...args: string[]): string {
-  return execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.test", ...args], { cwd, encoding: "utf8" });
+  // No signing: a fixture repository must not reach for the developer's signing key (a signed commit waited forever).
+  return execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.test", "-c", "commit.gpgsign=false", "-c", "tag.gpgsign=false", ...args], { cwd, encoding: "utf8" });
 }
 
 /** A clone of a bare origin holding `files` on `main`; returns the clone's path. */
