@@ -799,6 +799,13 @@ kind; `--advice` replaces the advice in the first line. The vacuity floor is `--
 found) or an unreadable range or baseline is "could not check", exit `--unreadable-exit` (default 2), with the reason on stderr.
 
 ## Changelog
+### v0.64.0
+
+- NEW: `python -m ratchets.frozen_rows_warn`, the push-time warning of frozen baseline rows left in the files a push touched, generic over
+  where the baselines live: `--baseline [LABEL=]<glob-or-path>` (repeatable; a registry-driven consumer passes its expanded paths),
+  `--exclude <table>` / `--exclude-kind`, `--any-number` for decimal values, `--advice` for the remedy text, `--min-rows` as the
+  vacuity floor, and `--unreadable-exit` (default 2, could not measure). A consumer with its own copy can replace it with a thin entry.
+
 ### v0.63.0
 
 - NEW: `python -m ratchets.hotspots`, the churn x cognitive-complexity report, generic over where sources live: the caller supplies the
