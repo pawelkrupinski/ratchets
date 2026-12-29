@@ -817,6 +817,11 @@ kind; `--advice` replaces the advice in the first line. The vacuity floor is `--
 found) or an unreadable range or baseline is "could not check", exit `--unreadable-exit` (default 2), with the reason on stderr.
 
 ## Changelog
+### v0.66.0
+
+- The library's own JVM code has no uncovered statement left (33 -> 0, `bin/measure-coverage`): tests for the measures'
+  default arguments and fallbacks, and seven unreachable branches deleted (no measure's output changes).
+
 ### v0.65.0
 
 - NEW (test support): `jvm/test-support/scala/ratchets/testsupport/` -- `Equivalence.assertEquivalent` (a corpus-wide old-vs-new comparison
