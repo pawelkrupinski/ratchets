@@ -5,25 +5,3 @@
 # carrying the `Coverage:` trailer. A case right as it stands is a dated row of the exception table.
 
 limit	uncovered	0
-uncovered	jvm/src/main/scala/ratchets/bytecode/BytecodeMeasures.scala	2
-uncovered	jvm/src/main/scala/ratchets/bytecode/ClassFileReader.scala	1
-uncovered	jvm/src/main/scala/ratchets/bytecode/ControllerSeams.scala	1
-uncovered	jvm/src/main/scala/ratchets/bytecode/DataCoupling.scala	2
-uncovered	jvm/src/main/scala/ratchets/bytecode/DeadCodeAnalysis.scala	1
-uncovered	jvm/src/main/scala/ratchets/bytecode/ExemptionSlackText.scala	2
-uncovered	jvm/src/main/scala/ratchets/bytecode/ExemptionStatus.scala	2
-uncovered	jvm/src/main/scala/ratchets/bytecode/OperandReader.scala	2
-uncovered	jvm/src/main/scala/ratchets/bytecode/SignatureReader.scala	1
-uncovered	jvm/src/main/scala/ratchets/config/Knowledge.scala	1
-uncovered	jvm/src/main/scala/ratchets/quality/ConceptUnits.scala	2
-uncovered	jvm/src/main/scala/ratchets/quality/DataTables.scala	2
-uncovered	jvm/src/main/scala/ratchets/quality/EffectMeasures.scala	1
-uncovered	jvm/src/main/scala/ratchets/quality/Families.scala	3
-uncovered	jvm/src/main/scala/ratchets/quality/FamiliesRun.scala	2
-uncovered	jvm/src/main/scala/ratchets/quality/FamilyMeasure.scala	1
-uncovered	jvm/src/main/scala/ratchets/quality/FamilyReport.scala	1
-uncovered	jvm/src/main/scala/ratchets/quality/FamilyTypes.scala	1
-uncovered	jvm/src/main/scala/ratchets/quality/LoopQueries.scala	1
-uncovered	jvm/src/main/scala/ratchets/quality/ThinDispatch.scala	2
-uncovered	jvm/src/main/scala/ratchets/quality/TypedIds.scala	1
-uncovered	jvm/src/main/scala/ratchets/quality/ValueClassLambdas.scala	1
