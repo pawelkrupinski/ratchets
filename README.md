@@ -817,6 +817,10 @@ kind; `--advice` replaces the advice in the first line. The vacuity floor is `--
 found) or an unreadable range or baseline is "could not check", exit `--unreadable-exit` (default 2), with the reason on stderr.
 
 ## Changelog
+### v0.67.3
+
+- PMD (pmd-core, pmd-scala) 7.30.0 -> 7.31.0, the version both consumers had already moved to; no measure changes.
+
 ### v0.67.2
 
 - The measures are about twice as fast on a large consumer (2,300 production sources, 18 cores), every output byte for byte
