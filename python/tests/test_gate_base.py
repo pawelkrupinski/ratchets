@@ -99,6 +99,24 @@ class GateBaseTest(unittest.TestCase):
         self.assertEqual(base, self.second)
         self.assertEqual(self.judged(base, topic[-1]), topic)
 
+    def test_a_branch_that_took_main_in_after_its_last_pass_is_judged_from_its_fork_point(self) -> None:
+        # A bot branch passed at `passed`, then main moved on (first, second: main's gate judged them) and the branch
+        # took main in again. The passed head is still an ancestor, but from it the range holds main's own commits,
+        # judged a second time against rules they already passed (a consumer's weekly update branch, 2026-12-29).
+        self.git("checkout", "-q", "-b", "update", self.passed)
+        old_update = self.commit("update before main moved")
+        self.git("merge", "-q", "--no-edit", "-m", "take main in", self.second)
+        update = self.commit("update after main moved")
+        base = gate.gate_base(update, "update", self.repo, lambda: [old_update])
+        self.assertEqual(base, self.second)
+        self.assertNotIn(self.first, self.judged(base, update))
+
+    def test_a_branch_whose_last_pass_is_past_its_fork_point_is_judged_from_that_pass(self) -> None:
+        self.git("checkout", "-q", "-b", "topic", self.second)
+        passed_on_topic = self.commit("topic one, passed")
+        later = self.commit("topic two")
+        self.assertEqual(gate.gate_base(later, "topic", self.repo, lambda: [passed_on_topic]), passed_on_topic)
+
     def test_since_wins_and_must_be_an_ancestor(self) -> None:
         def unasked() -> List[str]:
             raise AssertionError("the runs are not read when --since is given")
