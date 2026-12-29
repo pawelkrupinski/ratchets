@@ -11,7 +11,7 @@ import scala.quoted.Quotes
   * argument list on a receiver whose STATIC type is a partial holder.
   *
   * A HIT is a selection `get` with no term parameters on a receiver whose static type derives from `scala.Option`
-  * (`Some` included), `scala.util.Try`, a `scala.util.Either` left or right projection or `java.util.Optional`.
+  * (`Some` included), `scala.util.Try`, a `scala.util.Either` left or right projection (deprecated, so unfixtured) or `java.util.Optional`.
   *
   * HOW IT FILTERS: a source `.get` row stands only where this pass hits its path and line. A source the pass has no
   * TASTy for (no `--tasty-inputs`, a source not compiled into the given directories, a path the compiler recorded

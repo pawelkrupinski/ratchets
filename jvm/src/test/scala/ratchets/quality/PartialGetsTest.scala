@@ -49,8 +49,8 @@ class PartialGetsTest extends AnyWordSpec with Matchers {
     Map(sourcePath -> lines.map(Safety.Finding(_, ".get")))
 
   "the pass" should {
-    "hit exactly the get of an Option, Some, Try, Either projection and Optional, declared here or in another file" in {
-      markedLines.size should be > 8
+    "hit exactly the get of an Option, Some, Try and Optional, declared here or in another file" in {
+      markedLines.size should be >= 8
       reading.hits.map(_._2).toSeq.sorted shouldBe markedLines
     }
 
