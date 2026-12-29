@@ -817,6 +817,10 @@ kind; `--advice` replaces the advice in the first line. The vacuity floor is `--
 found) or an unreadable range or baseline is "could not check", exit `--unreadable-exit` (default 2), with the reason on stderr.
 
 ## Changelog
+### v0.68.0
+
+- `gate_base`: on a branch other than main, a passed head that does not contain the fork point off `main-ref` no longer bases the range; the fork point does. A branch that took main in after its last pass was judged with main's own commits a second time, and refused on rules main had already passed. The branch's own commits since the fork point are judged again; a pass past the fork point keeps the old rule.
+
 ### v0.67.3
 
 - PMD (pmd-core, pmd-scala) 7.30.0 -> 7.31.0, the version both consumers had already moved to; no measure changes.
