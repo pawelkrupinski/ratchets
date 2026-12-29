@@ -324,6 +324,16 @@ class CouplingSpec extends AnyFlatSpec with Matchers {
       Seq("ce-foundation\tbase.*\texempt\tcore\tthe stable base"))
   }
 
+  "the packages" should "ask whether a class is a root once a class, however many edges it has" in {
+    val asked = scala.collection.mutable.ListBuffer.empty[String]
+    val g = Graph(
+      Seq(t("app.Orders"), t("app.Wiring"), t("base.Ids"), t("base.Clock")),
+      Set("app.Orders" -> "base.Ids", "app.Orders" -> "base.Clock", "app.Wiring" -> "base.Ids", "app.Wiring" -> "base.Clock"))
+    val packages = Coupling.packages(g, cls => { asked += cls; cls.endsWith("Wiring") })
+    packages.map(p => (p.name, p.types, p.ca, p.ce)) shouldBe Seq(("app", 1, 0, 2), ("base", 2, 1, 0))
+    asked.toSeq.sorted shouldBe Seq("app.Orders", "app.Wiring", "base.Clock", "base.Ids")
+  }
+
   "a package cycle" should "be a strongly connected component, with every edge inside it" in {
     val cycles = Coupling.cycles(graph)
     cycles.map(_.packages) shouldBe Seq(Seq("models", "services.items"))

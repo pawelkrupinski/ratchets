@@ -817,6 +817,12 @@ kind; `--advice` replaces the advice in the first line. The vacuity floor is `--
 found) or an unreadable range or baseline is "could not check", exit `--unreadable-exit` (default 2), with the reason on stderr.
 
 ## Changelog
+### v0.67.1
+
+- `CouplingReport` is several times faster on a large consumer (4,400 sources, 217 exemption rows: 125 s -> 26 s), its
+  outputs byte for byte the same: an exemption's pattern is compiled once a row instead of at every question, and
+  `Coupling.packages` asks whether a class is a root once a class instead of twice an edge.
+
 ### v0.67.0
 
 - Partial calls are confirmed against the typed TASTy: a source `.get` row stands only where the compiler shows a `get`
