@@ -1,5 +1,6 @@
 package ratchets.quality
 
+import ratchets.Parallel
 import ratchets.config.TsvRows
 
 import java.nio.file.{FileSystems, Paths}
@@ -84,7 +85,7 @@ object SourceRules {
   def of(trees: Map[String, Tree], adapters: Adapters = Adapters.None): Map[String, Map[String, Seq[Safety.Finding]]] =
     Rules.map { rule =>
       val read = if (rule.outsideAdapters) trees.filterNot((path, _) => adapters.isAdapter(path)) else trees
-      rule.kind -> read.toSeq.map((path, tree) => path -> rule.find(tree).sortBy(_.line)).filter(_._2.nonEmpty).toMap
+      rule.kind -> Parallel.map(read.toSeq)((path, tree) => path -> rule.find(tree).sortBy(_.line)).filter(_._2.nonEmpty).toMap
     }.toMap
 
   /** The vacuity floor's count, then each kind's limit and its sources' counts. */

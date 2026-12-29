@@ -817,6 +817,13 @@ kind; `--advice` replaces the advice in the first line. The vacuity floor is `--
 found) or an unreadable range or baseline is "could not check", exit `--unreadable-exit` (default 2), with the reason on stderr.
 
 ## Changelog
+### v0.67.2
+
+- The measures are about twice as fast on a large consumer (2,300 production sources, 18 cores), every output byte for byte
+  the same: `EffectSites` 17 s -> 7 s, `QualityReport` 32 s -> 13 s, `CouplingReport` 23 s -> 13 s. Class files, the
+  source rules and the compiled code of the modules are read side by side, and the operand reader no longer walks a list
+  for each instruction. `QualityReport` and `CouplingReport` use more cores, and up to the heap they are given.
+
 ### v0.67.1
 
 - `CouplingReport` is several times faster on a large consumer (4,400 sources, 217 exemption rows: 125 s -> 26 s), its

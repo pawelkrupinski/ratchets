@@ -1,5 +1,7 @@
 package ratchets.quality
 
+import ratchets.Parallel
+
 import scala.meta.*
 import scala.meta.classifiers.XtensionClassifiable
 import scala.meta.inputs.Input
@@ -63,14 +65,12 @@ object ValueClassLambdas {
   def of(sources: Seq[(String, String)]): Result = {
     val trees = parse(sources)
     val declarations = declared(trees.map(_._2))
-    val hits = trees.flatMap { (path, tree) =>
-      new Reading(path, declarations).visit(tree, Map.empty)
-    }
+    val hits = Parallel.map(trees)((path, tree) => new Reading(path, declarations).visit(tree, Map.empty)).flatten
     Result(hits.sortBy(h => (h.path, h.line)), declarations, trees.size)
   }
 
   private def parse(sources: Seq[(String, String)]): Seq[(String, Source)] = {
-    val parsed = sources.map((path, text) => (path, Parse.parseSource(Input.VirtualFile(path, text), dialects.Scala3)))
+    val parsed = Parallel.map(sources)((path, text) => (path, Parse.parseSource(Input.VirtualFile(path, text), dialects.Scala3)))
     val errors = parsed.collect { case (path, error: Parsed.Error) =>
       s"$path:${error.pos.startLine + 1}: ${error.message}"
     }
