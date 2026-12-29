@@ -150,13 +150,16 @@ class MeasureMainsSpec extends AnyFlatSpec with Matchers {
     text(table) should not be empty
   }
 
+  /** The measure rules naming the controllers fixture's controller type and its two route interpreters. */
+  private def controllerRules(p: Project): Path = put(
+    p.root.resolve("measure-rules.tsv"),
+    s"controller-type\t$Controllers.Controller\tthe type every controller extends, as the table says",
+    s"route-interpreter\t$Controllers.Routes\tthe interpreter every secured route is built through",
+    s"no-auth-route-interpreter\t$Controllers.OpenRoutes\tthe interpreter every open route is built through")
+
   "the exemption slack report of a repository with controllers" should "require the seams of the route interpreters and read their class files" in {
     val p = project(Controllers)
-    val rules = put(
-      p.root.resolve("measure-rules.tsv"),
-      s"controller-type\t$Controllers.Controller\tthe type every controller extends, as the table says",
-      s"route-interpreter\t$Controllers.Routes\tthe interpreter every secured route is built through",
-      s"no-auth-route-interpreter\t$Controllers.OpenRoutes\tthe interpreter every open route is built through")
+    val rules = controllerRules(p)
     val baseline = put(p.root.resolve("baseline.tsv"), s"fanout\t$Controllers.Orders\t9", s"fanout\t$Controllers.Idle\t9")
     val out = p.root.resolve("slack.md")
     val capture = p.root.resolve("capture")
@@ -174,11 +177,7 @@ class MeasureMainsSpec extends AnyFlatSpec with Matchers {
     val p = project(Controllers)
     val table = p.exports.resolve("app.tsv")
     Files.write(table, Files.readAllLines(table).asScala.filterNot(l => (l.startsWith("product\t") || l.startsWith("binary\t")) && l.contains("Idle")).mkString("", "\n", "\n").getBytes(StandardCharsets.UTF_8))
-    val rules = put(
-      p.root.resolve("measure-rules.tsv"),
-      s"controller-type\t$Controllers.Controller\tthe type every controller extends, as the table says",
-      s"route-interpreter\t$Controllers.Routes\tthe interpreter every secured route is built through",
-      s"no-auth-route-interpreter\t$Controllers.OpenRoutes\tthe interpreter every open route is built through")
+    val rules = controllerRules(p)
     val baseline = put(p.root.resolve("baseline.tsv"), s"fanout\t$Controllers.Orders\t9")
     val out = p.root.resolve("slack.md")
     ExemptionSlackReport.main((couplingArguments(p, Nil) ++ Seq("--measure-rules", rules.toString, "--baseline", baseline.toString, out.toString)).toArray)
