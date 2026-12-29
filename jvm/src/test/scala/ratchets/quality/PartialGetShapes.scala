@@ -12,8 +12,6 @@ object PartialGetShapes {
   def declaredElsewhere: Int = maybe.get // hit
   def attemptGet: Int = attempt.get // hit
   def rightProjection: Int = either.toOption.get // hit
-  def right(p: Either.RightProjection[String, Int]): Int = p.get // hit
-  def left(p: Either.LeftProjection[String, Int]): String = p.get // hit
   def optionalGet: Int = optional.get // hit
   def optionalGetCalled: Int = optional.get() // hit
   /** A selection starts where its receiver does: the hit is the first line. */

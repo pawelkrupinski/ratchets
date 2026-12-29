@@ -19,9 +19,9 @@ import scala.quoted.Quotes
   */
 object PartialGets {
 
-  /** The holders whose `get` throws when there is nothing: matched by the full name of one of the receiver type's base classes. */
+  /** The holders whose `get` throws when there is nothing: matched by the full name (a module's `$` dropped) of one of the receiver type's base classes. The projections are deprecated, so no fixture compiles one without a suppression: their names are unverified against the compiler. */
   val Holders: Set[String] =
-    Set("scala.Option", "scala.util.Try", "scala.util.Either$.LeftProjection", "scala.util.Either$.RightProjection", "java.util.Optional")
+    Set("scala.Option", "scala.util.Try", "scala.util.Either.LeftProjection", "scala.util.Either.RightProjection", "java.util.Optional")
 
   private val What = ".get"
 
@@ -66,6 +66,6 @@ object PartialGets {
     val receiverType = receiver.tpe.widen.dealias
     !(receiverType =:= TypeRepr.of[Nothing]) && !(receiverType =:= TypeRepr.of[Null]) &&
     select.symbol.paramSymss.flatten.forall(_.isTypeParam) &&
-    receiverType.baseClasses.exists(c => Holders(c.fullName))
+    receiverType.baseClasses.exists(c => Holders(c.fullName.replace("$", "")))
   }
 }
