@@ -817,6 +817,13 @@ kind; `--advice` replaces the advice in the first line. The vacuity floor is `--
 found) or an unreadable range or baseline is "could not check", exit `--unreadable-exit` (default 2), with the reason on stderr.
 
 ## Changelog
+### v0.67.0
+
+- Partial calls are confirmed against the typed TASTy: a source `.get` row stands only where the compiler shows a `get`
+  with no term parameters on an `Option` / `Some`, `Try`, an `Either` projection or `java.util.Optional` (aliases and
+  subtypes included). An eta-expanded method named `get` passed as a function (`new X(cache.get)`) is no longer a row. A
+  source without TASTy keeps its rows. Rows only ever fall.
+
 ### v0.66.0
 
 - The library's own JVM code has no uncovered statement left (33 -> 0, `bin/measure-coverage`): tests for the measures'
