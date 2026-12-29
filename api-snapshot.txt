@@ -813,6 +813,14 @@ jvm ratchets.quality.OptionalBooleans.rows(hits: Seq[Hit]): Seq[String]
 jvm ratchets.quality.PartialCalls object
 jvm ratchets.quality.PartialCalls.declaredNames(trees: Seq[Tree]): Set[String]
 jvm ratchets.quality.PartialCalls.of(tree: Tree, declared: Set[String], rules: MeasureRules): Seq[Safety.Finding]
+jvm ratchets.quality.PartialGets object
+jvm ratchets.quality.PartialGets.Empty: Reading
+jvm ratchets.quality.PartialGets.Holders: Set[String]
+jvm ratchets.quality.PartialGets.Reading case class
+jvm ratchets.quality.PartialGets.Reading.++(other: Reading): Reading
+jvm ratchets.quality.PartialGets.Reading.<init>(sources: Set[String], hits: Set[(String, Int)])
+jvm ratchets.quality.PartialGets.Reading.confirms(path: String, line: Int): Boolean
+jvm ratchets.quality.PartialGets.Reading.filter(findings: Map[String, Seq[Safety.Finding]]): Map[String, Seq[Safety.Finding]]
 jvm ratchets.quality.PointMarkers object
 jvm ratchets.quality.PointMarkers.Finding case class
 jvm ratchets.quality.PointMarkers.Finding.<init>(path: String, line: Int, rule: Rule)
