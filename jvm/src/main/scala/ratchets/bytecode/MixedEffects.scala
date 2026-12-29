@@ -248,10 +248,8 @@ object MixedEffects {
       io: String => Boolean,
       constructing: Option[Set[String]] = None): Map[String, String] = {
     // read for construction, an adapter's constructor is its own (it may build its resource): no IO of its builder's
-    val opaque: String => Boolean = constructing match {
-      case Some(adapters) => target => target.endsWith("#<init>") && adapters(topOf(target.takeWhile(_ != '#')))
-      case None           => _ => false
-    }
+    def opaque(target: String): Boolean =
+      target.endsWith("#<init>") && constructing.exists(adapters => adapters(topOf(target.takeWhile(_ != '#'))))
     val reach = scala.collection.mutable.Map.empty[String, String]
     calls.foreach { case (m, cs) => cs.find(io).foreach(call => reach(m) = call) }
     // each call's production targets, once
@@ -340,25 +338,18 @@ object MixedEffects {
     first.substring(first.indexOf('#') + 1).stripSuffix("()")
   }
 
-  /** `judge`, each call judged once (the same few calls are made from thousands of methods). For one thread. */
-  private def judgedOnce(judge: String => Boolean): String => Boolean = {
-    val judged = scala.collection.mutable.HashMap.empty[String, Boolean]
-    call => judged.getOrElseUpdate(call, judge(call))
-  }
-
   /** Every effect site outside the adapters and the composition roots, by path and line (one a line and called name).
     */
   def sites(sources: Seq[Source], rules: Rules): Seq[Site] = {
     val index = new EffectIndex(sources, rules)
     val calls = callsByMethod(index, None)
-    val isIo = judgedOnce(rules.judge.isIo)
-    val reach = reaching(index, calls, isIo)
+    val reach = reaching(index, calls, index.isIo)
     val shaped = shapedAdapters(sources, rules)
     val adapters = skippedTypes(sources, rules.isAdapter) ++ shaped
     // the methods reaching IO other than the clock: an adapter method among them stamps its OWN operation
-    val reachesOther = reaching(index, calls, c => (isIo(c) || rules.judge.runsDynamicQuery(c)) && !isClockCall(c))
+    val reachesOther = reaching(index, calls, c => (index.isIo(c) || rules.judge.runsDynamicQuery(c)) && !isClockCall(c))
     def how(owner: String, m: ClassReferences.Method, call: String, line: Int): Option[String] =
-      reachesVia(index, reach, isIo, _ => true)(CallSite(owner, m, call, line))
+      reachesVia(index, reach, index.isIo, _ => true)(CallSite(owner, m, call, line))
     val pathOf = sources.flatMap(s => s.classes.map(_.name -> s.path)).toMap
     val found = for {
       (s, c) <- JudgedClasses.of(sources, rules, shaped)

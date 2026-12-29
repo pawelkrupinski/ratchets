@@ -1,6 +1,7 @@
 package ratchets.quality
 
-import ratchets.Parallel
+import ratchets.config.Parallel
+
 import java.nio.charset.StandardCharsets
 import java.nio.file.Paths
 import java.security.MessageDigest

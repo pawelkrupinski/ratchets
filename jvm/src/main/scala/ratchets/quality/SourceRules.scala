@@ -1,7 +1,6 @@
 package ratchets.quality
 
-import ratchets.Parallel
-import ratchets.config.TsvRows
+import ratchets.config.{Parallel, TsvRows}
 
 import java.nio.file.{FileSystems, Paths}
 

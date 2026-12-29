@@ -1,4 +1,4 @@
-package ratchets
+package ratchets.config
 
 import java.util.concurrent.{CountDownLatch, TimeUnit}
 
@@ -8,7 +8,7 @@ class ParallelTest extends AnyFunSuite {
 
   test("the results keep the elements' order, whichever ends first") {
     val lastEnded = new CountDownLatch(1)
-    val results = Parallel.map(Seq(1, 2), threads = 2) { n =>
+    val results = Parallel.map(Seq(1, 2)) { n =>
       if (n == 1) assert(lastEnded.await(30, TimeUnit.SECONDS), "the second element never ran beside the first")
       else lastEnded.countDown()
       n * 10

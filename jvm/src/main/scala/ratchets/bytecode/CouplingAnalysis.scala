@@ -1,8 +1,7 @@
 package ratchets.bytecode
 
 import java.nio.file.{Files, Path, Paths}
-import ratchets.Parallel
-import ratchets.config.MeasureRules
+import ratchets.config.{MeasureRules, Parallel}
 
 /** The production class graph (`Coupling.Graph`) read from the modules' Compile analyses -- Zinc's
   * own record, as the build's `ratchetsExport` writes it ([[ExportedModule]]): each module's classes of the sources under its `<module>/src/main/` (generated sources are left out),

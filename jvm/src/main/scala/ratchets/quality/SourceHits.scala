@@ -1,6 +1,6 @@
 package ratchets.quality
 
-import ratchets.Parallel
+import ratchets.config.Parallel
 
 import scala.meta.Tree
 

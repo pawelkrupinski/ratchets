@@ -1,7 +1,6 @@
 package ratchets.quality
 
-import ratchets.Parallel
-import ratchets.config.{Knowledge, MeasureRules}
+import ratchets.config.{Knowledge, MeasureRules, Parallel}
 import ratchets.quality.Families.{CloneTokens, Health, deduplicated, families, health}
 import ratchets.quality.FamilyTypes.{Source, TypeDef, read, typesOf}
 import java.nio.file.Path

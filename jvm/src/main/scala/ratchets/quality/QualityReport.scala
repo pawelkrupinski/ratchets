@@ -1,7 +1,6 @@
 package ratchets.quality
 
-import ratchets.Parallel
-import ratchets.config.{MeasureRules, ParametersRule}
+import ratchets.config.{MeasureRules, Parallel, ParametersRule}
 
 import java.nio.charset.StandardCharsets
 import java.nio.file.{Files, Path, Paths}
@@ -176,7 +175,7 @@ object QualityReport {
     val pool = Executors.newSingleThreadExecutor()
     val started = pool.submit(() => work)
     pool.shutdown()
-    () => Parallel.resultOf(started.get())
+    () => started.get()
   }
 
   /** One run's measurements, each read once, in the order the report depends on them (the quality rows read the effect
