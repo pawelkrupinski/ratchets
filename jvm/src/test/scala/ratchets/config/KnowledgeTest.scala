@@ -132,4 +132,14 @@ class KnowledgeTest extends AnyWordSpec with Matchers {
       Knowledge.parse("probe", Seq("json-parse\tJson.parse")).json.parses shouldBe Set("Json" -> "parse")
     }
   }
+
+  "a knowledge built without json names" should {
+    "hold none" in {
+      val none = Seq.empty[String]
+      val built = Knowledge(
+        Seq("jdk"), none, none, none, none, none, Seq.empty, none, none, none,
+        Knowledge.SqlNames(Set.empty, Set.empty), Knowledge.EndpointNames(Set.empty, none, Set.empty), Set.empty, Set.empty)
+      built.json.parses shouldBe empty
+    }
+  }
 }

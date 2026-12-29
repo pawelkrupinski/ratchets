@@ -175,4 +175,11 @@ class DataCouplingSpec extends AnyFlatSpec with Matchers {
     rows(m, exempt("package", "app")).filter(_.startsWith("collaborator-distance\tapp\t")) shouldBe empty
     rows(m, exempt("collaborator-distance", "app")).filter(_.startsWith("collaborator-distance\tapp\t")) shouldBe empty
   }
+
+  "a data type with logic, judged without an infrastructure set" should "be reasoned as one, the logic over the cut" in {
+    val heavy = WrittenCode.Logic(DataCoupling.MethodCut + 1, 0)
+    val light = WrittenCode.Logic(DataCoupling.MethodCut, DataCoupling.DecisionCut)
+    DataCoupling.withLogic(Map("app.Old" -> "kept"), Map("app.Heavy" -> heavy, "app.Light" -> light)) shouldBe
+      Map("app.Old" -> "kept", "app.Heavy" -> s"data type with logic: ${DataCoupling.MethodCut + 1} deciding methods, 0 decisions")
+  }
 }

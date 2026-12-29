@@ -110,6 +110,10 @@ class ControllerSeamsSpec extends AnyWordSpec with Matchers {
       required.keySet shouldBe Set("p.Contracts", "p.AuthTarget", "p.RoutesTarget")
     }
 
+    "make no contract by default, whatever the route methods take" in {
+      ControllerSeams.required(withData, targetOf, Set("p.Contracts")).keySet shouldBe Set("p.AuthTarget", "p.RoutesTarget")
+    }
+
     "make no contract of a target handing out only library types" in {
       val required =
         ControllerSeams.required(withData, targetOf, Set("p.Contracts"), (_, binary) => binary.startsWith("scala."))

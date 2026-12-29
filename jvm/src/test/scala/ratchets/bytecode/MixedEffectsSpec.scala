@@ -141,7 +141,7 @@ class MixedEffectsSpec extends AnyWordSpec with Matchers {
 
   "an effect site" should {
     "be every call reaching IO outside an adapter, and no other line" in {
-      marked should have size 32
+      marked should have size 33
       sites.map(_.line).toSet shouldBe marked.values.toSet
       at("port").map(_.reaches) shouldBe
         Seq(s"$fixture.repo.ClockStamps#now -> java.time.Clock#instant()")
@@ -200,6 +200,10 @@ class MixedEffectsSpec extends AnyWordSpec with Matchers {
       operands("vendor counterparties") should include("Role$Controls$.MODULE$")
       operands("vendor wallets first") shouldBe operands("vendor wallets second")
       operands("vendor wallets first") shouldBe operands("vendor wallets")
+    }
+
+    "name the operands before an argument read from a field of a call's result, whose receiver it cannot resolve" in {
+      at("via field").map(_.operands).head should (startWith("L:this.gateway,") and include("Role$Wallets$.MODULE$"))
     }
 
     "keep the operands before a varargs array a call builds in place: a map of pairs as its last argument" in {

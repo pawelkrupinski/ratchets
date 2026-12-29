@@ -94,6 +94,12 @@ final class Keyed(screenings: Screenings, gateway: Gateway) {
   }
 }
 
+/** A call whose argument is made from a public field of a call's result (the parse cannot resolve the receiver). */
+final class Chained(gateway: Gateway) {
+  private def bounds(): java.awt.Dimension = new java.awt.Dimension(2, 3)
+  def viaField(): Int = gateway.get(Role.Wallets, String.valueOf(bounds().width)).size // site: via field
+}
+
 /** A pure decision: no site. */
 object Decide {
   def pick(a: Int): Int = if (a > 1) a else 0

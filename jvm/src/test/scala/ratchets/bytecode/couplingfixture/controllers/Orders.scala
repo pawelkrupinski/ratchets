@@ -7,11 +7,15 @@ trait Controller
 
 final class Auth
 // interfaces nothing implements here: collaborators by that alone
-trait Routes { def secure(auth: Auth): Int }
+final case class Stream(id: Int)
+trait Routes { def secure(auth: Auth): Int; def stream(auth: Auth, stream: Stream): Int }
 trait OpenRoutes { def size: Int }
 
-final class Orders(routes: Routes, open: OpenRoutes, auth: Auth) extends Controller {
-  def list(): Int = routes.secure(auth) + open.size
+// an interface nothing implements here, handing out the data type the route interpreter's methods take: the controller's endpoint contract
+trait Contracts { def stream(): Stream }
+
+final class Orders(routes: Routes, open: OpenRoutes, auth: Auth, contracts: Contracts) extends Controller {
+  def list(): Int = routes.secure(auth) + open.size + contracts.stream().id
 }
 
 final class Idle { def nothing: Int = 0 }

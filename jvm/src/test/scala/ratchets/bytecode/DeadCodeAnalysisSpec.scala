@@ -122,4 +122,23 @@ class DeadCodeAnalysisSpec extends AnyWordSpec with Matchers {
       model.usedNames shouldBe Map("a.A" -> Set("run", "stop"))
     }
   }
+
+  "the library methods of a jar's classes" should {
+    "be the names a class and its supertypes declare, and only its supertypes' for a class whose own members cannot be linked" in {
+      // the fixture's `Corpus` returns a `Fence`, a class this jar does not hold
+      val slack = "ratchets.bytecode.couplingfixture.slack"
+      val jar = Files.createTempFile("library", ".jar")
+      val out = new java.util.jar.JarOutputStream(Files.newOutputStream(jar))
+      try {
+        out.putNextEntry(new java.util.jar.JarEntry(s"${slack.replace('.', '/')}/Corpus.class"))
+        out.write(CouplingFixtures.compiledFiles(slack).collectFirst { case ("Corpus.class", bytes) => bytes }.get)
+        out.closeEntry()
+      } finally out.close()
+      val (methods, close) = DeadCodeAnalysis.libraryMethods(Seq(jar.toFile))
+      try {
+        methods(s"$slack.Corpus") should (contain("hashCode") and not contain "fenceOf")
+        methods(s"$slack.Absent") shouldBe empty
+      } finally close()
+    }
+  }
 }

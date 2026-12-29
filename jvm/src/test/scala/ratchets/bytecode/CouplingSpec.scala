@@ -1017,5 +1017,6 @@ class CouplingSpec extends AnyFlatSpec with Matchers {
     ClassReferences.Signatures.types("<T:Ljava/lang/Object;Lx:La/Bound;>(TT;Ljava/util/List<+La/Item;>;)TLx;") shouldBe
       Seq("java/lang/Object", "a/Bound", "java/util/List", "a/Item")
     ClassReferences.Signatures.types("La/Outer<TT;>.Inner<La/Arg;>;") shouldBe Seq("a/Outer", "a/Outer$Inner", "a/Arg")
+    ClassReferences.Signatures.types("La/Outer<TT;>.Inner;") shouldBe Seq("a/Outer", "a/Outer$Inner")
   }
 }

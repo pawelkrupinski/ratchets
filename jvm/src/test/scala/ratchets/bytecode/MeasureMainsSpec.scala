@@ -164,8 +164,25 @@ class MeasureMainsSpec extends AnyFlatSpec with Matchers {
     ExemptionSlackReport.main(args.toArray)
     text(out) should include("Required controller seams (never cut)")
     text(out) should include(s"`$Controllers.Routes`: held by 1 of 1 controllers")
+    text(out) should include(s"`$Controllers.Contracts`")
+    text(out) should include("endpoint contract: hands out `Stream`, which the route methods take")
     Files.isRegularFile(capture.resolve("EndpointInterpreter.tsv")) shouldBe true
     Files.isRegularFile(capture.resolve(s"$Controllers.Idle.tsv")) shouldBe true
+  }
+
+  it should "judge a controller beside a type of the sources whose class file was not read" in {
+    val p = project(Controllers)
+    val table = p.exports.resolve("app.tsv")
+    Files.write(table, Files.readAllLines(table).asScala.filterNot(l => (l.startsWith("product\t") || l.startsWith("binary\t")) && l.contains("Idle")).mkString("", "\n", "\n").getBytes(StandardCharsets.UTF_8))
+    val rules = put(
+      p.root.resolve("measure-rules.tsv"),
+      s"controller-type\t$Controllers.Controller\tthe type every controller extends, as the table says",
+      s"route-interpreter\t$Controllers.Routes\tthe interpreter every secured route is built through",
+      s"no-auth-route-interpreter\t$Controllers.OpenRoutes\tthe interpreter every open route is built through")
+    val baseline = put(p.root.resolve("baseline.tsv"), s"fanout\t$Controllers.Orders\t9")
+    val out = p.root.resolve("slack.md")
+    ExemptionSlackReport.main((couplingArguments(p, Nil) ++ Seq("--measure-rules", rules.toString, "--baseline", baseline.toString, out.toString)).toArray)
+    text(out) should include(s"`$Controllers.Routes`: held by 1 of 1 controllers")
   }
 
   "the exemption slack report" should "read the classes of every subject and write the capture of each" in {

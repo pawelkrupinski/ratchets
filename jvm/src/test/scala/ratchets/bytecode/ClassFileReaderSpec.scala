@@ -49,6 +49,12 @@ class ClassFileReaderSpec extends AnyWordSpec with Matchers {
       compiled.shape.methods.head.lambdaTypes should be(empty)
     }
 
+    "skip an instruction naming a constant the pool does not hold: index 0, or past its end" in {
+      // `ldc 0; pop; ldc 200; pop` before the return
+      val compiled = ClassReferences.read(loadingClass(Seq(0x12, 0, 0x57, 0x12, 200, 0x57)))
+      compiled.shape.methods.head.calls should contain("java.lang.Object#m")
+    }
+
     "be refused when the bytes are no class file" in {
       val refused = intercept[IllegalArgumentException](ClassReferences.read("not a class file".getBytes("UTF-8")))
       refused.getMessage shouldBe "not a class file"
@@ -58,7 +64,7 @@ class ClassFileReaderSpec extends AnyWordSpec with Matchers {
   /** A class `p.Gen` written byte by byte (no JDK's class-file API: the specs run on every JDK the library supports) whose
     * method `m()V` loads a method type, a method handle, a dynamic constant and calls an invokedynamic returning `int`.
     */
-  private def loadingClass(): Array[Byte] = {
+  private def loadingClass(trailing: Seq[Int] = Nil): Array[Byte] = {
     val bytes = new ByteArrayOutputStream
     val out = new DataOutputStream(bytes)
     def utf8(text: String): Unit = { out.writeByte(1); out.writeUTF(text) }
@@ -83,7 +89,7 @@ class ClassFileReaderSpec extends AnyWordSpec with Matchers {
     out.writeShort(0x21); out.writeShort(2); out.writeShort(4); out.writeShort(0); out.writeShort(0)
     out.writeShort(1) // one method
     out.writeShort(0x9); out.writeShort(5); out.writeShort(6); out.writeShort(1)
-    val code = Array[Int](0x12, 9, 0x57, 0x12, 12, 0x57, 0x12, 13, 0x57, 0xba, 0, 15, 0, 0, 0x57, 0xb1)
+    val code = Array[Int](0x12, 9, 0x57, 0x12, 12, 0x57, 0x12, 13, 0x57, 0xba, 0, 15, 0, 0, 0x57) ++ trailing :+ 0xb1
     out.writeShort(7); out.writeInt(12 + code.length); out.writeShort(1); out.writeShort(0)
     out.writeInt(code.length); code.foreach(out.writeByte(_)); out.writeShort(0); out.writeShort(0)
     out.writeShort(0) // no class attributes

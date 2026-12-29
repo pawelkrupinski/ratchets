@@ -104,6 +104,7 @@ class TypedIdsTest extends AnyWordSpec with Matchers {
         Set("Event")
       serialised("object O { val c = f(x)[Event]; val d: (Event, Int) = pair }") shouldBe
         Set.empty[String]
+      serialised("final class Event; object O { val c = deriveCodec[List[Event]] }") shouldBe Set.empty[String]
     }
 
     "count a qualified collection of ids and leave out a collection the type projection names" in {

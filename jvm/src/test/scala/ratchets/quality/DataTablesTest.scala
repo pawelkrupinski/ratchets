@@ -52,6 +52,10 @@ class DataTablesTest extends AnyFlatSpec with Matchers with LoneElement {
     verdict("  val table = Seq(Row(\"a\").record.note(Prefix, \"x\" + \"y\"))").isData shouldBe true
   }
 
+  "a value factory of a negated literal" should "be no data, naming the line of the negation, not the factory's" in {
+    verdict("  val table = Seq(\n    Duration.ofSeconds(\n      -(5)))").offence shouldBe Some(6)
+  }
+
   "a key naming a def, or no member" should "have no verdict" in {
     DataTables.of("A.scala", "object Rows { def table = Seq(1) }", Set("A.scala:Rows.table", "A.scala:Rows.gone")) shouldBe Nil
   }

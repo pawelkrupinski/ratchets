@@ -109,6 +109,15 @@ class FamilyReportTest extends AnyWordSpec with Matchers {
       branches.map(_.members) shouldBe Seq(6)
       FamilyReport.breakdown(health, 7) shouldBe empty
     }
+
+    "keep the methods past a limit of the members under the base, and no other" in {
+      val health = portFamily
+      val past = OverLimit("get", 4, "cyclomatic 12")
+      val under = health.family.members.head
+      val branches = FamilyReport.breakdown(health.copy(overLimit = Seq(under -> past, health.family.root -> past)), 5)
+      branches.flatMap(_.overLimit.map(_._1.name)) shouldBe Seq(under.name)
+      branches.flatMap(_.overLimit.map(_._2.what)) shouldBe Seq(past.what)
+    }
   }
 
   "the report of a family past the score limit" should {

@@ -462,6 +462,18 @@ class FamiliesTest extends AnyWordSpec with Matchers {
       health.clones should not be empty
       health.clones.flatMap(_.members).distinct should have size 4
     }
+    "still count where a member's two marked blocks each copy another's: the lines of both are kept" in {
+      val sizes =
+        """    email("subject").length should be > 3
+          |    email("subject").contains("Refund") shouldBe true
+          |    email("body").length should be > 40
+          |    email("body").contains("Dear client") shouldBe true
+          |    email("body").contains("Refund") shouldBe true
+          |""".stripMargin
+      val health = notificationFamily(production = false, _ => s"    thePoint {\n$emailChecks    }\n    thePoint {\n$sizes    }\n")
+      health.clones should not be empty
+      health.clones.flatMap(_.members).distinct should have size 4
+    }
     "still count a step written inside the marker, so it hides no copied code" in {
       val step =
         "    val parts = email.values.toList.filter(p => p.nonEmpty && p != \"..\").map(_.trim.toLowerCase(java.util.Locale.ROOT)).distinct.sorted.mkString(\"|\")\n"
@@ -524,6 +536,38 @@ class FamiliesTest extends AnyWordSpec with Matchers {
         "api/src/test/scala/BTest.scala" -> false,
         "common_test/src/main/scala/C.scala" -> false
       )
+    }
+  }
+
+  "a stub nested in a member of the family" should {
+    "be read as part of that member, never twice: no clone of its logic with itself" in {
+      val stub =
+        """  def get(url: String): String = {
+          |    val stub = new Fetch {
+          |      def get(inner: String): String =
+          |        if (inner.isEmpty) "empty" else if (inner.length > 3) inner.take(3) else inner match {
+          |          case "x" => "y"
+          |          case "z" => "w"
+          |          case other => other.reverse.toUpperCase.trim.toLowerCase.drop(1).take(2).padTo(3, 'a').mkString
+          |        }
+          |    }
+          |    stub.get(url)
+          |  }
+          |""".stripMargin
+      val health = fetchOf(
+        fetchSource,
+        production("m/src/main/scala/tools/Real.scala", member("Real", stub)),
+        production("m/src/main/scala/tools/Plain.scala", member("Plain", "  def get(url: String): String = url\n")))
+      health.members shouldBe 3
+      health.clones shouldBe empty
+    }
+  }
+
+  "a source scalameta cannot read" should {
+    "be left out of the families and named by its error" in {
+      val (healths, unread) = FamilyMeasure.measure(Seq(fetchSource), _.map(s => s -> Left("Bad.scala: no parse")))
+      healths shouldBe empty
+      unread shouldBe Seq("Bad.scala: no parse")
     }
   }
 }
