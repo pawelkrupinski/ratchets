@@ -9,7 +9,7 @@ scalaVersion := "3.10.1"
 val scalametaVersion = "4.17.4"
 val pmdVersion = "7.31.0"
 val scalatestVersion = "3.2.20"
-val scalaLoggingVersion = "3.9.6"
+val scalaLoggingVersion = "4.0.0"
 val circeVersion = "0.14.17"
 
 libraryDependencies ++= Seq(
