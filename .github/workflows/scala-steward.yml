@@ -1,0 +1,59 @@
+name: Scala Steward
+# Weekly dependency-bump PRs for the sbt build in jvm/ (see .scala-steward.conf). Steward pushes and opens PRs as the
+# "library bot" GitHub App (secrets LIBRARY_BOT_APP_ID + LIBRARY_BOT_APP_PRIVATE_KEY), so the PRs' own CI runs:
+# a PR opened with GITHUB_TOKEN starts no workflow.
+on:
+  schedule:
+    - cron: '0 6 * * 1'   # Monday 06:00 UTC
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  scala-steward:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/create-github-app-token@v3
+        id: app-token
+        with:
+          client-id: ${{ secrets.LIBRARY_BOT_APP_ID }}
+          private-key: ${{ secrets.LIBRARY_BOT_APP_PRIVATE_KEY }}
+      - uses: actions/checkout@v5
+        with:
+          ref: main
+      # the build's own JDK (ci.yaml's test job): Steward loads the sbt build
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: scala-steward-org/scala-steward-action@v2
+        with:
+          github-token: ${{ steps.app-token.outputs.token }}
+          author-name: Paweł Krupiński
+          author-email: pawel.krupinski@gmail.com
+  # A failed scheduled run becomes an issue; the next scheduled run that passes closes it.
+  report:
+    name: report (scheduled run)
+    needs: [scala-steward]
+    if: always() && !cancelled() && github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      FAILED: ${{ contains(needs.*.result, 'failure') }}
+      TITLE: Scala Steward scheduled run failed
+    steps:
+      - name: open or close the issue
+        run: |
+          set -euo pipefail
+          open=$(gh issue list -R "$GITHUB_REPOSITORY" --state open --search "\"$TITLE\" in:title" --json number --jq '.[0].number // empty')
+          if [ "$FAILED" = true ]; then
+            body="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+            if [ -n "$open" ]; then gh issue comment "$open" -R "$GITHUB_REPOSITORY" --body "Failed again: $body"
+            else gh issue create -R "$GITHUB_REPOSITORY" --title "$TITLE" --body "$body"; fi
+          elif [ -n "$open" ]; then
+            gh issue close "$open" -R "$GITHUB_REPOSITORY" --comment "A later scheduled run passed."
+          fi
