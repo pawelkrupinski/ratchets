@@ -2,6 +2,9 @@ version: 2
 # Every entry sets commit-message.prefix to empty so PR titles are always plain
 # "Bump x from a to b". Without it Dependabot copies the style of its own last
 # commit, so titles flipped between that and "build(deps):"/"build(deps-dev):".
+#
+# Every entry has cooldown default-days 14 (a dependency is at least 14 days old) and, weekly, one group, so it opens one PR a week.
+# Security updates ignore both. Scala (jvm/build.sbt) is outside Dependabot: it needs Scala Steward.
 updates:
   # Maintain dependencies for GitHub Actions
   - package-ecosystem: 'github-actions'
@@ -10,6 +13,12 @@ updates:
       interval: 'weekly'
     commit-message:
       prefix: ''
+    cooldown:
+      default-days: 14
+    groups:
+      github-actions:
+        patterns:
+          - '*'
 
   # The three npm projects the library ships: the JS quality measures, the vendored pyright and the web app.
   # They are not workspaces; each has its own manifest (node/*/package-lock.json, web/package.json).
@@ -19,15 +28,33 @@ updates:
       interval: 'weekly'
     commit-message:
       prefix: ''
+    cooldown:
+      default-days: 14
+    groups:
+      npm-js-quality:
+        patterns:
+          - '*'
   - package-ecosystem: 'npm'
     directory: '/node/pyright'
     schedule:
       interval: 'weekly'
     commit-message:
       prefix: ''
+    cooldown:
+      default-days: 14
+    groups:
+      npm-pyright:
+        patterns:
+          - '*'
   - package-ecosystem: 'npm'
     directory: '/web'
     schedule:
       interval: 'weekly'
     commit-message:
       prefix: ''
+    cooldown:
+      default-days: 14
+    groups:
+      npm-web:
+        patterns:
+          - '*'
