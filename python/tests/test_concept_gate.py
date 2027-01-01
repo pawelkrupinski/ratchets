@@ -240,5 +240,46 @@ class Verdicts(ConceptGate):
         self.assertEqual(2, code, out)
 
 
+SWIFT = """func load(_ id: String) throws -> Item {
+    let reply = try client.get(path: "items", id: id)
+    if reply.status != 200 { throw Failure.status(reply.status) }
+    let found = try decoder.decode(Item.self, from: reply.body)
+    return found
+}
+"""
+
+
+class MobileLanguages(ConceptGate):
+    def swift_registry(self, extra: str = "") -> str:
+        return REGISTRY + "setting\tconcept-languages\tpy swift\n" + extra
+
+    def test_swift_joining_is_frozen_then_a_renamed_copy_is_refused(self) -> None:
+        self.commit({"ratchets.tsv": self.swift_registry(), "src/a.py": OTHER, "src/c.py": OTHER.replace("total", "sum"),
+                     "ios/A.swift": SWIFT}, "files")
+        code, out = self.gate("update")
+        self.assertEqual(0, code, out)
+        self.assertIn("concepts-total\tswift\t0\n", self.baseline())
+        self.commit({BASELINE: self.baseline()}, "baseline")
+        self.commit({"ios/B.swift": SWIFT.replace("load", "fetch").replace("reply", "answer")}, "again")
+        code, out = self.gate("check")
+        self.assertEqual(1, code, out)
+        self.assertIn("concepts-total swift: 2, past its baseline 0", out)
+
+    def test_design_source_rows_narrow_the_files_held(self) -> None:
+        self.commit({"ratchets.tsv": self.swift_registry("design-source\tswift:prefix\tios/App/\n"), "src/a.py": OTHER,
+                     "src/b.py": OTHER, "ios/App/A.swift": SWIFT, "ios/Other/B.swift": SWIFT}, "files")
+        code, out = self.gate("rows")
+        self.assertEqual(0, code, out)
+        self.assertIn("concepts-total\tswift\t0\n", out)
+
+    def test_an_unshipped_swift_source_is_not_read(self) -> None:
+        # mobile_source_rules.is_production_source: a test target, test support, a file wholly inside `#if DEBUG`
+        self.commit({"ratchets.tsv": self.swift_registry(), "src/a.py": OTHER, "src/b.py": OTHER, "ios/App/A.swift": SWIFT,
+                     "ios/AppUITests/B.swift": SWIFT, "ios/KitTestSupport/C.swift": SWIFT,
+                     "ios/App/Hooks.swift": f"import Foundation\n#if DEBUG\n{SWIFT}#endif\n"}, "files")
+        code, out = self.gate("rows")
+        self.assertEqual(0, code, out)
+        self.assertIn("concepts-total\tswift\t0\n", out)
+
 if __name__ == "__main__":
     unittest.main()

@@ -72,7 +72,10 @@ read (the repository's own design baseline is empty); see the changelog.
   every `def` with a body and every `val` / `var` bound to a lambda, implicit and `using` parameters bound like any other, ZIO /
   Quill DSL calls kept as the global and member names they are, a call's type arguments, a `new`'s class and a type pattern's type
   kept as names, named arguments sorted, a for-comprehension not desugared into its `flatMap` chain, a class body's own statements
-  and the compiler's case-class members not read; the scaladoc of `ConceptUnits` holds every rule). `concept_groups` pairs two units of one shape (a function
+  and the compiler's case-class members not read; the scaladoc of `ConceptUnits` holds every rule; `concept_swift` and
+  `concept_kotlin` over the library's own reader (`concept_mobile_lex`, no dependency) for every `func` / `fun`, initialiser,
+  accessor and computed property with a body, closures part of their holder, SwiftUI views and `@Composable` trees included:
+  the body's tokens in order, not a syntax tree, so the operands of `==` are not ordered; `concept_mobile` holds every rule). `concept_groups` pairs two units of one shape (a function
   of calls alone, holding no decision, loop or computation, is compared with its literals kept: tables of calls match only
   with the same literals; inside any function, two or more consecutive bare calls of one receiver's one method -- `parser.add_argument(...)`
   rows -- are such a table and keep their literals' texts, so two mains adding other options do not match for their scaffold), two whose shapes are 85 % alike or more (difflib, no junk heuristic; candidates through a shared
@@ -98,7 +101,9 @@ read (the repository's own design baseline is empty); see the changelog.
   language named that reads no source (an empty or missing units file, roots holding nothing) is exit 2, never a fall to 0. A pair
   kept on purpose is a dated `concepts <file>` row of the
   `concept-exceptions` table (its `table` row `trailers=Duplication:concepts`): that file's members leave the total and are
-  held to the row's limit. Settings: `concept-languages` (`py`, `js`, `scala`;
+  held to the row's limit. Settings: `concept-languages` (`py`, `js`, `scala`, `swift`, `kotlin`, the last two over the
+  tracked files their `design-source` rows hold that ship, as the source rules tell (no test tree, `src/debug` or wholly `#if DEBUG`
+  file);
   default `py`: the held Python of `python-roots`), `concept-js-roots`, `concept-scala-units` (default
   `target/self/concept-units.json`: the file the consumer's quality task writes with `ratchets.quality.ConceptUnits --root .
   --out <it>`, as it runs the other JVM mains; the gate works out the production Scala itself, as every JVM measure does: each
@@ -852,6 +857,13 @@ kind; `--advice` replaces the advice in the first line. The vacuity floor is `--
 found) or an unreadable range or baseline is "could not check", exit `--unreadable-exit` (default 2), with the reason on stderr.
 
 ## Changelog
+### v0.70.0
+
+- `concept_gate` reads Swift and Kotlin: `concept-languages` takes `swift` and `kotlin`, over the files their `design-source` rows
+  hold that ship (`mobile_source_rules.is_production_source`), through the library's own reader (no dependency). SwiftUI views and
+  `@Composable` functions are read. Opt-in: a language joining is frozen at what `concept_gate update` measures; add its
+  `table-language` names and, for a floor, `concept-files-swift` / `concept-files-kotlin`. BREAKING: none.
+
 ### v0.69.0
 
 - JS/TS, Swift and Kotlin get the Scala safety rules: `swallowed-error`, `partial-call`, `string-id`, `boolean-parameter`,
