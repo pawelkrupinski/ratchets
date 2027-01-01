@@ -1,4 +1,5 @@
-// THE JS/TS SOURCE RULES, each a count per file (limit 0), read from the parsers facts.js uses:
+// THE JS/TS SOURCE RULES, each limit 0, read from the parsers facts.js uses (flag_rules.js and usage_rules.js hold the
+// others), each a count per file:
 //   swallowed-error  a `catch` clause, or a `.catch(handler)`, that neither uses the caught error, rethrows, logs, nor yields a
 //                    named failure (a name or a text saying fail, error, invalid, ...; `ok: false`). A comment excuses nothing.
 //   partial-call     TS `x!` and `x as T` / `<T>x` (not `as const`, not a widening `as unknown`); a chain of casts counts once.
@@ -8,6 +9,8 @@
 
 const { parse, parsedEach, walk } = require('./facts');
 const { svelteTree } = require('./svelte_parse');
+const { FlagRules } = require('./flag_rules');
+const { UsageRules, suppressions } = require('./usage_rules');
 
 const Failure = /fail|error|invalid|unavailable|unreadable|refused|broken|rejected|problem|incomplete|denied|unsupported|offline|unreachable|unchecked|unknown|could not|couldn't|cannot|can't/i;
 const LogMethods = /^(log|warn|error|info|debug|trace|report|captureException|captureMessage|recordError)$/;
@@ -132,8 +135,13 @@ const Rules = [
   ['swallowed-error', (node) => swallowed(node)],
   ['partial-call', (node, ancestors) => partial(node, ancestors[ancestors.length - 1])],
   ['string-id', stringId],
+  ...FlagRules,
+  ...UsageRules,
 ];
-const SourceKinds = Rules.map(([kind]) => kind);
+const SourceKinds = [...Rules.map(([kind]) => kind), 'suppress-warnings'];
+
+// What a rule found at one node: a single finding's text, or a list of findings (each maybe keyed below the file).
+const listed = (found) => (typeof found === 'string' ? [{ what: found }] : found || []);
 
 const childrenOf = (node) => {
   const out = [];
@@ -151,8 +159,7 @@ function findingsIn(file, tree) {
   const ancestors = [];
   const visit = (node) => {
     for (const [kind, rule] of Rules) {
-      const what = rule(node, ancestors, file);
-      if (what) found.push({ file, kind, line: node.loc.start.line, what });
+      for (const each of listed(rule(node, ancestors, file))) found.push({ file, kind, line: node.loc.start.line, ...each });
     }
     ancestors.push(node);
     for (const child of childrenOf(node)) visit(child);
@@ -166,7 +173,7 @@ function findingsIn(file, tree) {
 function sourceFindings(files, texts) {
   const treeOf = (file, parsers) => (file.endsWith('.svelte') ? svelteTree(texts.get(file)) : parse(file, texts.get(file), parsers));
   const { results, unparsed } = parsedEach(files, (file, parsers) => findingsIn(file, treeOf(file, parsers)));
-  return { findings: results.flat(), unparsed };
+  return { findings: [...results.flat(), ...files.flatMap((file) => suppressions(file, texts.get(file)))], unparsed };
 }
 
 module.exports = { sourceFindings, SourceKinds };

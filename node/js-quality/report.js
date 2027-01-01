@@ -307,10 +307,10 @@ const couplingRows = ({ coupling }, scoped) => [...(scoped ? scopedCouplingRows(
 
 // The rows a ratchet freezes, `kind<TAB>key<TAB>value`: the limits, then every item over one. A key naming several files
 // joins them with `|`: a clone group's files, a cycle's members.
-// each source rule's count in each file holding any
+// each source rule's count under each key holding any: the file, or what the rule keys below it
 function findingRows(findings) {
   const counts = new Map();
-  for (const { kind, file } of findings) counts.set(`${kind}\t${file}`, (counts.get(`${kind}\t${file}`) || 0) + 1);
+  for (const { kind, file, key = file } of findings) counts.set(`${kind}\t${key}`, (counts.get(`${kind}\t${key}`) || 0) + 1);
   return [...counts].sort(([a], [b]) => a.localeCompare(b)).map(([row, count]) => [row, count]);
 }
 

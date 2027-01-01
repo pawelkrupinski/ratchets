@@ -569,17 +569,33 @@ argument to lose. A consumer that already runs
 `quality_ratchet` gets the kind with the bump: its first `update` records the `limit` row and today's rows, which only fall (no trailer, no
 introduction: as for every JVM quality kind, a baseline holding no `limit` row of it opts in with the change that adds one).
 
-### The JS/TS, Swift and Kotlin source rules (`swallowed-error`, `partial-call`, `string-id`, `parameters`)
+### The JS/TS, Swift and Kotlin source rules
 
-Rows of each language's quality baseline (`js_quality`: `node/js-quality/source_rules.js`; `file_quality`: `mobile_source_rules.py`), each
-under no admitting trailer unless `quality-language-unadmitted` says otherwise: `swallowed-error`, `partial-call` and `string-id` one row
-`<kind> <file> <count>`, limit 0 (`Design:`); `parameters` one row per function, limit the design rules' `parameters` (`Complexity:`). The
-shapes and what is not counted are in the two modules' headers; the JS run writes `findings.tsv` (file, line, kind, what). A Swift or Kotlin `swallowed-error`
-catch is a catch-all (Kotlin: Exception, Throwable, RuntimeException, Error, or a sealed exception class of the measured
-sources), never a catch of one named expected case.
+Rows of each language's quality baseline (`js_quality`: `node/js-quality/source_rules.js`, `flag_rules.js`, `usage_rules.js`;
+`file_quality`: `mobile_source_rules.py`, `mobile_flag_rules.py`, `mobile_usage_rules.py`), each under no admitting trailer unless
+`quality-language-unadmitted` says otherwise, limit 0 and one row `<kind> <file> <count>` (`Design:`) but where said. The modules' headers
+give every shape and what is not counted; the JS run writes `findings.tsv` (file, line, kind, what).
 
-In Swift and Kotlin these kinds hold production sources alone: no test source set, directory or file, no `src/debug/`,
-no Swift file wholly inside `#if DEBUG`; the older kinds hold those too.
+| kind | JS/TS | Kotlin | Swift | sources |
+|---|---|---|---|---|
+| `swallowed-error` | yes | yes | yes | production |
+| `partial-call` | yes | yes | yes | production |
+| `string-id` | yes | yes | yes | production |
+| `boolean-parameter` (row per function) | yes | yes | yes | production |
+| `default-boolean` | yes | yes | yes | production |
+| `magic-duration` | yes | yes | yes | production |
+| `suppress-warnings` | yes | yes | yes | main and test |
+| `loop-query` (an `await` per element) | yes | no | no | production |
+| `hand-json` | yes | yes | no | production |
+
+Sources: JS/TS holds the areas file's production areas. A Swift or Kotlin source is no production one when its path is a
+test's (a `src/*test*/` source set, a `...Tests/` or `...TestSupport/` directory, `*Tests.swift`, `*Test.kt`) or debug-only (the
+`src/debug/` source set; a Swift file whose whole code, comments and imports aside, is one `#if DEBUG` block with no `#else`).
+`parameters` too holds production alone; the older kinds (cognitive, lines, copies) hold every source as before.
+
+`parameters` is one row per function, limit the design rules' `parameters` (`Complexity:`). A Swift or Kotlin `swallowed-error` catch is a
+catch-all (Kotlin: Exception, Throwable, RuntimeException, Error, or a sealed exception class of the measured sources), never a catch of
+one named expected case.
 
 A baseline recorded before these kinds holds no `limit` row of them: `check` says it does not hold them yet and passes; the consumer's
 `update` writes the limit rows and today's rows (no trailer), which then only fall. Once opted in, a push dropping a kind's limit row is

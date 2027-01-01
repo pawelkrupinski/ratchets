@@ -47,7 +47,8 @@ HEADER = """# THE @LANGUAGE@ QUALITY BASELINE (python3 -m ratchets.file_quality 
 #   copies <file>|<file>... (clone groups spanning exactly them), clone-tokens  Duplication:
 # A row may only fall (update records it, no trailer); @ADMISSION@@KEPT@"""
 FUNCTION_KINDS = ("cognitive / cyclomatic / parameters <file>:<function>[#n]  Complexity:; method-lines <file>:<function>[#n], file-lines <file>  Length:;"
-                  " swallowed-error / partial-call / string-id <file>  Design:")
+                  " boolean-parameter <file>:<function>, and per <file>: swallowed-error / partial-call / string-id / default-boolean /"
+                  " magic-duration / suppress-warnings / hand-json  Design:")
 FILE_KINDS = "file-lines <file>                                                           Length:"
 HINT = "Split the function or file, extract the clone@KEPT@; @ADMISSION@."
 KEPT_MOBILE = " or keep a mobile key as a dated, specific row of the quality exceptions table"  # a mobile language's @KEPT@
@@ -101,9 +102,15 @@ def unadmitted_of(registry: config.Config, kinds: Tuple[str, ...]) -> Tuple[str,
     return kinds if value == "all" else registry.unadmitted("quality-language-unadmitted", kinds)
 
 
+def trailers_of(language: str) -> Dict[str, Tuple[str, ...]]:
+    """A mobile language's kinds under their trailers: of the source-rule kinds, those it holds."""
+    absent = set(source_kinds.ALL) - set(source_kinds.HELD[language])
+    return {trailer: tuple(kind for kind in kinds if kind not in absent) for trailer, kinds in TRAILERS.items()}
+
+
 def spec_for(registry: config.Config, row: LanguageRow) -> baseline_ratchet.Spec:
     mobile = row.name in quality_languages.MOBILE
-    trailers = TRAILERS if mobile else DECLARATIVE_TRAILERS
+    trailers = trailers_of(row.name) if mobile else DECLARATIVE_TRAILERS
     kinds = tuple(kind for group in trailers.values() for kind in group)
     unadmitted = unadmitted_of(registry, kinds)
     admission = baseline_ratchet.admission_sentence(unadmitted, kinds)

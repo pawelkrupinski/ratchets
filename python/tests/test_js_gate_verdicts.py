@@ -36,6 +36,12 @@ limit\tparameters\t6
 limit\tswallowed-error\t0
 limit\tpartial-call\t0
 limit\tstring-id\t0
+limit\tboolean-parameter\t0
+limit\tdefault-boolean\t0
+limit\tmagic-duration\t0
+limit\tsuppress-warnings\t0
+limit\tloop-query\t0
+limit\thand-json\t0
 limit\tfamily\t20
 limit\tfamily-clones\t0
 limit\tfamily-concepts\t0

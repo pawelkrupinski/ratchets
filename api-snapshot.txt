@@ -1713,6 +1713,7 @@ py file_quality.scanned_of(registry: 'config.Config', row: 'LanguageRow', read: 
 py file_quality.selected(registry: 'config.Config', languages: 'str') -> 'List[LanguageRow]'
 py file_quality.sources_of(git: 'tool_git.Git', checkout: 'Checkout', row: 'LanguageRow') -> 'Dict[str, str]'
 py file_quality.spec_for(registry: 'config.Config', row: 'LanguageRow') -> 'baseline_ratchet.Spec'
+py file_quality.trailers_of(language: 'str') -> 'Dict[str, Tuple[str, ...]]'
 py file_quality.unadmitted_of(registry: 'config.Config', kinds: 'Tuple[str, ...]') -> 'Tuple[str, ...]'
 py floors.of_baseline(rows: 'Mapping[str, float]', baseline: 'str') -> 'Dict[str, float]'
 py floors.scanned_problems(floors: 'Mapping[str, float]', current: 'Rows') -> 'List[str]'
@@ -1885,14 +1886,20 @@ py mobile_facts.through_calls(language: 'str', text: 'str', scope: 'Dict[str, st
 py mobile_facts.top_level(types: 'Sequence[TypeDecl]') -> 'List[TypeDecl]'
 py mobile_facts.type_kinds(language: 'str', source: 'Source', t: 'TypeDecl', reach: 'Reach') -> 'FrozenSet[str]'
 py mobile_facts.types_of(language: 'str', code: 'str') -> 'List[TypeDecl]'
+py mobile_flag_rules.booleans(language: 'str', parameters: 'Sequence[str]') -> 'Iterator[Tuple[str, bool]]'
+py mobile_flag_rules.constructor_flags(code: 'str', types: 'Sequence[mobile_facts.TypeDecl]') -> 'Iterator[Tuple[str, Hit]]'
+py mobile_flag_rules.findings(language: 'str', code: 'str', functions: 'Sequence[mobile_facts.FunctionDecl]', types: 'Sequence[mobile_facts.TypeDecl]') -> 'Iterator[Tuple[str, Hit]]'
+py mobile_flag_rules.flags(language: 'str', at: 'int', key: 'str', parameters: 'Sequence[str]', switches: 'Set[str]') -> 'Iterator[Tuple[str, Hit]]'
+py mobile_flag_rules.function_flags(language: 'str', code: 'str', functions: 'Sequence[mobile_facts.FunctionDecl]') -> 'Iterator[Tuple[str, Hit]]'
+py mobile_flag_rules.magic_durations(language: 'str', code: 'str') -> 'Iterator[Tuple[str, Hit]]'
+py mobile_flag_rules.modifiers_before(code: 'str', at: 'int') -> 'str'
+py mobile_flag_rules.names_a_constant(code: 'str', m: "'re.Match[str]'") -> 'bool'
 py mobile_overloads.keyed(language: 'str', names: 'Sequence[str]', parameters: 'Sequence[Tuple[str, ...]]') -> 'List[str]'
 py mobile_overloads.label_of(language: 'str', parameter: 'str') -> 'str'
 py mobile_overloads.overload_keys(language: 'str', name: 'str', parameters: 'Sequence[Tuple[str, ...]]') -> 'List[str]'
 py mobile_overloads.parameters_of(code: 'str', end: 'int') -> 'Tuple[str, ...]'
 py mobile_overloads.type_of(parameter: 'str') -> 'str'
-py mobile_source_rules.Finding(tuple)
 py mobile_source_rules.Holder(tuple)
-py mobile_source_rules.Text(tuple)
 py mobile_source_rules.block_at(text: 'Text', brace: 'int') -> 'str'
 py mobile_source_rules.catch_all(language: 'str', head: 'str', families: 'FrozenSet[str]') -> 'bool'
 py mobile_source_rules.catches(language: 'str', text: 'Text', families: 'FrozenSet[str]') -> 'Iterator[Tuple[int, str]]'
@@ -1912,9 +1919,12 @@ py mobile_source_rules.partial_calls(language: 'str', text: 'Text') -> 'Iterator
 py mobile_source_rules.run_catchings(text: 'Text') -> 'Iterator[Tuple[int, str]]'
 py mobile_source_rules.string_ids(text: 'Text', functions: 'Sequence[mobile_facts.FunctionDecl]') -> 'Iterator[Tuple[int, str]]'
 py mobile_source_rules.swallowed(language: 'str', text: 'Text', families: 'FrozenSet[str]') -> 'Iterator[Tuple[int, str]]'
-py mobile_source_rules.text_of(text: 'str') -> 'Text'
 py mobile_source_rules.try_else(text: 'Text', at: 'int') -> 'str'
 py mobile_source_rules.wholly_debug(text: 'str') -> 'bool'
+py mobile_source_text.Finding(tuple)
+py mobile_source_text.Text(tuple)
+py mobile_source_text.text_of(text: 'str') -> 'Text'
+py mobile_usage_rules.findings(language: 'str', source: 'str', text: 'Text') -> 'Iterator[Tuple[str, Tuple[int, str, str]]]'
 py model.Choice()
 py model.DataType()
 py model.DispatchHead()

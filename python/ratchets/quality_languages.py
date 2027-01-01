@@ -184,9 +184,10 @@ def mobile_tokens(raw: Iterable[str], generated: Set[int]) -> List[clone_groups.
 
 
 def source_rule_rows(language: str, path: str, text: str, generated: Set[int], families: FrozenSet[str]) -> List[Row]:
-    """One mobile file's source-rule rows: each per-file kind's count, each function's parameters."""
-    counts = Counter(finding.kind for finding in mobile_source_rules.findings(language, text, generated, families))
-    rows: List[Row] = [(kind, path, count) for kind, count in sorted(counts.items())]
+    """One mobile file's source-rule rows: each kind's count (per file, or per function), each function's parameters."""
+    found = mobile_source_rules.findings(language, text, generated, families)
+    counts = Counter((f.kind, f"{path}:{f.key}" if f.key else path) for f in found)
+    rows: List[Row] = [(kind, key, count) for (kind, key), count in sorted(counts.items())]
     for key, count in mobile_source_rules.parameter_counts(language, text, generated):
         rows.append(("parameters", f"{path}:{key}", count))
     return rows
@@ -200,8 +201,10 @@ def mobile_rows(row: LanguageRow, lizard: Lizard, sources: Dict[str, str]) -> Li
     for path, text in sorted(sources.items()):
         out += function_rows(path, lizard.analyze(path, text))
         out.append(("file-lines", path, len(text.splitlines()) - len(generated[path])))
-        if mobile_source_rules.is_production_source(path, text):
-            out += source_rule_rows(row.name, path, text, generated[path], families)
+        found = source_rule_rows(row.name, path, text, generated[path], families)
+        # a test or debug source holds its suppressions alone, as Scala's test sources do
+        shipped = mobile_source_rules.is_production_source(path, text)
+        out += found if shipped else [r for r in found if r[0] == "suppress-warnings"]
     return out + clone_groups.copies_rows({path: mobile_tokens(lizard.tokens(path, text), generated[path])
                                            for path, text in sources.items()})
 
@@ -227,5 +230,5 @@ def declarative_rows(language: str, sources: Dict[str, str]) -> List[Row]:
 def limits_of(rules: Callable[[str], float], language: str) -> Dict[str, float]:
     """A file-level language's limits: its kinds, then `copies` at 0 and the clone-token floor."""
     kinds = ("cognitive", "cyclomatic", "method-lines", "file-lines") if language in MOBILE else ("file-lines",)
-    source = {**{kind: 0.0 for kind in source_kinds.PER_FILE}, "parameters": rules("parameters")} if language in MOBILE else {}
+    source = {**{kind: 0.0 for kind in source_kinds.HELD.get(language, ())}, "parameters": rules("parameters")} if language in MOBILE else {}
     return {**{kind: rules(kind) for kind in kinds}, "copies": 0, "clone-tokens": rules("clone-tokens"), **source}

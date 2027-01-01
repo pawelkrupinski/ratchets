@@ -53,7 +53,9 @@ def tally(findings: List[Dict[str, Any]], kind: str) -> Dict[str, int]:
 
 
 @unittest.skipUnless(shutil.which("node") and shutil.which("npm"), "node and npm are needed to run the rules")
-class SourceRulesTest(unittest.TestCase):
+class SourceRulesRun(unittest.TestCase):
+    """Running the rules over a scratch set of files."""
+
     def read(self, files: Dict[str, str]) -> Any:
         toolchain = Toolchain.here()
         command = tool_process.Command(["node", "-e", DRIVER, os.path.join(toolchain.sources, "source_rules.js"), json.dumps(files)], toolchain.node_env(toolchain.ensure()))
@@ -61,6 +63,8 @@ class SourceRulesTest(unittest.TestCase):
         self.assertEqual(0, done.code, done.stderr)
         return json.loads(done.stdout)
 
+
+class SourceRulesTest(SourceRulesRun):
     def test_each_counted_shape_counts_once(self) -> None:
         self.assertEqual(ONCE_EACH, {kind: self.counts(files, kind) for kind, files in COUNTED.items()})
 

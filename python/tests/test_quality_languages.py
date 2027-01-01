@@ -266,7 +266,8 @@ JS_REGISTRY = "\n".join([
     "quality-language\tjs\tareas=areas.tsv;baseline=quality/js.tsv;extra-rows=echo families", ""])
 LIMITS = ("limit\tcognitive\t10\nlimit\tcyclomatic\t10\nlimit\tinner-defs\t2\nlimit\tmethod-lines\t50\nlimit\tfile-lines\t500\n"
           "limit\tcopies\t0\nlimit\tclone-tokens\t50\nlimit\tcycle\t0\n"
-          "limit\tparameters\t6\nlimit\tswallowed-error\t0\nlimit\tpartial-call\t0\nlimit\tstring-id\t0\n")
+          "limit\tparameters\t6\nlimit\tswallowed-error\t0\nlimit\tpartial-call\t0\nlimit\tstring-id\t0\n"
+          + "".join(f"limit\t{kind}\t0\n" for kind in ("boolean-parameter", "default-boolean", "magic-duration", "suppress-warnings", "loop-query", "hand-json")))
 
 
 class JsGateFixture(ScratchRepositoryCase):

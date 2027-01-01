@@ -11,7 +11,8 @@ checkout: js_tools.py), the engine baseline_ratchet.py's. Each kind is held unde
   Duplication:  copies <file>|<file>... (the copies of every clone group spanning exactly those files), clone-tokens
   Coupling:     cycle <member>|<member>...  (fan-out and distance are design_check.py's; a scoped areas file holds them here:
                 fanout <file>, distance <directory>)
-  Design:       swallowed-error, partial-call, string-id <file>   (node/js-quality/source_rules.js)
+  Design:       boolean-parameter <file>:<function>; swallowed-error, partial-call, string-id, default-boolean, magic-duration,
+                suppress-warnings, loop-query, hand-json <file>   (node/js-quality/source_rules.js)
   Complexity:   parameters <file>:<function>[#n]
                 the source-rule kinds are held once the baseline has their `limit` row, which `update` writes
   (no trailer)  family <file>:<Root> and its smells: this library does not measure them; a consumer's `extra-rows` command may
@@ -61,7 +62,8 @@ HEADER = """# THE JS/TS QUALITY BASELINE (python3 -m ratchets.js_quality update 
 #   limit         each kind's limit: a key without a row stays at or below it
 #   @COMPLEXITY@   <file>:<function>[#n]                 Complexity:
 #   method-lines <file>:<function>[#n], file-lines <file>                       Length:
-#   swallowed-error / partial-call / string-id <file>                           Design:
+#   boolean-parameter <file>:<function>; swallowed-error / partial-call / string-id / default-boolean /
+#   magic-duration / suppress-warnings / loop-query / hand-json <file>          Design:
 #   copies <file>|<file>... (clone groups spanning exactly them), clone-tokens  Duplication:
 #   @COUPLING@                                                  Coupling:
 #   family <file>:<Root> and its family-clones / -concepts / -bypass / -over-limit / -drift smells (a consumer's extra rows):

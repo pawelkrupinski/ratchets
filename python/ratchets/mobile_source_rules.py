@@ -1,4 +1,4 @@
-"""THE SWIFT AND KOTLIN SOURCE RULES, pure, read from each file's text with comments and strings blanked (mobile_facts.code_of,
+"""THE SWIFT AND KOTLIN SOURCE RULES (mobile_flag_rules.py and mobile_usage_rules.py hold the others), pure, read from each file's text with comments and strings blanked (mobile_facts.code_of,
 positions kept). Each is a count per file (limit 0) but `parameters`, a function's explicit parameters:
 
   swallowed-error  a `catch` block, Swift's `try?`, Kotlin's `runCatching {}.getOrNull() / getOrDefault() / getOrElse {}`, that
@@ -22,28 +22,10 @@ import re
 from typing import FrozenSet, Iterable, Iterator, List, NamedTuple, Sequence, Set, Tuple
 
 from ratchets import mobile_facts
+from ratchets import mobile_flag_rules
 from ratchets import mobile_overloads
-
-
-class Finding(NamedTuple):
-    kind: str
-    line: int
-    what: str
-
-
-class Text(NamedTuple):
-    """One file twice, positions alike: `code` with comments, strings and imports blanked (for structure), `said` with the
-    comments alone blanked (for what a handler names, an interpolated error included)."""
-    code: str
-    said: str
-
-
-COMMENT_OR_STRING = re.compile(r'"""[\s\S]*?"""|"(?:\\.|[^"\\\n])*"|//[^\n]*|/\*[\s\S]*?\*/')
-
-
-def text_of(text: str) -> Text:
-    said = COMMENT_OR_STRING.sub(lambda m: m.group(0) if m.group(0).startswith('"') else re.sub(r"[^\n]", " ", m.group(0)), text)
-    return Text(mobile_facts.code_of(text), said)
+from ratchets import mobile_usage_rules
+from ratchets.mobile_source_text import Finding, Text, text_of
 
 
 # ---- swallowed errors ---------------------------------------------------------------------------------------------
@@ -286,12 +268,17 @@ def declared(language: str, code: str) -> List[mobile_facts.FunctionDecl]:
 
 
 def findings(language: str, source: str, generated: Set[int], families: FrozenSet[str] = frozenset()) -> List[Finding]:
-    """One file's findings of the per-file kinds, outside its `generated` lines, by line; `families`, the language's error family
+    """One file's findings of the source kinds, outside its `generated` lines, by line; `families`, the language's error family
     roots (`exception_families` over every measured file)."""
     text = text_of(source)
+    types = mobile_facts.types_of(language, text.code)
+    functions = mobile_facts.declared_functions(language, text.code, types)
     found = (("swallowed-error", swallowed(language, text, families)), ("partial-call", partial_calls(language, text)),
-             ("string-id", string_ids(text, declared(language, text.code))))
-    out = [Finding(kind, mobile_facts.line_of(text.code, at), what) for kind, hits in found for at, what in hits]
+             ("string-id", string_ids(text, functions)))
+    hits = [(kind, (at, what, "")) for kind, each in found for at, what in each]
+    hits += list(mobile_flag_rules.findings(language, text.code, functions, types))
+    hits += list(mobile_usage_rules.findings(language, source, text))
+    out = [Finding(kind, mobile_facts.line_of(text.code, at), what, key) for kind, (at, what, key) in hits]
     return sorted((f for f in out if f.line not in generated), key=lambda f: (f.line, f.kind))
 
 

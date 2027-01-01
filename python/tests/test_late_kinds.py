@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import unittest
 
+from ratchets import source_kinds
 from ratchets import quality_languages as ql
 from scratch_git import commit_all
 from test_quality_languages import LIMITS, SWIFT_ROW, InMemoryLizard, JsGateFixture, registry
@@ -33,7 +34,7 @@ class LateKindCase(JsGateFixture):
         self.record_as_before_text()
 
     def record_as_before_text(self) -> None:
-        new = ("swallowed-error", "partial-call", "string-id", "parameters")
+        new = source_kinds.LATE
         kept = [line for line in self.text("quality/js.tsv").splitlines(True) if not line.startswith(tuple(f"limit\t{kind}\t" for kind in new))]
         self.write("quality/js.tsv", "".join(kept))
 
