@@ -566,6 +566,22 @@ argument to lose. A consumer that already runs
 `quality_ratchet` gets the kind with the bump: its first `update` records the `limit` row and today's rows, which only fall (no trailer, no
 introduction: as for every JVM quality kind, a baseline holding no `limit` row of it opts in with the change that adds one).
 
+### The JS/TS, Swift and Kotlin source rules (`swallowed-error`, `partial-call`, `string-id`, `parameters`)
+
+Rows of each language's quality baseline (`js_quality`: `node/js-quality/source_rules.js`; `file_quality`: `mobile_source_rules.py`), each
+under no admitting trailer unless `quality-language-unadmitted` says otherwise: `swallowed-error`, `partial-call` and `string-id` one row
+`<kind> <file> <count>`, limit 0 (`Design:`); `parameters` one row per function, limit the design rules' `parameters` (`Complexity:`). The
+shapes and what is not counted are in the two modules' headers; the JS run writes `findings.tsv` (file, line, kind, what). A Swift or Kotlin `swallowed-error`
+catch is a catch-all (Kotlin: Exception, Throwable, RuntimeException, Error, or a sealed exception class of the measured
+sources), never a catch of one named expected case.
+
+In Swift and Kotlin these kinds hold production sources alone: no test source set, directory or file, no `src/debug/`,
+no Swift file wholly inside `#if DEBUG`; the older kinds hold those too.
+
+A baseline recorded before these kinds holds no `limit` row of them: `check` says it does not hold them yet and passes; the consumer's
+`update` writes the limit rows and today's rows (no trailer), which then only fall. Once opted in, a push dropping a kind's limit row is
+refused. An exception table that should keep such a key names the kinds under its `table` row's `trailers=`.
+
 ## Test support (`jvm/test-support/scala`)
 
 Two small ScalaTest helpers a consumer's specs share, in package `ratchets.testsupport`. They are not the measures: they sit outside

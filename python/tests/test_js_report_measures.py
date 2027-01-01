@@ -19,7 +19,7 @@ from node_report import make_repo, run_node_report
 
 NODE = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "node", "js-quality")
 LIMITS = {"cognitive": 10, "cyclomatic": 10, "innerDefs": 2, "lines": 50, "fileLines": 500, "fanOut": 9, "distance": 0.2,
-          "distanceMinModules": 8}
+          "distanceMinModules": 8, "parameters": 6}
 NODE_LOGIC = r'''
 const { cycles, globalEdges, measureCoupling } = require("./coupling");
 const { groupPairs } = require("./clones");
@@ -143,7 +143,8 @@ class EndToEndTest(unittest.TestCase):
         # a function over 50 lines, keyed by file and name (no line: an edit above never re-keys it), a later same-named one #2
         self.assertEqual("app/core/c.js:long\t57;app/feature/twins.js:twin\t57;app/feature/twins.js:twin#2\t57;",
                          re.sub(r"app.feature.twins.js:(one|two)\t[0-9]+;", "", report.row("method-lines")))
-        self.assertEqual("clone-tokens\t50;cognitive\t10;copies\t0;cycle\t0;cyclomatic\t10;file-lines\t500;inner-defs\t2;method-lines\t50;",
+        self.assertEqual("clone-tokens\t50;cognitive\t10;copies\t0;cycle\t0;cyclomatic\t10;file-lines\t500;inner-defs\t2;method-lines\t50;parameters\t6;"
+                         "partial-call\t0;string-id\t0;swallowed-error\t0;",
                          report.row("limit"))  # each limit a row
         self.assertEqual("app/core/big.js\t600;", report.row("file-lines"))
         # the one clone group (its files joined by |, its copies), the files importing alike none, the comment rule none

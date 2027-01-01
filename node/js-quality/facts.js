@@ -175,20 +175,26 @@ function parse(file, text, parsers, extra = {}) {
 // What the facts are read from: a script or module whole, a .svelte file's `<script>` blocks.
 const programOf = (file, text, parsers) => (file.endsWith('.svelte') ? scriptProgram(text) : parse(file, text, parsers));
 
-// Every file's facts (a file that does not parse is left out, and said in `unparsed`).
-function measureFacts(files, texts) {
+// `read` over each file with the ESLint parsers; a file that does not parse is left out, and said in `unparsed`.
+function parsedEach(files, read) {
   const parsers = { espree: require('espree'), typescript: require('@typescript-eslint/typescript-estree') };
-  const facts = [];
+  const results = [];
   const unparsed = [];
-  const known = new Set(files);
   for (const file of files) {
     try {
-      facts.push(factsOf(file, programOf(file, texts.get(file), parsers), known));
+      results.push(read(file, parsers));
     } catch (error) {
       unparsed.push({ file, why: String(error.message || error).split('\n')[0] });
     }
   }
-  return { facts, unparsed };
+  return { results, unparsed };
 }
 
-module.exports = { measureFacts, factsOf, effectOf, parse, walk, children, nodesIn, dotted };
+// Every file's facts.
+function measureFacts(files, texts) {
+  const known = new Set(files);
+  const { results, unparsed } = parsedEach(files, (file, parsers) => factsOf(file, programOf(file, texts.get(file), parsers), known));
+  return { facts: results, unparsed };
+}
+
+module.exports = { measureFacts, parsedEach, factsOf, effectOf, parse, walk, children, nodesIn, dotted };

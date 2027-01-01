@@ -1,8 +1,9 @@
 # THE JS/TS QUALITY BASELINE (python3 -m ratchets.js_quality update writes it; the gate holds every push touching production
 # JS/TS to it). Every production function, file, clone set and module cycle (the areas file's production areas) past a limit, frozen:
 #   limit         each kind's limit: a key without a row stays at or below it
-#   cognitive / cyclomatic / inner-defs   <file>:<function>[#n]                 Complexity:
+#   cognitive / cyclomatic / inner-defs / parameters   <file>:<function>[#n]                 Complexity:
 #   method-lines <file>:<function>[#n], file-lines <file>                       Length:
+#   swallowed-error / partial-call / string-id <file>                           Design:
 #   copies <file>|<file>... (clone groups spanning exactly them), clone-tokens  Duplication:
 #   cycle <member>|<member>...                                                  Coupling:
 #   family <file>:<Root> and its family-clones / -concepts / -bypass / -over-limit / -drift smells (a consumer's extra rows):
@@ -18,8 +19,26 @@ limit	family-drift	0
 limit	cognitive	10
 limit	cyclomatic	10
 limit	inner-defs	2
+limit	parameters	6
+limit	swallowed-error	0
+limit	partial-call	0
+limit	string-id	0
 limit	method-lines	50
 limit	file-lines	500
 limit	copies	0
 limit	clone-tokens	50
 limit	cycle	0
+parameters	node/js-quality/report.js:markdown	7
+parameters	web/src/monitor.ts:constructor	7
+swallowed-error	node/js-quality/facts.js	1
+swallowed-error	node/js-quality/report.js	1
+swallowed-error	web/src/cache.ts	1
+swallowed-error	web/src/library.ts	2
+swallowed-error	web/src/monitor.ts	7
+swallowed-error	web/src/server.ts	1
+swallowed-error	web/src/state.ts	1
+partial-call	web/src/ci.ts	2
+partial-call	web/src/monitor.ts	1
+partial-call	web/src/results.ts	3
+partial-call	web/src/server.ts	1
+partial-call	web/src/state.ts	1

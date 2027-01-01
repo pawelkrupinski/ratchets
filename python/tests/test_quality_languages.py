@@ -265,7 +265,8 @@ JS_REGISTRY = "\n".join([
     "table\tquality/quality-exceptions.tsv\ttrailers=Complexity:cognitive",
     "quality-language\tjs\tareas=areas.tsv;baseline=quality/js.tsv;extra-rows=echo families", ""])
 LIMITS = ("limit\tcognitive\t10\nlimit\tcyclomatic\t10\nlimit\tinner-defs\t2\nlimit\tmethod-lines\t50\nlimit\tfile-lines\t500\n"
-          "limit\tcopies\t0\nlimit\tclone-tokens\t50\nlimit\tcycle\t0\n")
+          "limit\tcopies\t0\nlimit\tclone-tokens\t50\nlimit\tcycle\t0\n"
+          "limit\tparameters\t6\nlimit\tswallowed-error\t0\nlimit\tpartial-call\t0\nlimit\tstring-id\t0\n")
 
 
 class JsGateFixture(ScratchRepositoryCase):
@@ -278,12 +279,12 @@ class JsGateFixture(ScratchRepositoryCase):
             self.write(name, text)
         commit_all(self.repo, "start")
 
-    def gate(self, command: str, report: str, extra: str = "") -> "tuple[int, str, FakeToolchain]":
+    def gate(self, command: str, report: str, extra: str = "", ranges: Sequence[str] = ()) -> "tuple[int, str, FakeToolchain]":
         files, git, checkout = entered_checkout(self.repo)
         toolchain = FakeToolchain(files, report, extra)
         err, out = io.StringIO(), io.StringIO()
         with contextlib.redirect_stderr(err), contextlib.redirect_stdout(out):
-            code = js_quality.ratchet_of_gate(git, checkout, command, [], lambda: toolchain)
+            code = js_quality.ratchet_of_gate(git, checkout, command, list(ranges), lambda: toolchain)
         return code, out.getvalue() + err.getvalue(), toolchain
 
 
@@ -299,10 +300,10 @@ class JsGateCase(JsGateFixture):
         self.assertIn("web/src/a.js:f", said)
         self.assertIn("--limits", toolchain.ran[0])
 
-    def test_the_unscoped_run_asks_for_no_parameters_limit_and_no_production_flag(self) -> None:
+    def test_the_unscoped_run_asks_for_the_parameters_limit_and_no_production_flag(self) -> None:
         _, _, toolchain = self.gate("update", LIMITS)
         self.assertNotIn("--production-only", toolchain.ran[0])
-        self.assertNotIn("parameters", toolchain.limits[0])
+        self.assertEqual(6, toolchain.limits[0]["parameters"])
 
     def test_a_test_files_row_is_reported_never_held(self) -> None:
         self.assertEqual(0, self.gate("update", LIMITS)[0])
@@ -323,7 +324,7 @@ class JsGateCase(JsGateFixture):
 
 SCOPED_AREAS = ("# scoped\napp\tproduction\tweb/src !*.test.* !web/src/testing/*\nunit-tests\treport\tweb/src\n"
                 "alias\t@lib/shared\tshared\n")
-SCOPED_LIMITS = LIMITS + "limit\tparameters\t6\nlimit\tfanout\t9\nlimit\tdistance\t0.2\n" + "".join(
+SCOPED_LIMITS = LIMITS + "limit\tfanout\t9\nlimit\tdistance\t0.2\n" + "".join(
     f"limit\t{kind}\t{value}\n" for kind, value in (("family", 20), ("family-clones", 0), ("family-concepts", 0),
                                                        ("family-bypass", 0), ("family-over-limit", 0), ("family-drift", 0)))
 

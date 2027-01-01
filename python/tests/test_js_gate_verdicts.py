@@ -32,6 +32,10 @@ limit\tfile-lines\t500
 limit\tcopies\t0
 limit\tclone-tokens\t50
 limit\tcycle\t0
+limit\tparameters\t6
+limit\tswallowed-error\t0
+limit\tpartial-call\t0
+limit\tstring-id\t0
 limit\tfamily\t20
 limit\tfamily-clones\t0
 limit\tfamily-concepts\t0

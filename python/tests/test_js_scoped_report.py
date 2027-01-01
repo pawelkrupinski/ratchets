@@ -56,6 +56,16 @@ class ScopedReportTest(unittest.TestCase):
         self.assertNotIn("App.test.js", written["functions.tsv"])  # the `!glob` and --production-only
         self.assertEqual("area\ttype\tpresent\tscanned\tunparsed", written["coverage.tsv"].splitlines()[0])
 
+    def test_the_report_holds_the_source_rules_rows_of_the_production_files(self) -> None:
+        silent = "export function go(run) {\n  try { run(); } catch {}\n}\n"
+        code, said, written = run_report(self.work, {**FILES, "web/src/go.js": silent, "web/src/go.test.js": silent})
+        self.assertEqual(0, code, said)
+        rows = rows_of(written["over-limit.tsv"])
+        self.assertIn(("limit", "swallowed-error", "0"), rows)
+        self.assertIn(("swallowed-error", "web/src/go.js", "1"), rows)
+        self.assertNotIn("go.test.js", written["over-limit.tsv"])
+        self.assertIn("web/src/go.js\t2\tswallowed-error\t", written["findings.tsv"])
+
     def test_an_import_nothing_explains_could_not_measure(self) -> None:
         broken = {**FILES, "web/src/Child.svelte": "<script>\n  import x from 'nowhere/x.js';\n</script>\n<p>{x}</p>\n"}
         code, said, _ = run_report(self.work, broken)

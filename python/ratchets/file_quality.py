@@ -9,6 +9,10 @@ never exempt.
   Complexity:   cognitive, cyclomatic                 <file>:<function>[#n]            (swift, kotlin)
   Length:       method-lines <file>:<function>[#n]    (swift, kotlin);  file-lines <file>
   Duplication:  copies <file>|<file>... (the copies of every clone group spanning exactly those files), clone-tokens
+  Design:       swallowed-error, partial-call, string-id <file>   (swift, kotlin: mobile_source_rules.py)
+  Complexity:   parameters <file>:<function>                      (swift, kotlin)
+
+The source-rule kinds (source_kinds.LATE) are held once the baseline has their `limit` row, which `update` writes.
 
   python3 -m ratchets.file_quality check|update [--languages A,B] [--range A..B]...   exit 0 holds, 1 violation, 2 could not measure"""
 from __future__ import annotations
@@ -24,13 +28,15 @@ from ratchets import config
 from ratchets import gate_run
 from ratchets import quality_languages
 from ratchets import rules_table
+from ratchets import source_kinds
 from ratchets import tool_git
 from ratchets.checkout import Checkout
 from ratchets.quality_languages import LanguageRow
 
 Row = Tuple[str, str, float]
 TRAILERS: Dict[str, Tuple[str, ...]] = {
-    "Complexity": ("cognitive", "cyclomatic"),
+    "Complexity": ("cognitive", "cyclomatic") + source_kinds.TRAILERS["Complexity"],
+    "Design": source_kinds.TRAILERS["Design"],
     "Length": ("method-lines", "file-lines"),
     "Duplication": ("copies", "clone-tokens"),
 }
@@ -40,7 +46,8 @@ HEADER = """# THE @LANGUAGE@ QUALITY BASELINE (python3 -m ratchets.file_quality 
 #   @KINDS@
 #   copies <file>|<file>... (clone groups spanning exactly them), clone-tokens  Duplication:
 # A row may only fall (update records it, no trailer); @ADMISSION@@KEPT@"""
-FUNCTION_KINDS = "cognitive / cyclomatic <file>:<function>[#n]  Complexity:; method-lines <file>:<function>[#n], file-lines <file>  Length:"
+FUNCTION_KINDS = ("cognitive / cyclomatic / parameters <file>:<function>[#n]  Complexity:; method-lines <file>:<function>[#n], file-lines <file>  Length:;"
+                  " swallowed-error / partial-call / string-id <file>  Design:")
 FILE_KINDS = "file-lines <file>                                                           Length:"
 HINT = "Split the function or file, extract the clone@KEPT@; @ADMISSION@."
 KEPT_MOBILE = " or keep a mobile key as a dated, specific row of the quality exceptions table"  # a mobile language's @KEPT@
@@ -110,7 +117,8 @@ def spec_for(registry: config.Config, row: LanguageRow) -> baseline_ratchet.Spec
         hint=HINT.replace("@KEPT@", kept).replace("@ADMISSION@", admission),
         update_command=f"python3 -m ratchets.file_quality update --languages {row.name}",
         held_rows="production rows past a limit; tests reported, not held" if mobile else "every file past a limit", trailers=trailers, held=row.holds, unadmitted=unadmitted,
-        exceptions=registry.setting("quality-exceptions") if mobile else "", exception_owns=row.owns)
+        exceptions=registry.setting("quality-exceptions") if mobile else "", exception_owns=row.owns,
+        late_kinds=source_kinds.LATE)
 
 
 def sources_of(git: tool_git.Git, checkout: Checkout, row: LanguageRow) -> Dict[str, str]:
