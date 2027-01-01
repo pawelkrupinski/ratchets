@@ -852,6 +852,18 @@ kind; `--advice` replaces the advice in the first line. The vacuity floor is `--
 found) or an unreadable range or baseline is "could not check", exit `--unreadable-exit` (default 2), with the reason on stderr.
 
 ## Changelog
+### v0.69.0
+
+- JS/TS, Swift and Kotlin get the Scala safety rules: `swallowed-error`, `partial-call`, `string-id`, `boolean-parameter`,
+  `default-boolean`, `magic-duration`, `suppress-warnings`, `loop-query` (JS), `hand-json` (JS, Kotlin), and `parameters` for every JS
+  area and for Swift and Kotlin (README, "The JS/TS, Swift and Kotlin source rules"). Not breaking on the bump: `check` does not hold a
+  kind until the baseline has its `limit` row; run `js_quality update` / `file_quality update` once to opt in.
+- The design gate reads a consumer's JS itself when there is no `design-modules js` row but a `quality-language js` row with `areas=`: no
+  extractor script in the consumer.
+- A `.svelte` file's `<script>` blocks have design facts. A consumer's design gate may find new rows; `design_check update` records them.
+- Swift and Kotlin findings keep their line numbers after `import` lines.
+- BREAKING: `design_languages.js_modules` takes the checkout's `files` after `git` (the library's own reader needs them). No command changed.
+
 ### v0.68.0
 
 - `gate_base`: on a branch other than main, a passed head that does not contain the fork point off `main-ref` no longer bases the range; the fork point does. A branch that took main in after its last pass was judged with main's own commits a second time, and refused on rules main had already passed. The branch's own commits since the fork point are judged again; a pass past the fork point keeps the old rule.
