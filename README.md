@@ -190,7 +190,7 @@ other settings.
   and its pinned tools install once per lock into `$RATCHETS_TOOL_CACHE` (else `$XDG_CACHE_HOME/ratchets`, else `~/.cache/ratchets`).
   `extra-rows=<command>` adds `kind<TAB>key<TAB>value` rows from a command run at the checkout's root: what this library does not
   measure (families of implementations, scripts inlined in templates). Fan-out and distance are `design_check`'s;
-  `report.js` also writes the `modules.json` facts (`facts.js`) a consumer's `design-modules js` command can print.
+  `report.js` also writes the `modules.json` facts (`facts.js`) a consumer's `design-modules js` command can print (a `.svelte` file's facts are its `<script>` blocks').
   A SCOPED areas file (an area of kind `production` or `report`, never mixed with `globals` / `imports`; the dashboard's) adds,
   all opt-in by that file: `.svelte` files (their `<script>` blocks and markup handlers, `svelte-eslint-parser`; their clones are
   the script blocks'; imports compile through the pinned `svelte` with the `<style>` blocks blanked), a path `!glob` leaving out

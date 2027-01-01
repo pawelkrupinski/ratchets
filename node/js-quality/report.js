@@ -453,8 +453,7 @@ async function main() {
     functions.filter((row) => held(row.file)), files.filter((row) => held(row.file)),
     clones.filter((group) => group.copies.some((copy) => held(copy.file))),
     couplings.filter(({ area }) => !scoped || areaKind(areas, area) === 'production'), scoped));
-  // a .svelte file has no facts: the design gate reads scripts and modules
-  const { facts, unparsed: unread } = measureFacts(all.filter((file) => !file.endsWith('.svelte')), texts);
+  const { facts, unparsed: unread } = measureFacts(all, texts);
   fs.writeFileSync(path.join(options.out, 'modules.json'), modulesJson(areaOf, facts, couplings));
   for (const u of unread) process.stderr.write(`js-quality-report: ${u.file}: facts not read (${u.why})\n`);
   fs.writeFileSync(path.join(options.out, 'functions.tsv'), functionsTsv(functions, scoped));
