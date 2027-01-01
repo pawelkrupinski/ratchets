@@ -31,5 +31,6 @@ inert	api-snapshot.txt	the library's own api_guard snapshot
 inert	consumers/*	the example consumer table and this table
 inert	.github/*	the library's own CI
 inert	.gitignore	not code
+inert	.scala-steward.conf	the library's own dependency-update bot
 inert	LICENSE	not code
 inert	README.md	documentation
