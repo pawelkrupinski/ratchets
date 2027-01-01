@@ -32,6 +32,13 @@ def lint(modules: Dict[str, Module]) -> Dict[Tuple[str, str], float]:
     return {(kind, key): value for kind, key, value in design_lint.rows(modules.values(), RULES)}
 
 
+class CodeTest(unittest.TestCase):
+    def test_blanking_comments_strings_and_imports_keeps_every_line_and_position(self) -> None:
+        text = "package a\n\nimport b.C\n\n/* x\n y */\nimport d.E\nval s = \"z\"\n"
+        code = mobile_facts.code_of(text)
+        self.assertEqual([len(line) for line in text.split("\n")], [len(line) for line in code.split("\n")])
+
+
 class EffectsTest(unittest.TestCase):
     def test_a_platform_call_is_an_effect_and_a_declared_type_use_or_a_comment_is_not(self) -> None:
         m = swift(Client="final class Client {\n  let session: URLSession\n  // URLSession.shared\n"
