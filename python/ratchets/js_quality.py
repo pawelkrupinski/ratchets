@@ -35,6 +35,7 @@ from ratchets import tool_git
 from ratchets.checkout import Checkout
 from ratchets.js_tools import Toolchain
 from ratchets.quality_languages import LanguageRow
+from ratchets.seams.tool_files import Files
 from ratchets import table_text
 
 TRAILERS: Dict[str, Tuple[str, ...]] = {
@@ -105,6 +106,13 @@ def scoped_production(areas_text: str) -> Production:
 def is_directory_key(key: str) -> bool:
     """A key that names a directory (a `distance` row's): no file extension, no `:function`."""
     return ":" not in key and "." not in key.rsplit("/", 1)[-1]
+
+
+def held_entries(areas_text: str) -> Tuple[str, ...]:
+    """The path entries an areas file holds: a scoped file's `production` areas', else every area's (`!` globs left out)."""
+    if is_scoped(areas_text):
+        return scoped_production(areas_text).paths
+    return tuple(entry for cells in area_rows(areas_text) for entry in cells[2].split() if not entry.startswith("!"))
 
 
 def production_paths(areas_text: str) -> Tuple[str, ...]:
@@ -178,18 +186,26 @@ def rows_of(text: str) -> List[Tuple[str, str, float]]:
     return [(kind, key, value) for (kind, key), value in baseline_ratchet.parse(text).items()]
 
 
+def report(toolchain: Toolchain, checkout_files: Files, rules: rules_table.Rules, row: LanguageRow, root: str, scratch: str) -> str:
+    """report.js over the checkout at `root`, the row's areas and the design rules' limits those of `checkout_files`' checkout (the
+    production areas alone for a scoped areas file); the directory it wrote. ValueError when it failed (could not measure)."""
+    scoped = is_scoped(checkout_files.read_text(row.areas))
+    checkout_files.write_text(os.path.join(scratch, LIMIT_FILE), limits_json(rules))
+    out = os.path.join(scratch, "report")
+    areas = os.path.join(checkout_files.base, row.areas)
+    arguments = ["--root", root, "--out", out, "--areas", areas, "--limits", os.path.join(scratch, LIMIT_FILE)]
+    status = toolchain.run_node(toolchain.ensure(), arguments + ["--production-only"] * scoped, root)
+    if status != 0:
+        raise ValueError(f"the JS/TS report failed (node status {status}): not measured")
+    return out
+
+
 def measured(toolchain: Toolchain, checkout: Checkout, row: LanguageRow, scratch: str) -> List[Tuple[str, str, float]]:
     """The report's over-limit rows of the production areas, then the consumer's `extra-rows` command's; ValueError when the
     report or the command failed (could not measure)."""
     root = checkout.files.base
     rules = rules_table.load(checkout.files, checkout.registry.setting("design-rules"))
-    scoped = is_scoped(checkout.files.read_text(row.areas))
-    checkout.files.write_text(os.path.join(scratch, LIMIT_FILE), limits_json(rules))
-    out = os.path.join(scratch, "report")
-    arguments = ["--root", root, "--out", out, "--areas", os.path.join(root, row.areas), "--limits", os.path.join(scratch, LIMIT_FILE)]
-    status = toolchain.run_node(toolchain.ensure(), arguments + ["--production-only"] * scoped, root)
-    if status != 0:
-        raise ValueError(f"the JS/TS report failed (node status {status}): not measured")
+    out = report(toolchain, checkout.files, rules, row, root, scratch)
     rows = family_limits(rules) + rows_of(checkout.files.read_text(os.path.join(out, "over-limit.tsv")))
     if not row.extra_rows:
         return rows

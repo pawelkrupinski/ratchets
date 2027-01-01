@@ -152,7 +152,10 @@ nothing keeps the Python-only gate): `py` (the tracked files under `python-roots
 `scala-support-trees`: names and three-state booleans from the text), `swift` and `kotlin` (the tracked `.swift` / `.kt` files,
 narrowed by `design-source <language>:prefix|contains|suffix <text>` rows; a file is held when it matches a row of each match kind
 the language has) and `js` (no parser here: `design-modules js <command>` names a command run from the checkout's root whose
-stdout is a JSON array of module facts, the shape in `design_js.py`; `design-source js:prefix` rows say which keys are JS). One
+stdout is a JSON array of module facts, the shape in `design_js.py`; `design-source js:prefix` rows say which keys are JS). Without a `design-modules js` row, a `quality-language js` row with `areas=`
+is enough: the library runs its own report over the checkout being measured (an introduction's detached worktree too), reads the
+production files' facts (self-tests left out; `.svelte` scripts included), and takes the areas' production paths as the JS keys
+unless `design-source js:` rows name them (which then also narrow the files held). A failed report is exit 2, never an empty list. One
 baseline holds every enabled language's rows; `check --languages A,B` holds only those (`update` always measures all). Each
 language reads a `scanned` row (`python-files`, `scala-files`, ...) for the vacuity floors.
 
