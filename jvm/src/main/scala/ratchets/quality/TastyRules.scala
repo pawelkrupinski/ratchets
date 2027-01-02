@@ -13,13 +13,13 @@ import scala.util.Try
 import ListAppends.{Hit, Module, Result}
 
 /** The TASTy rules' shared reading: every rule over the compiled code (the List appends, the throwables interpolated into a
-  * log message, the parameters a method reports into, the values passed on unread) walks the same `.tasty` files of the same modules, so the inspector runs ONCE per module and hands each
+  * log message, the parameters a method reports into, the values passed on unread, an object's mutable state, the mutable signatures) walks the same `.tasty` files of the same modules, so the inspector runs ONCE per module and hands each
   * compilation unit to each rule. A new rule adds a field to [[Reading]] and a builder to the collector.
   */
 private[quality] object TastyRules {
 
-  /** Each rule's result over the same files (`tastyFiles` is the one count of all). `mutableSinks` is an opt-in kind:
-    * its rows are among [[rows]] once [[heldOver]] names the production sources it is held over.
+  /** Each rule's result over the same files (`tastyFiles` is the one count of all). The opt-in kinds' rows are among
+    * [[rows]] once [[heldOver]] names the kinds turned on and the production sources they are held over.
     */
   final case class Reading(
       listAppends: Result,
@@ -27,27 +27,43 @@ private[quality] object TastyRules {
       partialGets: PartialGets.Reading,
       mutableSinks: Result,
       passThrough: PassThroughs.Facts,
-      sinksIn: Option[Set[String]] = None,
-      passThroughIn: Option[Set[String]] = None) {
+      objectStates: Result,
+      mutableSignatures: Seq[MutableStates.Signed],
+      optIns: Set[OptInKind] = Set.empty,
+      production: Set[String] = Set.empty,
+      mutableAllowed: Set[String] = Set.empty) {
 
-    /** The opt-in kinds `optIns` turns on, held over the `production` sources. */
-    def heldOver(optIns: Set[OptInKind], production: Set[String]): Reading =
-      copy(
-        sinksIn = Option.when(optIns(OptInKind.MutableSink))(production),
-        passThroughIn = Option.when(optIns(OptInKind.PassThrough))(production))
+    /** The opt-in kinds `optIns` turns on, held over the `production` sources; `mutableAllowed` names the mutable types a
+      * library demands in a signature.
+      */
+    def heldOver(optIns: Set[OptInKind], production: Set[String], mutableAllowed: Set[String]): Reading =
+      copy(optIns = optIns, production = production, mutableAllowed = mutableAllowed)
 
-    /** The pass-through kinds' findings, once [[heldOver]] names the production sources they are held over. */
+    /** The pass-through kinds' findings, once [[heldOver]] turns them on. */
     lazy val passThroughs: Option[PassThroughs.Measured] =
-      passThroughIn.map(PassThroughs.measure(passThrough, _, PassThroughs.Limits.Default))
+      Option.when(optIns(OptInKind.PassThrough))(PassThroughs.measure(passThrough, production, PassThroughs.Limits.Default))
+
+    /** The mutable signatures, less the allowed types and the parameters the mutable-sink kind counts when it is on. */
+    private def signatures: Result =
+      MutableStates.signatures(
+        mutableSignatures, listAppends.tastyFiles, mutableAllowed, Option.when(optIns(OptInKind.MutableSink))(mutableSinks))
+
+    /** Each opt-in kind turned on: its name, and its hits over every source. */
+    private def optedIn: Seq[(String, Result)] = Seq(
+      OptInKind.MutableSink -> (MutableSinks.Kind, mutableSinks),
+      OptInKind.ObjectState -> (MutableStates.ObjectStateKind, objectStates),
+      OptInKind.MutableSignature -> (MutableStates.SignatureKind, signatures)).collect { case (kind, found) if optIns(kind) => found }
 
     /** The rows bin/quality_ratchet.py holds, rule by rule. */
     def rows: Seq[String] = ListAppends.rows(listAppends) ++ LogThrowables.rows(logThrowables) ++
-      sinksIn.toSeq.flatMap(MutableSinks.rows(mutableSinks, _)) ++
+      optedIn.flatMap((kind, found) => TastyRules.rows(kind, in(found))) ++
       passThroughs.toSeq.flatMap(PassThroughs.rows(_, listAppends.tastyFiles))
 
     /** The lines bin/ratchet-explain reads, rule by rule. */
     def explained: Seq[String] = ListAppends.explained(listAppends) ++ LogThrowables.explained(logThrowables) ++
-      sinksIn.toSeq.flatMap(MutableSinks.explained(mutableSinks, _)) ++ passThroughs.toSeq.flatMap(PassThroughs.explained)
+      optedIn.flatMap((kind, found) => TastyRules.explained(kind, in(found))(_.call)) ++ passThroughs.toSeq.flatMap(PassThroughs.explained)
+
+    private def in(result: Result): Result = result.copy(hits = result.hits.filter(hit => production(hit.path)))
 
     /** The per-type pass-through report, for the quality report. */
     def report: Seq[String] = passThroughs.toSeq.flatMap(PassThroughs.report(_, PassThroughs.Limits.Default))
@@ -90,7 +106,9 @@ private[quality] object TastyRules {
       result(read.flatMap(_.logThrowables)),
       read.map(_.partialGets).foldLeft(PartialGets.Empty)(_ ++ _),
       result(read.flatMap(_.mutableSinks)),
-      read.map(_.passThrough).foldLeft(PassThroughs.Facts.Empty)(_ ++ _))
+      read.map(_.passThrough).foldLeft(PassThroughs.Facts.Empty)(_ ++ _),
+      result(read.flatMap(_.mutableStates.objectState)),
+      read.flatMap(_.mutableStates.signatures).distinct)
   }
 
   private def split(paths: String): Seq[Path] =
@@ -103,6 +121,7 @@ private[quality] object TastyRules {
       partialGets: PartialGets.Reading,
       mutableSinks: Vector[Hit],
       passThrough: PassThroughs.Facts,
+      mutableStates: MutableStates.Found,
       tastyFiles: Int)
 
   private def inspectModule(root: Path, module: Module): ModuleReading = {
@@ -110,7 +129,8 @@ private[quality] object TastyRules {
     val collector = new Collector(root)
     inspectAll(tastyFiles, module, collector)
     ModuleReading(
-      collector.appends, collector.logThrowables, collector.partialGets, collector.mutableSinks, collector.passThrough, tastyFiles.size)
+      collector.appends, collector.logThrowables, collector.partialGets, collector.mutableSinks, collector.passThrough, collector.mutableStates,
+      tastyFiles.size)
   }
 
   /** The inspector throws on a TASTy it cannot unpickle (a newer compiler's, a truncated file) and answers false when
@@ -139,6 +159,7 @@ private[quality] object TastyRules {
     private val partialGetReadings = new VectorBuilder[PartialGets.Reading]
     private val mutableSinkHits = new VectorBuilder[Hit]
     private val passThroughFacts = new VectorBuilder[PassThroughs.Facts]
+    private val mutableStateHits = new VectorBuilder[MutableStates.Found]
 
     def appends: Vector[Hit] = appendHits.result()
 
@@ -150,6 +171,8 @@ private[quality] object TastyRules {
 
     def passThrough: PassThroughs.Facts = passThroughFacts.result().foldLeft(PassThroughs.Facts.Empty)(_ ++ _)
 
+    def mutableStates: MutableStates.Found = mutableStateHits.result().foldLeft(MutableStates.Found.Empty)(_ ++ _)
+
     def inspect(using quotes: Quotes)(tastys: List[Tasty[quotes.type]]): Unit =
       tastys.foreach { tasty =>
         appendHits ++= ListAppends.hits(root, tasty.ast)
@@ -157,6 +180,7 @@ private[quality] object TastyRules {
         partialGetReadings += PartialGets.read(root, tasty.ast)
         mutableSinkHits ++= MutableSinks.hits(root, tasty.ast)
         passThroughFacts += PassThroughFacts.of(root, tasty.ast)
+        mutableStateHits += MutableStates.found(root, tasty.ast)
       }
   }
 }

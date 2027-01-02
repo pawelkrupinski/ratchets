@@ -68,6 +68,14 @@ class PassThroughsTest extends AnyWordSpec with Matchers {
     }
   }
 
+  "its facts" should {
+    "key each method once, the methods of two anonymous classes of one scope apart" in {
+      val helpers = facts.methods.filter(m => m.name.endsWith(".helper") && m.shape == PassThroughs.Shape.Override)
+      helpers should have size 2
+      helpers.map(_.key).distinct should have size 2
+    }
+  }
+
   "the type kind" should {
     val low = PassThroughs.Limits.Default.copy(typeScore = 3)
 

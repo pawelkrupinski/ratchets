@@ -165,7 +165,8 @@ object MutableSinks {
     }
 
     private def applied(before: Uses, call: Apply, owner: Symbol): Uses = {
-      val (function, arguments) = flattened(call)
+      val (function, written) = TastyCalls.flattened(call)
+      val arguments = written.map(bare)
       val (own, rest) = arguments.partition(isIt)
       val called = before ++ kept(function, own) ++ onReceiver(function, arguments, call)
       val through = if (isReceiver(function)) called else Folding.foldTree(called, function)(owner)
@@ -205,18 +206,6 @@ object MutableSinks {
   private def builds(using quotes: Quotes)(function: quotes.reflect.Symbol): Boolean =
     function.isClassConstructor ||
       (function.name == "apply" && function.owner.flags.is(quotes.reflect.Flags.Module) && function.owner.companionClass.exists)
-
-  /** A call's function, its type arguments dropped, and the arguments of all its lists. */
-  private def flattened(using quotes: Quotes)(call: quotes.reflect.Term): (quotes.reflect.Term, List[quotes.reflect.Term]) = {
-    import quotes.reflect.*
-    call match {
-      case Apply(function, arguments) =>
-        val (first, before) = flattened(function)
-        (first, before ++ arguments.map(bare))
-      case TypeApply(function, _)     => flattened(function)
-      case other                      => (other, Nil)
-    }
-  }
 
   private def bare(using quotes: Quotes)(argument: quotes.reflect.Term): quotes.reflect.Term = argument match {
     case quotes.reflect.NamedArg(_, value) => value

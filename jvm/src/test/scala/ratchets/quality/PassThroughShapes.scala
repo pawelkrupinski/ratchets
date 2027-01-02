@@ -53,6 +53,11 @@ object PassThroughShapes {
   def ping(key: String, round: Int): Int = if (round > 0) pong(key, round - 1) else pong(key, 0)
   def pong(key: String, round: Int): Int = ping(key, round + 1)
 
+  // two anonymous classes of one scope, each with a method of the same signature: two methods, not one
+  trait Helper { def helper(text: String): Int }
+  val firstAnonymous: Helper = new Helper { def helper(text: String): Int = text.length }
+  val secondAnonymous: Helper = new Helper { def helper(text: String): Int = text.length + 1 }
+
   // a type passed on by more methods than read it: a type finding where its score reaches the limit, else a chain hit
   def run(settings: Settings, step: Int): Int = runStep(settings, step + 1)
   def runStep(settings: Settings, step: Int): Int = runOnce(settings, step - 1)

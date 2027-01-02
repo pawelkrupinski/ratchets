@@ -496,7 +496,7 @@ jvm ratchets.config.Knowledge.parse(name: String, lines: Seq[String]): Knowledge
 jvm ratchets.config.Knowledge.profile(name: String): Knowledge
 jvm ratchets.config.MeasureRules case class
 jvm ratchets.config.MeasureRules object
-jvm ratchets.config.MeasureRules.<init>(rootPackage: Option[String], controllerType: Option[String], routeInterpreter: Option[String], noAuthRouteInterpreter: Option[String], profiles: Seq[String] = _, excludedModules: Seq[String] = _, testKitModules: Seq[String] = _, wireModuleSuffixes: Seq[String] = _, wirePathContains: Seq[String] = _, wirePathSuffixes: Seq[String] = _, notEntityIdNames: Set[String] = _, totalGetHolders: Seq[String] = _, abstractness: AbstractnessBase = _, idNames: Set[String] = _, testTrees: Seq[String] = _, testMethodLines: Option[Int] = _, parametersRule: ParametersRule = _, optIns: Set[OptInKind] = _, implicitAllowed: Set[String] = _)
+jvm ratchets.config.MeasureRules.<init>(rootPackage: Option[String], controllerType: Option[String], routeInterpreter: Option[String], noAuthRouteInterpreter: Option[String], profiles: Seq[String] = _, excludedModules: Seq[String] = _, testKitModules: Seq[String] = _, wireModuleSuffixes: Seq[String] = _, wirePathContains: Seq[String] = _, wirePathSuffixes: Seq[String] = _, notEntityIdNames: Set[String] = _, totalGetHolders: Seq[String] = _, abstractness: AbstractnessBase = _, idNames: Set[String] = _, testTrees: Seq[String] = _, testMethodLines: Option[Int] = _, parametersRule: ParametersRule = _, optIns: Set[OptInKind] = _, implicitAllowed: Set[String] = _, mutableAllowed: Set[String] = _)
 jvm ratchets.config.MeasureRules.Empty: MeasureRules
 jvm ratchets.config.MeasureRules.controllers: Option[(String, String, String)]
 jvm ratchets.config.MeasureRules.isWireSource(path: String): Boolean
@@ -509,8 +509,12 @@ jvm ratchets.config.OptInKind.HandRelease case
 jvm ratchets.config.OptInKind.HandRelease.<init>
 jvm ratchets.config.OptInKind.ImplicitUse case
 jvm ratchets.config.OptInKind.ImplicitUse.<init>
+jvm ratchets.config.OptInKind.MutableSignature case
+jvm ratchets.config.OptInKind.MutableSignature.<init>
 jvm ratchets.config.OptInKind.MutableSink case
 jvm ratchets.config.OptInKind.MutableSink.<init>
+jvm ratchets.config.OptInKind.ObjectState case
+jvm ratchets.config.OptInKind.ObjectState.<init>
 jvm ratchets.config.OptInKind.PassThrough case
 jvm ratchets.config.OptInKind.PassThrough.<init>
 jvm ratchets.config.ParametersRule enum
@@ -839,6 +843,9 @@ jvm ratchets.quality.MutableSinks object
 jvm ratchets.quality.MutableSinks.Kind: String
 jvm ratchets.quality.MutableSinks.explained(result: Result, production: Set[String]): Seq[String]
 jvm ratchets.quality.MutableSinks.rows(result: Result, production: Set[String]): Seq[String]
+jvm ratchets.quality.MutableStates object
+jvm ratchets.quality.MutableStates.ObjectStateKind: String
+jvm ratchets.quality.MutableStates.SignatureKind: String
 jvm ratchets.quality.OptionalBooleans object
 jvm ratchets.quality.OptionalBooleans.explained(hits: Seq[Hit]): Seq[String]
 jvm ratchets.quality.OptionalBooleans.of(sources: Seq[(String, String)]): Seq[Hit]

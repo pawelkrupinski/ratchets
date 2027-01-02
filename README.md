@@ -648,6 +648,22 @@ sampled (the rest carry the subject itself: the text being wrapped, the record b
 in the earlier sample. It misses a value carried through fewer than 4 working frames, and counts a chain
 through a thin wrapper that also does a little work of its own.
 
+### `object-state` and `mutable-signature` (`MutableStates`, opt-in)
+
+Two kinds of mutable state, each off unless `measure-rules.tsv` holds its row (`opt-in<TAB>object-state<TAB><why>`,
+`opt-in<TAB>mutable-signature<TAB><why>`). Read from the compiled code of the `--tasty-inputs` modules (scanned floors
+`object-state-tasty-files`, `mutable-signature-tasty-files`), over PRODUCTION sources alone, limit 0, one row a source, one hit a field or
+a parameter; today's rows are frozen when a kind is turned on, then cut.
+
+| kind | what is counted | not counted |
+|---|---|---|
+| `object-state` | state the whole JVM shares, in the body of a singleton `object` (top level, or inside other objects): a `var`; a `val` or `lazy val` holding a mutable value (a mutable collection, a java.util collection or map, an atomic, an array, a string builder, a thread-local) that other code can reach (not private) or that the object writes to after building it; any cache | a constant, a `val` of an immutable value, a private lookup table only read, a class's fields (each instance's own), a method's locals, an object inside a method |
+| `mutable-signature` | a method or constructor whose parameter or result is a mutable collection (`scala.collection.mutable`, a builder, a java.util collection or map) | an override (its interface's signature, counted there), a synthetic method or a default argument's getter, a parameter `mutable-sink` counts when that kind is on, a type a `mutable-allowed<TAB><last name><TAB><why>` row names (a library demands it: a driver's document, a scheduler's job data) |
+
+Read by hand on two applications (2027-01-02): `object-state` 5 of 5 and 2 of 3 (the other is a public constant array); `mutable-signature`
+30 of 30 sampled and 4 of 6 (the other two convert a library's java list or map at its edge), with `mutable-allowed` rows for the driver's four document types on one and the scheduler's two on the
+other (without them, most hits on the first were the driver's document).
+
 ### Every main on a minimal and a maximal consumer (`bin/measure-consumers`)
 
 `bin/test` (so CI) runs every report and measure main (`jvm/consumers/mains.tsv`) as a forked JVM over the library's own code, once as a
@@ -1002,6 +1018,21 @@ kind; `--advice` replaces the advice in the first line. The vacuity floor is `--
 found) or an unreadable range or baseline is "could not check", exit `--unreadable-exit` (default 2), with the reason on stderr.
 
 ## Changelog
+
+### v0.80.0
+
+- NEW, opt-in: the Scala kinds `object-state` (a singleton object's mutable state) and `mutable-signature` (a mutable collection in a
+  method's or constructor's signature) (`MutableStates`), production sources, read from the TASTy inputs, limit 0 (above). Turn each on
+  with its `measure-rules.tsv` row `opt-in<TAB>object-state<TAB>why` / `opt-in<TAB>mutable-signature<TAB>why`, add
+  `mutable-allowed<TAB>Type<TAB>why` rows for the mutable types your libraries demand in a signature, then `update` the quality
+  baseline: today's rows are frozen and only fall. Without the rows nothing changes.
+- FIX `pass-through-*`: the methods of two anonymous classes (or two local classes) of one scope were read as one method, so their
+  parameters' uses merged and which one won depended on the order of reading. Each is its own method now; a repository measured
+  with v0.79.0 may see a chain or two move at the bump.
+- API, new: `ratchets.quality.MutableStates`, `ratchets.config.OptInKind.ObjectState`, `ratchets.config.OptInKind.MutableSignature`.
+
+BREAKING: `MeasureRules` takes a last, defaulted `mutableAllowed`; only code that takes the case class apart positionally changes.
+Consumers' tables and rows are unchanged.
 
 ### v0.79.0
 

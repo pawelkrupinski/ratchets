@@ -17,4 +17,7 @@ opt-in	hand-release	the opt-in kind of releases by hand in a finally, a maximal 
 opt-in	implicit-use	the opt-in kind of implicit parameters, a maximal consumer row
 opt-in	mutable-sink	the opt-in kind of parameters written to, a maximal consumer row
 opt-in	pass-through	the opt-in kinds of values passed on unread, a maximal consumer row
+opt-in	object-state	the opt-in kind of a singleton object's mutable state, a maximal consumer row
+opt-in	mutable-signature	the opt-in kind of mutable collections in signatures, a maximal consumer row
+mutable-allowed	BsonDocument	a mutable type a library demands in a signature, a maximal consumer row
 implicit-allowed	Trace	a type a library of this repository demands, a maximal consumer row

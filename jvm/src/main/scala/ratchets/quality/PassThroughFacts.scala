@@ -29,8 +29,13 @@ private[quality] object PassThroughFacts {
       Facts(methods.result(), parameters.result(), uses.result())
     }
 
+    /** A class reached by name from its package: its members' full names are theirs alone. An anonymous class, or a class
+      * inside a method, is not: two of one scope share a name.
+      */
+    private def named(owner: Symbol): Boolean = owner.isPackageDef || (owner.isClassDef && !owner.isAnonymousClass && named(owner.owner))
+
     private def key(symbol: Symbol): String =
-      if (!symbol.owner.isClassDef) s"$sourcePath:${symbol.pos.map(_.start).getOrElse(-1)}:${symbol.name}"
+      if (!named(symbol.owner)) s"$sourcePath:${symbol.pos.map(_.start).getOrElse(-1)}:${symbol.name}"
       else {
         val signature = symbol.signature
         s"${symbol.owner.fullName}.${symbol.name}(${signature.paramSigs.mkString(",")})${signature.resultSig}"
@@ -87,7 +92,7 @@ private[quality] object PassThroughFacts {
       else Use.Forward(key(callee), index)
 
     private def applied(call: Apply, owner: Symbol): Unit = {
-      val (function, arguments) = flattened(call)
+      val (function, arguments) = TastyCalls.flattened(using quotes)(call)
       arguments.zipWithIndex.foreach { (argument, index) =>
         heldBy(argument) match {
           case Some(parameter) => use(parameter, argumentUse(function.symbol, index))
@@ -136,7 +141,7 @@ private[quality] object PassThroughFacts {
 
       def foldTree(sofar: Size, tree: Tree)(owner: Symbol): Size = tree match {
         case call: Apply =>
-          val (function, arguments) = flattened(call)
+          val (function, arguments) = TastyCalls.flattened(using quotes)(call)
           val called = sofar.copy(calls = sofar.calls + 1)
           val withReceiver = function match {
             case Select(receiver, _) => foldTree(called, receiver)(owner)
@@ -146,14 +151,6 @@ private[quality] object PassThroughFacts {
         case _: If | _: Match | _: Try => foldOverTree(sofar.copy(branches = sofar.branches + 1), tree)(owner)
         case _                         => foldOverTree(sofar, tree)(owner)
       }
-    }
-
-    private def flattened(call: Term): (Term, List[Term]) = call match {
-      case Apply(function, arguments) =>
-        val (first, before) = flattened(function)
-        (first, before ++ arguments)
-      case TypeApply(function, _)     => flattened(function)
-      case other                      => (other, Nil)
     }
   }
 }
