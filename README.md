@@ -10,6 +10,7 @@ here; `bin/check-private-names` enforces that.
 - `python/ratchets/` the engine: baseline ratchet, exemption tables, trailers, gate base, drift,
   freshness, floors, quality and coupling ratchets, design rules, reports, lane tools. Tests in `python/tests/`.
 - `node/js-quality/` the JS/TS measure (a node package: ESLint, sonarjs, jscpd, dependency-cruiser pinned by its lock), run by `js_quality`.
+- `node/stryker/` the StrykerJS log ignorer (below, "Wiring mutation (StrykerJS)").
 - `jvm/` Scala 3 module with every Scala measure (source-level and bytecode-level) and config readers.
 - `quality/` the library's own baselines, exception tables and (`quality/baselines/`) the rules its JVM self-measure reads.
 - `sbt/` one small source file, `RatchetsExport.scala`, that exports each module's class directories and Zinc record for the
@@ -190,6 +191,14 @@ other settings.
   lines left out). `generated-start=` / `generated-end=` regexes mark a generated block inside a hand-written source: its lines
   count toward no file's length, its tokens toward no clone. `held-prefix` / `held-contains` / `held-suffix` say which files are
   gated; the rest are measured and reported only.
+  lizard (1.26.1) misreads some Kotlin shapes and one of both languages, so it is handed a text changed there and nowhere
+  else, every line kept (`lizard_text.py`): a Kotlin `->` outside a `when` body (a lambda's parameters, a function type) is
+  blanked, and what follows a `,` that lizard would drop as a declared name (`{`, `}`, in Kotlin also `when` and `->`) gets a
+  `_` before it. Labels (`return@each`, `break@outer`, `this@Outer`, Swift's `break outer`) and enum entries with constructor
+  arguments or bodies read right and are left alone. It also measured no Kotlin extension function and none whose backticked name
+  has spaces: the receiver is blanked (the row is keyed by the function's own name) and the name's other characters become `_`.
+  A Kotlin `import` line is blanked too: an imported `get` or `set` read as a property accessor. Still lizard's own, and unchanged:
+  an `interface` body is not measured, and a function inside an expression body counts in the function holding it.
 - `nix`, `terraform`, `twirl`: file lines and clone groups (comments left out of the tokens; a Twirl file's inline style and script
   comments too). A declarative file has no exception row.
 - `js`: `areas=<file>` (`name<TAB>kind<TAB>path path ...`, kind `globals` for classic browser scripts coupled through
@@ -800,6 +809,28 @@ with `stryker4s { reporters: ["console", "json"] }` (the default reporters write
 The report is the mutation-testing-elements schema (`schemaVersion` "2": `files` keyed by path under `projectRoot`, each with `mutants[].status`), so
 StrykerJS's JSON report is meant to read the same way (not run here: only stryker4s 0.16.1 was). A report with a `Pending` mutant, an unknown status, no `files` object or no JSON is exit 2.
 
+**Wiring mutation (PIT, Kotlin and Java).** PIT writes `mutations.xml` (`outputFormats = XML`), which `pit_report` turns into the
+same report:
+
+    python3 -m ratchets.pit_report <checkout> <out.json> <mutations.xml>=<source root> ...
+
+Each source root is relative to the checkout (one pair per module); the reports and `out.json` to the working directory. Name `out.json`
+in `mutants-reports`. PIT's statuses keep their meaning; TIMED_OUT is Timeout, detected as in the JS reports. Not counted, as the
+compiler's own code: a surviving or uncovered mutant that removes a `kotlin.jvm.internal.Intrinsics` null check or a
+`ResultKt.throwOnFailure` (Ignored; one a test killed stays Killed), and every mutant of a class copied from an inline function
+(`$$inlined$`, left out). Still counted, because the XML does not say which they are: a suspend function's `replaced return value
+with null` where it returns Unit, and the negated comparison with `COROUTINE_SUSPENDED` after a suspending call. Exit 2: a report
+that cannot be converted (unreadable XML, an unknown status, no mutant, a mutated file under no source root).
+
+**Wiring mutation (StrykerJS).** `node/stryker/ignore_logs.mjs` is an ignorer that leaves log calls below ERROR unmutated: a bare
+`log(...)`, and `log` / `info` / `debug` / `warn` / `trace` of a receiver named in `noiseLogReceivers`, as a value or as a whole
+statement. It imports nothing, so it loads from the vendored directory; in `stryker.config.json` (the path is relative to where
+Stryker runs: `../vendor/...` from a workspace):
+
+    "plugins": ["@stryker-mutator/vitest-runner", "./vendor/ratchets/node/stryker/ignore_logs.mjs"],
+    "ignorers": ["noise"],
+    "noiseLogReceivers": ["console"]
+
 **Redundant tests (`redundant_tests_gate`, opt-in; unset, nothing changes).** The same mutation report says which test killed which mutant
 (`testFiles` names every test; each mutant has `coveredBy` and `killedBy` lists of test ids; stryker4s 0.16.1 writes both, checked on the fixture).
 `python3 -m ratchets.redundant_tests_gate report` lists, from it, the tests that add no strength, each with the mutants it kills so a person can check:
@@ -857,6 +888,20 @@ kind; `--advice` replaces the advice in the first line. The vacuity floor is `--
 found) or an unreadable range or baseline is "could not check", exit `--unreadable-exit` (default 2), with the reason on stderr.
 
 ## Changelog
+### v0.71.0
+
+- Swift and Kotlin: lizard is given a text it reads as written (`lizard_text`, README "The file-level quality gates"). A Kotlin
+  lambda with a parameter (`{ x -> }`) or a function type (`(A) -> B`) no longer swallows the functions below it into one
+  `(anonymous)`, or into none; a closure after a comma no longer ends its function early (Swift too); extension functions and
+  backticked names with spaces are measured, which lizard skipped altogether. Rows move on the bump:
+  run `file_quality update` once. Functions that were hidden now appear, some past a limit (new rows are refused by the
+  `quality-language-unadmitted` default: fix them, or record them as a dated exception); `(anonymous)` rows fall.
+- `pit_report`: PIT's `mutations.xml` as the mutation report `mutants_gate` reads (README, "Wiring mutation (PIT)").
+- `node/stryker/ignore_logs.mjs`: a StrykerJS ignorer for log calls below ERROR, a statement's removal included (README,
+  "Wiring mutation (StrykerJS)").
+
+BREAKING: none.
+
 ### v0.70.0
 
 - `concept_gate` reads Swift and Kotlin: `concept-languages` takes `swift` and `kotlin`, over the files their `design-source` rows

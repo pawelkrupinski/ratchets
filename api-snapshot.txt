@@ -1922,6 +1922,17 @@ py jvm_gate.rows_text(checkout: 'Checkout', path: 'str') -> 'str'
 py jvm_gate.spec_for(registry: 'config.Config', name: 'str', title: 'str', kinds: 'Tuple[str, ...]') -> 'baseline_ratchet.Spec'
 py jvm_gate.with_limits(text: 'str') -> 'str'
 py jvm_gate.without_exempted(checkout: 'Checkout', name: 'str', text: 'str') -> 'str'
+py lizard_text.Brackets()
+py lizard_text.Brackets.in_when_body(self) -> 'bool'
+py lizard_text.Brackets.read(self, token: 'str') -> 'None'
+py lizard_text.blanked(language: 'str', tokens: 'Sequence[str]') -> 'Set[int]'
+py lizard_text.changed(language: 'str', tokens: 'Sequence[str]') -> 'str'
+py lizard_text.imports(tokens: 'Sequence[str]') -> 'Set[int]'
+py lizard_text.one_word(found: "'re.Match[str]'") -> 'str'
+py lizard_text.readable(language: 'str', tokens: 'Sequence[str]') -> 'str'
+py lizard_text.receiver_end(tokens: 'Sequence[str]', start: 'int') -> 'int'
+py lizard_text.receivers(tokens: 'Sequence[str]') -> 'Set[int]'
+py lizard_text.shown(language: 'str', token: 'str', previous: 'str', brackets: 'Brackets') -> 'str'
 py measure_cache.MeasureCache()
 py measure_cache.MeasureCache.here(cls) -> "'MeasureCache'"
 py measure_cache.MeasureCache.name(self, namespace: 'str', key: 'Sequence[str]') -> 'str'
@@ -2130,6 +2141,15 @@ py parity_run.rows(files: 'Files', before: 'str', after: 'str', expected: 'Optio
 py parity_run.updates(files: 'Files', judges: 'Judges', args: 'argparse.Namespace') -> 'int'
 py parity_run.vacuity(fixtures: 'Sequence[parity.Fixture]', before: 'Mapping[str, Verdict]') -> 'List[str]'
 py parity_run.verdicts(judges: 'Judges', repo: 'tool_git.GitRepo', args: 'argparse.Namespace', fixtures: 'Sequence[parity.Fixture]') -> 'int'
+py pit_report.Mutant()
+py pit_report.convert(files: 'Files', arguments: 'Sequence[str]') -> 'None'
+py pit_report.mutant_of(element: 'ET.Element', source_of: 'Callable[[str], str]') -> 'Mutant'
+py pit_report.mutants_of(xml: 'str', source_of: 'Callable[[str], str]') -> 'List[Mutant]'
+py pit_report.pairs_of(arguments: 'Sequence[str]') -> 'List[Tuple[str, str]]'
+py pit_report.report_of(mutants: 'Sequence[Mutant]', project_root: 'str') -> 'Dict[str, object]'
+py pit_report.run(files: 'Files', arguments: 'Sequence[str]') -> 'int'
+py pit_report.source_under(files: 'Files', checkout: 'str', root: 'str') -> 'Callable[[str], str]'
+py pit_report.status_of(element: 'ET.Element', description: 'str') -> 'str'
 py ps_table.Process()
 py ps_table.ProcessTable()
 py ps_table.ProcessTable.here(cls, env: 'Mapping[str, str]') -> "'ProcessTable'"
