@@ -920,6 +920,18 @@ found) or an unreadable range or baseline is "could not check", exit `--unreadab
 
 ## Changelog
 
+### v0.76.0
+
+- `pit_report` takes the compiled classes of a report (`<mutations.xml>=<source root>=<classes root>`) and marks two more
+  kinds Ignored when no test killed them, read from the bytecode by PIT's `<index>`: a return-value mutant returning the
+  constant `kotlin.Unit.INSTANCE`, and the negated comparison with `COROUTINE_SUSPENDED` after a suspending call. Without a
+  classes root nothing changes.
+- `pit_report --log-call=<callee>`: a removed call to a named below-ERROR log function is Ignored. Off by default.
+- `mutants_gate` prints the total of RuntimeError mutants, which it never counted. No verdict changes.
+- A project with rows for ignored mutants records the fall with `mutants_gate update`.
+
+BREAKING: `pit_report.pairs_of` is gone (`report_named` names one report).
+
 ### v0.75.0
 
 - NEW, opt-in: the Scala kind `hand-release` (`HandReleases`), a `finally` releasing by hand a resource its method made, where
