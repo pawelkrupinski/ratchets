@@ -15,4 +15,5 @@ test-method-lines	40	the line limit of a test method, a maximal consumer row
 parameters-rule	collaborators	every constructor parameter judged by the collaborators table, a maximal consumer row
 opt-in	hand-release	the opt-in kind of releases by hand in a finally, a maximal consumer row
 opt-in	implicit-use	the opt-in kind of implicit parameters, a maximal consumer row
+opt-in	mutable-sink	the opt-in kind of parameters written to, a maximal consumer row
 implicit-allowed	Trace	a type a library of this repository demands, a maximal consumer row

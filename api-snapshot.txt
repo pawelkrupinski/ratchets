@@ -509,6 +509,8 @@ jvm ratchets.config.OptInKind.HandRelease case
 jvm ratchets.config.OptInKind.HandRelease.<init>
 jvm ratchets.config.OptInKind.ImplicitUse case
 jvm ratchets.config.OptInKind.ImplicitUse.<init>
+jvm ratchets.config.OptInKind.MutableSink case
+jvm ratchets.config.OptInKind.MutableSink.<init>
 jvm ratchets.config.ParametersRule enum
 jvm ratchets.config.ParametersRule.<init>
 jvm ratchets.config.ParametersRule.Collaborators case
@@ -831,6 +833,10 @@ jvm ratchets.quality.MixedSite.Dispatch enum
 jvm ratchets.quality.MixedSite.Dispatch.<init>
 jvm ratchets.quality.MixedSite.Dispatch.Polymorphic case
 jvm ratchets.quality.MixedSite.Dispatch.Single case
+jvm ratchets.quality.MutableSinks object
+jvm ratchets.quality.MutableSinks.Kind: String
+jvm ratchets.quality.MutableSinks.explained(result: Result, production: Set[String]): Seq[String]
+jvm ratchets.quality.MutableSinks.rows(result: Result, production: Set[String]): Seq[String]
 jvm ratchets.quality.OptionalBooleans object
 jvm ratchets.quality.OptionalBooleans.explained(hits: Seq[Hit]): Seq[String]
 jvm ratchets.quality.OptionalBooleans.of(sources: Seq[(String, String)]): Seq[Hit]

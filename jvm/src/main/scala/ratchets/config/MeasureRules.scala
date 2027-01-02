@@ -27,7 +27,7 @@ package ratchets.config
   *   - `parameters-rule` what exempts a class constructor from the `parameters` count: `dependencies` (the default: its
   *     parameters carry no data by their syntax) or `collaborators` (every parameter is a collaborator by the
   *     `--collaborators` table's verdicts: [[ParametersRule]]);
-  *   - `opt-in` a per-source kind that is off unless asked for: `hand-release`, `implicit-use` ([[OptInKind]]);
+  *   - `opt-in` a per-source kind that is off unless asked for: `hand-release`, `implicit-use`, `mutable-sink` ([[OptInKind]]);
   *   - `implicit-allowed` a type, by its last name, that a library of the repository demands as an implicit parameter:
   *     `implicit-use` does not count it, beside the language's and the common libraries' own (`ImplicitUses.Allowed`).
   */
@@ -37,6 +37,7 @@ package ratchets.config
 enum OptInKind derives CanEqual {
   case HandRelease
   case ImplicitUse
+  case MutableSink
 }
 
 /** What a package's abstractness A is taken over (the measure rules' `abstractness` row): `Types`, every type (the
@@ -110,7 +111,7 @@ object MeasureRules {
     "dependencies" -> ParametersRule.Dependencies,
     "collaborators" -> ParametersRule.Collaborators)
   private val OptIns: Map[String, OptInKind] =
-    Map("hand-release" -> OptInKind.HandRelease, "implicit-use" -> OptInKind.ImplicitUse)
+    Map("hand-release" -> OptInKind.HandRelease, "implicit-use" -> OptInKind.ImplicitUse, "mutable-sink" -> OptInKind.MutableSink)
   private val ManyKinds = Set(
     "opt-in", "implicit-allowed",
     "profile", "excluded-module", "test-kit-module", "wire-module-suffix", "wire-path-contains", "wire-path-suffix",

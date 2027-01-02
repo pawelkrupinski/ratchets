@@ -593,6 +593,28 @@ inside a loop. False negatives: a `map`/`flatMap` on a collection held in a vari
 `for { a <- repo.find(x); b <- repo.get(a) } yield b`), a repository whose type another file declares, a query reached through a method the
 lambda calls, and a user type whose `.get(x)` or `.find(x)` returns many rows (read as one value).
 
+### `mutable-sink` (`MutableSinks`, opt-in)
+
+A method's parameter whose job is to be written to, so the method reports into it instead of returning what it found: compute, return the
+failures or the findings beside the result, then commit. Off unless `measure-rules.tsv` holds the row `opt-in<TAB>mutable-sink<TAB><why>`; without it no
+`mutable-sink` row, limit or scanned count is written. Read from the compiled code of the `--tasty-inputs` modules (scanned floor
+`mutable-sink-tasty-files`), over PRODUCTION sources alone, limit 0, one row `mutable-sink <path> <count>` a source, one hit a parameter:
+
+| what the method takes, and does | instead |
+|---|---|
+| a function answering `Unit` that takes a `Throwable`, called | return the failures beside the result |
+| a callback with a type of its own (an alias of, or an opaque type over, a function of ONE argument answering `Unit`), called directly or through an extension method | return what it is told beside the result |
+| a collection only ever added to (a mutable buffer, set, queue or builder, a `java.util.Collection`): each use adds, or hands it to another method, and at least one adds | return what it adds |
+
+Not counted, because the same shape is more often an effect or held state than a report: any other callback (`String => Unit`, a page's
+consumer, a pause, a by-name body), a collection the body also reads, a map (a memo), a `StringBuilder` or a writer, an array, a
+`java.util.concurrent` type (a hand-over between threads), and a test source (its doubles record into what they are given). Nor a constructor's
+parameter (wiring), an override's (the interface's signature; its abstract member has no body to read), or the receiver of an extension method.
+
+It misses a result reported through a plain `String => Unit` or into a map, and a callback passed on uncalled (`errors.foreach(onFailure)`). It counts
+a callback that only logs the failure it is given, and one told of a failure the method then throws again. Read by hand on two
+applications of about 12,000 TASTy files together (2027-01-02): 33 of 35 hits were reports.
+
 ### Every main on a minimal and a maximal consumer (`bin/measure-consumers`)
 
 `bin/test` (so CI) runs every report and measure main (`jvm/consumers/mains.tsv`) as a forked JVM over the library's own code, once as a
@@ -947,6 +969,14 @@ kind; `--advice` replaces the advice in the first line. The vacuity floor is `--
 found) or an unreadable range or baseline is "could not check", exit `--unreadable-exit` (default 2), with the reason on stderr.
 
 ## Changelog
+
+### v0.78.0
+
+- NEW, opt-in: the Scala kind `mutable-sink` (`MutableSinks`): a method's parameter it reports into instead of returning (a called failure
+  callback, a called callback with a type of its own, a collection only ever added to); production sources, read from the TASTy inputs,
+  limit 0 (above, "`mutable-sink`"). Turn it on with the `measure-rules.tsv` row `opt-in<TAB>mutable-sink<TAB>why`, then `update` the quality
+  baseline: today's rows are frozen and only fall. Without the row nothing changes.
+- API, new: `ratchets.quality.MutableSinks`, `ratchets.config.OptInKind.MutableSink`.
 
 ### v0.77.0
 

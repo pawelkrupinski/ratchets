@@ -60,7 +60,9 @@ import scala.jdk.CollectionConverters.*
   * test source's `finally` blocks releasing a value their own method bound (HandReleases, the measure rules' `opt-in`
   * row; limit 0; scanned hand-release-sources); implicit-use a main or test source's implicit parameters, context bounds,
   * Ordering givens, conversions, context functions and implicit classes (ImplicitUses, the measure rules' `opt-in` row;
-  * limit 0; scanned implicit-use-sources)
+  * limit 0; scanned implicit-use-sources); mutable-sink a main source's parameters a method reports into instead of
+  * returning, read from the compiled code (MutableSinks, the measure rules' `opt-in` row; limit 0; scanned
+  * mutable-sink-tasty-files)
   *
   * ratchets.quality.QualityReport --root <repository> --rows <out> --tasty-inputs <in> --effects <in> --touches
   * <in> [--construction <in>] [--collaborators <in>] [--report <markdown out>] [--files <out>] [--explain <out>]
@@ -194,7 +196,8 @@ object QualityReport {
     private val modules = TastyRules.parseModules(Files.readAllLines(Paths.get(options("--tasty-inputs"))).asScala.toSeq)
     // the compiled code's reading is the longest part: it goes beside every measure of the source text, which none reads
     private val tastyReading = beside(TastyRules.read(root, modules))
-    private lazy val tasty = tastyReading()
+    private lazy val tasty =
+      if (rules.optIns(OptInKind.MutableSink)) tastyReading().holdingSinks(sources.map(_.path).toSet) else tastyReading()
     private val (parsed, groups, (testGroups, testCloneMillis), (familyHealth, familiesUnread)) =
       measureBesideCpd(sources, testSources, rules, dataTypes)
     // the source text counts every `x.get`: the compiled code drops the lookups passed on eta-expanded
