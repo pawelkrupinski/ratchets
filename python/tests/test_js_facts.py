@@ -17,6 +17,7 @@ from typing import Any, Callable, Dict, List, Tuple
 
 from ratchets import design_js
 from ratchets import design_lint
+from ratchets import rules_table
 from ratchets.js_tools import Toolchain
 from test_design_rules import EXTRA, kinds
 
@@ -50,7 +51,7 @@ EXPECTED_FUNCTIONS = {
     "store": ({"storage": 1}, [], [], [], 1, 0),
     "viaWhole": ({}, ["src/lib.js"], ["src/lib.js#helper"], [], 1, 0),
     "decisions": ({}, [], [], [], 3, 0),
-    "ref": ({}, ["src/lib.js"], [], [], 1, 0),
+    "ref": ({}, [], [], [], 1, 0),  # `other` is a plain constant: no call into lib.js
     "flag": ({}, [], [], [], 1, 0),
     "bare": ({}, [], [], ["sendRequest"], 1, 0),
     "shadowed": ({}, [], [], [], 1, 0),
@@ -65,12 +66,12 @@ MUTANTS: Dict[str, Tuple[str, str]] = {
     "js network not read": ("['network', ['fetch', 'XMLHttpRequest', 'WebSocket', 'EventSource', 'navigator.sendBeacon']],", ""),
     "js storage not read": ("['storage', ['localStorage', 'sessionStorage', 'indexedDB', 'document.cookie']],", ""),
     "js clock not read": ("['clock', ['Date.now', 'performance.now']],", ""),
-    "js optional boolean not read": ("if (kinds.includes('TSBooleanKeyword') && kinds.some((k) => absent.has(k))) count += 1;", ";"),
+    "js optional boolean not read": ("if (present.length < kinds.length && present.join() === 'TSBooleanKeyword') count += 1;", ";"),
     "js imported calls not read": ("if (imported) here.importCalls.add(imported);", ";"),
     "a shadowed global is an adapter's": (" && !scopes.some((s) => s.has(name));", ";"),
     "a js arm's computation is straight": ("return rule ? rule(e) : false;", "return rule ? rule(e) : true;"),
     "js function effects not read": ("if (effect) here.effects[effect] = (here.effects[effect] || 0) + 1;", ";"),
-    "js adapter calls not read": ("if (bound && bound.module) here.calls.add(bound.module);", ";"),
+    "js adapter calls not read": ("here.calls.add(bound.module);", ";"),
     "js decisions not counted": ("here.cyclomatic += decisionsAt(node);", ";"),
     "js references not read": ("if (reference) found.set(JSON.stringify(reference), reference);", ";"),
 }
@@ -220,6 +221,81 @@ LOADING = {
 }
 
 
+# `node:net`'s address checks are pure, in every way of loading them; a socket or a server beside one is still network
+PURE_NET = {
+    "src/named.ts": "import { isIP, isIPv4 as v4, isIPv6 } from 'node:net';\nexport const f = (h) => isIP(h) || v4(h) || isIPv6(h);\n"
+                    "export const loaded = isIP('1');\n",
+    "src/namespace.mjs": "import * as net from 'net';\nexport const f = (h) => net.isIP(h);\nnet.isIPv4('1');\n",
+    "src/default.mjs": "import net from 'node:net';\nexport const f = (h) => net.isIPv6(h);\n",
+    "src/required.js": "const { isIP } = require('node:net');\nconst net = require('net');\nconst v4 = require('node:net').isIPv4;\n"
+                       "const f = (h) => isIP(h) || net.isIPv6(h) || v4(h) || require('net').isIP(h);\nisIP('1');\n",
+}
+IO_NET = {
+    "src/named.ts": "import { isIP, connect } from 'node:net';\nexport const f = (h) => isIP(h) && connect(h);\n",
+    "src/namespace.mjs": "import * as net from 'net';\nexport const f = (h) => net.isIP(h) && net.connect(h);\n",
+    "src/passed.mjs": "import net from 'node:net';\nexport const f = (use) => use(net);\n",
+    "src/required.js": "const { createServer } = require('node:net');\nconst f = () => createServer();\ncreateServer();\n",
+}
+
+
+NetFacts = Dict[str, Tuple[Dict[str, int], int, Dict[str, Dict[str, int]]]]
+
+
+def scratch_facts(files: Dict[str, str]) -> List[Dict[str, Any]]:
+    """`facts_of` over the extractor as it is, in a scratch directory."""
+    found = in_scratch(lambda work: facts_of(str(FACTS), work, files))
+    assert isinstance(found, list)
+    return found
+
+
+def net_summary(facts: List[Dict[str, Any]]) -> NetFacts:
+    """Each file's (effects, import-time IO, each function's effects)."""
+    return {f["path"]: (f["effects"], f["importIo"], {g["name"]: g["effects"] for g in f["functions"]}) for f in facts}
+
+
+def loaded_effects(found: NetFacts) -> Dict[str, Tuple[Dict[str, int], int]]:
+    return {path: (effects, io) for path, (effects, io, _) in found.items()}
+
+
+def effectful_functions(found: NetFacts) -> List[Tuple[str, str]]:
+    return [(path, name) for path, (_, _, functions) in found.items() for name, effects in functions.items() if effects]
+
+
+def network_counts(found: NetFacts) -> Dict[str, Tuple[int, int]]:
+    """Each file's network effects, then those of its function `f`."""
+    return {path: (effects.get("network", 0), functions["f"].get("network", 0)) for path, (effects, _, functions) in found.items()}
+
+
+def mixed_keys(facts: List[Dict[str, Any]], rules: rules_table.Rules) -> List[str]:
+    modules = design_js.modules_of(json.dumps([{**f, "imports": []} for f in facts]), set())
+    return sorted(key for kind, key in kinds(design_lint.rows(modules.values(), rules)) if kind == "mixed")
+
+
+# a boolean that may be absent is three-state; a union of values that also takes a boolean is not
+UNIONS = {
+    "src/flags.ts": "export type A = boolean | null;\nexport type B = boolean | undefined;\nexport type C = null | boolean | undefined;\n",
+    "src/values.ts": "export type Part = string | number | boolean | null | undefined;\nexport type Mixed = boolean | 'mixed' | undefined;\n"
+                     "export function show(value: string | boolean | null) { return value; }\n",
+}
+
+
+# an adapter's plain constants (a regex, a string, a number) are values: reading one is no call into it; its functions and
+# the objects it exports are
+CONSTANTS = {
+    "src/io.js": "export const SHA = /^[0-9a-f]+$/;\nexport const NAME = 'tool';\nconst LIMIT = -1;\nexport { LIMIT };\n"
+                 "export const client = { get: (u) => fetch(u) };\nexport function run(x) { return fetch(x); }\n",
+    "src/pure.js": "import { SHA, NAME, LIMIT as most } from './io.js';\nimport * as io from './io.js';\n"
+                   "export function named(refs, a) { if (a && refs) { return refs.every((r) => SHA.test(r)) ? NAME : most; } return 0; }\n"
+                   "export function whole(r, a) { if (a && r) { return io.SHA.test(r) ? io.NAME : io.LIMIT; } return 0; }\n",
+    "src/effect.js": "import { SHA, client, run } from './io.js';\nimport * as io from './io.js';\n"
+                     "export function call(r, a) { if (a && SHA.test(r)) { return run(r) ? 1 : 2; } return 0; }\n"
+                     "export function object(r, a) { if (a && r) { return client.get(r) ? 1 : 2; } return 0; }\n"
+                     "export function member(r, a) { if (a && r) { return io.run(r) ? 1 : 2; } return 0; }\n"
+                     "export function passed(use, a) { if (a && use) { return use(io) ? 1 : 2; } return 0; }\n",
+}
+IO_RULES = rules_table.parse("limit\tmixed-cyclomatic\t3\tjs\nadapter\tjs\tsrc/io.js\tnetwork")
+
+
 def loading_of(work: str) -> Dict[str, Tuple[int, Dict[str, int]]]:
     return {f["path"]: (f["importIo"], f["effects"]) for f in facts_of(str(FACTS), work, LOADING)}
 
@@ -242,6 +318,25 @@ class JsFactsTest(unittest.TestCase):
         self.assertEqual({"src/required.js": 0, "src/imported.mjs": 0, "src/required-calls.js": 4, "src/imported-calls.mjs": 4},
                          {path: io for path, (io, _) in found.items()})
         self.assertEqual(found["src/required.js"][1], found["src/imported.mjs"][1])  # `effect` reads the two forms alike
+
+    def test_node_nets_address_checks_are_no_network(self) -> None:
+        found = net_summary(scratch_facts(PURE_NET))
+        self.assertEqual(dict.fromkeys(PURE_NET, ({}, 0)), loaded_effects(found))
+        self.assertEqual([], effectful_functions(found))
+
+    def test_a_socket_or_a_server_beside_an_address_check_is_network(self) -> None:
+        found = net_summary(scratch_facts(IO_NET))
+        self.assertEqual(dict.fromkeys(IO_NET, (1, 1)), network_counts(found))
+        self.assertEqual(1, found["src/required.js"][1])
+
+    def test_an_adapters_plain_constant_is_no_effect_and_its_functions_and_objects_are(self) -> None:
+        self.assertEqual(["src/effect.js:call", "src/effect.js:member", "src/effect.js:object", "src/effect.js:passed"],
+                         mixed_keys(scratch_facts(CONSTANTS), IO_RULES))
+
+    def test_a_union_of_values_that_takes_a_boolean_is_no_optional_boolean(self) -> None:
+        found = in_scratch(lambda work: facts_of(str(FACTS), work, UNIONS))
+        assert isinstance(found, list)
+        self.assertEqual({"src/flags.ts": 3, "src/values.ts": 0}, {f["path"]: f["optionalBooleans"] for f in found})
 
     def test_each_pure_twin_is_no_row_and_each_io_twin_is(self) -> None:
         self.assertEqual(CHOICES_EXPECTED, in_scratch(lambda work: choice_rows(str(FACTS), work)))

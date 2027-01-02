@@ -104,6 +104,19 @@ class PartialTest(unittest.TestCase):
             self.assertEqual(0, count("swift", "partial-call", source), source)
 
 
+class FlowFirstTest(unittest.TestCase):
+    FLOW = "import kotlinx.coroutines.flow.first\n"
+
+    def test_a_flows_first_is_no_partial_call_where_the_file_imports_it(self) -> None:
+        self.assertEqual(0, count("kotlin", "partial-call", self.FLOW + "suspend fun read() = store.data.first()\n"))
+
+    def test_a_collections_first_still_counts_without_the_import_and_the_others_with_it(self) -> None:
+        for source in ("val a = items.first()\n", "import kotlinx.coroutines.flow.map\nval a = items.first()\n",
+                       "// import kotlinx.coroutines.flow.first\nval a = items.first()\n",
+                       self.FLOW + "val a = items.last()\n", self.FLOW + "val a = items.single()\n", self.FLOW + "val a = x!!\n"):
+            self.assertEqual(1, count("kotlin", "partial-call", source), source)
+
+
 class StringIdTest(unittest.TestCase):
     def test_kotlin(self) -> None:
         for source in ("fun open(walletId: String) {}\n", "class Screen(val clientId: Long)\n", "fun f(txIds: List<String>) {}\n",

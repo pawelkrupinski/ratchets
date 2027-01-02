@@ -30,7 +30,10 @@ COUNTED = {
         "d.js": "ids.forEach(async (id) => { await api.remove(id); });\n"},
     "hand-json": {
         "a.js": "const name = JSON.parse(text).name;\n", "b.ts": "const body = (await response.json()) as Wallet;\n",
-        "c.js": "async function f() { const body = await r.json(); return body.items; }\n"},
+        "c.js": "async function f() { const body = await r.json(); return body.items; }\n",
+        "d.ts": "const body = await r.json().then((value) => value);\n",
+        "e.ts": "const body = await r.json().then((value: Wallet) => value, () => undefined);\n",
+        "f.ts": "const body = await r.json().catch((error: unknown) => fail(error));\n"},
 }
 TWINS = {
     "boolean-parameter": {
@@ -56,7 +59,10 @@ TWINS = {
         "a.js": "const wallet = Wallet.parse(JSON.parse(text));\n", "b.ts": "const wallet = decodeWallet(await response.json());\n",
         "c.js": "async function f() { const body = await r.json(); return walletSchema.parse(body); }\n",
         "d.js": "res.json({ ok: true });\n", "e.js": "const copy = JSON.stringify(x);\n",
-        "f.ts": "const value: unknown = JSON.parse(text);\n", "g.ts": "const read = () => JSON.parse(text) as unknown;\n"},
+        "f.ts": "const value: unknown = JSON.parse(text);\n", "g.ts": "const read = () => JSON.parse(text) as unknown;\n",
+        "h.ts": "const body = await r.json().then((value: unknown) => value);\n",
+        "i.ts": "const body = await r.json().then((value: unknown) => value, () => undefined);\n",
+        "j.ts": "const load = () => r.json().then(function (value: unknown) { return value; });\n"},
 }
 
 

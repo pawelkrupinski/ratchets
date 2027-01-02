@@ -53,6 +53,26 @@ class DefaultBooleanTest(KindTest):
                    ["func open(all: Bool) {}\n", "struct Row: View {\n  var live: Bool = false\n}\n"])
 
 
+class SerializablePropertyTest(KindTest):
+    """A `@Serializable` class's defaulted Boolean property tolerates a missing JSON field: data, not a flag."""
+
+    DATA = [
+        "@Serializable\ndata class Terms(val accepted: Boolean = false) {\n  val label = if (accepted) 1 else 2\n}\n",
+        "@Serializable data class Terms(@SerialName(\"ok\") var accepted: Boolean? = null)\n",
+    ]
+    FLAGS = [
+        "data class Terms(val accepted: Boolean = false) {\n  val label = if (accepted) 1 else 2\n}\n",
+        "@Serializable\nclass Terms(accepted: Boolean = false)\n",
+        "@Serializable\ndata class Terms(val name: String) {\n  fun open(all: Boolean = false) {}\n}\n",
+    ]
+
+    def test_a_defaulted_property_of_a_serializable_class_is_no_boolean_default(self) -> None:
+        self.check("kotlin", "default-boolean", self.FLAGS, self.DATA)
+
+    def test_nor_a_boolean_parameter_though_the_class_reads_it(self) -> None:
+        self.check("kotlin", "boolean-parameter", self.FLAGS, self.DATA)
+
+
 class MagicDurationTest(KindTest):
     def test_kotlin(self) -> None:
         self.check("kotlin", "magic-duration", [

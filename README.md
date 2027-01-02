@@ -889,6 +889,27 @@ found) or an unreadable range or baseline is "could not check", exit `--unreadab
 
 ## Changelog
 
+### Unreleased
+
+- JS/TS design `state`: a variable of a `.svelte` file's instance `<script>` is each component instance's, no module state
+  (before, every one a function wrote counted). A module script's (`<script module>`, `context="module"`) and a `.svelte.js` /
+  `.svelte.ts` module's still count, and a module script's variable an instance script writes at its own top level now
+  counts too.
+- JS/TS design `effect` (and `mixed`, `import-io`): `node:net`'s `isIP` / `isIPv4` / `isIPv6` are no network, imported by
+  name or read off the whole module; `connect`, `createServer` and a module passed on are as before.
+- JS/TS design `mixed`: reading a plain constant (a regex, a string, a number) another module exports is no call into it, so
+  an adapter's constant makes no effect; its functions, its objects and the module passed on still do.
+- JS/TS `hand-json`: a read handed to a `.then` callback that takes it as `unknown` is no finding, as one held as `unknown`.
+- JS/TS design `optional-boolean`: a union of values that takes a boolean (`string | number | boolean | null`) is no
+  three-state flag; only `boolean` with `null` / `undefined` is.
+- Kotlin `partial-call`: in a file importing `kotlinx.coroutines.flow.first`, `.first()` no longer counts (a Flow's
+  suspends until a value); that file's collection `.first()` is not told apart.
+- Kotlin `boolean-parameter` / `default-boolean`: a defaulted `val` / `var` of a `@Serializable` class's constructor is data
+  (the default tolerates a missing JSON field).
+
+BREAKING: none; on the bump, run the design gate's and the language gates' `update` to record what fell. `state` may rise by a
+module script's variable only an instance script's top level writes.
+
 ### v0.73.0
 
 - JS/TS design `import-io`: loading a module is no IO at import, by `require(..)` as by `import`; a call through an effectful
