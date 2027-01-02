@@ -447,6 +447,16 @@ test("a kind the newest run left unmeasured takes the older value, the newest ex
   assert.deepEqual([row.remaining.now, row.stale], [3, "not re-measured since bbbbbbbb, 2026-12-31"]);
 });
 
+test("a kind an older run recorded under another gate name replaces the unmeasured one, not a second gate beside it", () => {
+  const newest = resultsDocument(3);
+  const older = resultsDocument(3);
+  older.gates[0].name = "weekly complexity";
+  Object.assign(newest.gates[0].kinds.cognitive, { measured: null, past_limit: null });
+  const merged = carryForward(newest, [{ ...OLDER, document: older }]);
+  const row = cognitiveRow(merged);
+  assert.deepEqual([merged.gates.map((gate) => gate.name), row.remaining.now, row.frozen.now], [["complexity", "coupling"], 4, 3]);
+});
+
 test("results of the same commit carry without a stale mark", () => {
   const newest = resultsDocument(3);
   delete newest.gates[0].kinds.cognitive;

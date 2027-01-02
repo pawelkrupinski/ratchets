@@ -1052,6 +1052,13 @@ found) or an unreadable range or baseline is "could not check", exit `--unreadab
 
 ## Changelog
 
+### v0.83.0
+
+- The web page carries an unmeasured kind from an older results artifact into the gate that holds it now, told by its baseline
+  and kind. A measure workflow that recorded the gate under another name left the kind "not measured" and counted its frozen
+  rows twice.
+- BREAKING: none (a displayed figure changes).
+
 ### v0.82.0
 
 - Web page: a "new" column beside remaining, frozen and exceptions: the remaining rows no baseline freezes either, i.e. debt added since a

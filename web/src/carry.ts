@@ -24,14 +24,16 @@ function carried(older: OlderResults, result: KindResult, current: KindResult | 
 /** `current` with every kind it did not measure, or does not hold, taken from `older` (newest first). A kind none of them measured stays as it is. */
 export function carryForward(current: ResultsDocument, older: OlderResults[]): ResultsDocument {
   const gates = new Map(current.gates.map((gate) => [gate.name, { ...gate, kinds: { ...gate.kinds } }]));
+  const holders = new Map(current.gates.flatMap((gate) => Object.keys(gate.kinds).map((kind) => [identity(gate, kind), gate.name] as const)));
   const measured = new Set(current.gates.flatMap((gate) => Object.entries(gate.kinds).filter(([, result]) => !isUnmeasured(result)).map(([kind]) => identity(gate, kind))));
   for (const past of older) {
     for (const gate of past.document.gates) {
       for (const [kind, result] of Object.entries(gate.kinds)) {
         if (isUnmeasured(result) || measured.has(identity(gate, kind))) continue;
-        const held = gates.get(gate.name) ?? { ...gate, kinds: {} };
+        const name = holders.get(identity(gate, kind)) ?? gate.name; // a measure workflow may record the gate under another name
+        const held = gates.get(name) ?? { ...gate, name, kinds: {} };
         held.kinds[kind] = carried(past, result, held.kinds[kind], current.commit);
-        gates.set(gate.name, held);
+        gates.set(name, held);
         measured.add(identity(gate, kind));
       }
     }
