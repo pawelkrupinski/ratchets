@@ -43,7 +43,7 @@ function addFactsOf(point: Point, facts: LanguageFacts): void {
 }
 
 function languagesOf(points: Point[], kind: string, facts: LanguageFacts): string[] {
-  const rows = points.flatMap((point) => [...(remainingRows(point, kind, false, () => true).rows ?? []), ...MEASURES.flatMap((measure) => rowsOf(point, kind, measure, () => true))]);
+  const rows = points.flatMap((point) => [...(remainingRows(point, kind, "unknown", () => true).rows ?? []), ...MEASURES.flatMap((measure) => rowsOf(point, kind, measure, () => true))]);
   return [...new Set(rows.map((row) => languageOfRow(row, facts)))].sort();
 }
 

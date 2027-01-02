@@ -895,7 +895,8 @@ found) or an unreadable range or baseline is "could not check", exit `--unreadab
 - The web page: a cache entry, saved state, results artifact or `gh` answer is typed only when every field was looked at, the
   field named otherwise; a failure it handles (unreadable cache or state, tags or releases not fetched, a git read that fails)
   is logged with its cause; a `web.tsv` that cannot be read stops the start instead of reading as absent.
-- The library's own JS/TS baseline: `parameters`, `partial-call` and `swallowed-error` to no row.
+- The library's own JS/TS baseline holds every source-rule kind, with no row. The node scripts check the shape of what they read
+  (jscpd's and dependency-cruiser's output, `package.json`, the limits and spans files) and refuse another by name.
 
 BREAKING: none.
 

@@ -215,10 +215,10 @@ const DERIVED_NOTE = "derived from the commit's committed baselines and exceptio
 
 /** The kind's remaining rows at a point from the committed tables: the baseline rows past the kind's limit (all of a kind with no
  * limit row: a frozen kind) that no exception table keeps. null when no baseline of the point holds the kind. */
-function derivedRows(point: Point, kind: string, gated: boolean): string[] | null {
+function derivedRows(point: Point, kind: string, unlisted: NoBaselineRow): string[] | null {
   const tables = point.stats?.tables ?? [];
   const baselines = tables.filter((table) => table.role === "baseline" && kind in table.kinds);
-  if (baselines.length === 0) return gated && point.stats?.onLibrary === true ? [] : null; // a gated kind its baseline holds no row of: nothing is frozen, so nothing remains
+  if (baselines.length === 0) return unlisted === "none-remain" && point.stats?.onLibrary === true ? [] : null;
   const keeping = FAMILY_COMPONENTS.includes(kind) ? [kind, "family"] : [kind]; // a kept family row keeps its components
   const excepted = new Set(tables.filter((table) => table.role === "exceptions").flatMap((table) => keeping.flatMap((name) => (table.kinds[name]?.entries ?? []).map(([key]) => key))));
   return baselines.flatMap((table) => {
@@ -228,22 +228,26 @@ function derivedRows(point: Point, kind: string, gated: boolean): string[] | nul
   });
 }
 
+/** What a kind no baseline of the commit holds a row of leaves: nothing to fix, where some gate counts the kind (nothing is frozen);
+ * else nothing is known. */
+type NoBaselineRow = "none-remain" | "unknown";
+
 interface RemainingRows {
   rows: string[] | null;
   source: RemainingSource;
 }
 
 /** The kind's remaining rows at a point: CI's, null where a gate could not tell; derived from the committed tables where CI measured nothing. */
-export function remainingRows(point: Point, kind: string, gated: boolean, keep: Keep): RemainingRows {
-  const all = allRemainingRows(point, kind, gated);
+export function remainingRows(point: Point, kind: string, unlisted: NoBaselineRow, keep: Keep): RemainingRows {
+  const all = allRemainingRows(point, kind, unlisted);
   return { rows: all.rows === null ? null : all.rows.filter(keep), source: all.source };
 }
 
-function allRemainingRows(point: Point, kind: string, gated: boolean): RemainingRows {
+function allRemainingRows(point: Point, kind: string, unlisted: NoBaselineRow): RemainingRows {
   const gates = (point.measured?.rows ?? []).filter((row) => row.kind === kind);
-  if (gates.length === 0) return { rows: derivedRows(point, kind, gated), source: "committed" };
+  if (gates.length === 0) return { rows: derivedRows(point, kind, unlisted), source: "committed" };
   if (gates.some((row) => row.remaining === null && (row.measured.startsWith("could not measure") || row.measured.startsWith(NOT_MEASURED_IN_RUN)))) return { rows: null, source: "ci" };
-  if (gates.some((row) => row.remaining === null)) return { rows: derivedRows(point, kind, gated), source: "committed" }; // a library before 0.24.5 wrote no past_limit for a kind with no limit row
+  if (gates.some((row) => row.remaining === null)) return { rows: derivedRows(point, kind, unlisted), source: "committed" }; // a library before 0.24.5 wrote no past_limit for a kind with no limit row
   return { rows: gates.flatMap((row) => (row.remaining ?? []).map((key) => `${row.gate}: ${key}`)), source: "ci" };
 }
 
@@ -257,7 +261,7 @@ function remainingCell(point: Point, kind: string, now: number | null, keep: Kee
   const base = cellBase(point);
   const missing = unavailable(point);
   if (missing !== null) return missing;
-  const { rows, source } = remainingRows(point, kind, false, keep);
+  const { rows, source } = remainingRows(point, kind, "unknown", keep);
   const titled = source === "committed" ? { ...base, title: `${base.title} ${DERIVED_NOTE}` } : base;
   if (rows === null) return holdsKind(point, kind) || source === "ci" ? { ...titled, state: "unavailable", text: "not measured" } : { ...titled, state: "absent", text: "no such kind" };
   if (now === null) return { ...titled, state: "differs", text: String(rows.length), delta: 0 };
@@ -265,7 +269,7 @@ function remainingCell(point: Point, kind: string, now: number | null, keep: Kee
 }
 
 export function remainingOf(points: Point[], kind: string, keep: Keep = ALL_ROWS): Remaining {
-  const { rows, source } = remainingRows(points[0], kind, true, keep); // the kind is in the page's rows: some gate counts it
+  const { rows, source } = remainingRows(points[0], kind, "none-remain", keep); // the kind is in the page's rows: some gate counts it
   const now = rows === null ? null : rows.length;
   return { now, rows: rows ?? [], source, past: points.slice(1).map((point) => remainingCell(point, kind, now, keep)) };
 }

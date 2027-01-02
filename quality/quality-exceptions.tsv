@@ -1,1 +1,2 @@
 copies	python/tests/test_shell_gate.py	2026-12-21	test module: two scenario tests commit a grown script then run the gate and assert the refusal; the action and the assertions stay inline in each test per the testing rule, so the 2 copies are kept	2
+loop-query	web/src/monitor.ts	2027-01-02	sequential refresher: measures one project and one point at a time on purpose, since each is git and gh work on a shared machine with no batched call, and saves the state after each project	3

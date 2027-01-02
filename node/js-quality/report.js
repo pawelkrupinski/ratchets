@@ -28,15 +28,17 @@ const { findClones, MinTokens } = require('./clones');
 const { importEdges, globalEdges, measureCoupling } = require('./coupling');
 const { measureFacts } = require('./facts');
 const { sourceFindings, SourceKinds } = require('./source_rules');
+const { object, text } = require('./decode');
 
 // The limits are the design rules': the gate writes them into the file --limits names.
 const LimitNames = ['cognitive', 'cyclomatic', 'innerDefs', 'lines', 'fileLines', 'fanOut', 'distance', 'distanceMinModules'];
-function readLimits(file) {
-  const limits = JSON.parse(fs.readFileSync(file, 'utf8'));
+function decodeLimits(value, file) {
+  const limits = object(value, file);
   for (const name of LimitNames) if (typeof limits[name] !== 'number') throw new Error(`${file}: no limit ${name}`);
   if (typeof limits.parameters !== 'number') throw new Error(`${file}: no limit parameters`);
   return limits;
 }
+const readLimits = (file) => decodeLimits(JSON.parse(fs.readFileSync(file, 'utf8')), file);
 let Limits = null;
 const Extensions = /\.(js|mjs|cjs|ts|mts|cts|jsx|tsx)$/;
 const ScopedExtensions = /\.(js|mjs|cjs|ts|mts|cts|jsx|tsx|svelte)$/;
@@ -156,17 +158,21 @@ function coverageOf(areas, areaOf, scanned, unparsed) {
   return { rows: [...rows.values()].sort((a, b) => a.area.localeCompare(b.area) || a.type.localeCompare(b.type)), empty };
 }
 
+// The package names a package.json states: its own, when it has one, and its dependencies' of every kind.
+function decodeManifest(value, file) {
+  const manifest = object(value, file);
+  const own = manifest.name ? [text(manifest.name, `${file}: name`)] : [];
+  const fields = ['dependencies', 'devDependencies', 'peerDependencies', 'optionalDependencies'];
+  return [...own, ...fields.flatMap((field) => Object.keys(object(manifest[field] || {}, `${file}: ${field}`)))];
+}
+
 // Every npm package a tracked package.json names (its own name, its dependencies of every kind): an import of one is a
 // package's, not a measured module's.
 function dependedPackages(root) {
   const manifests = execFileSync('git', ['-C', root, 'ls-files', '--', 'package.json', '*/package.json']).toString().split('\n').filter(Boolean);
   const names = new Set();
   for (const manifest of manifests) {
-    const json = JSON.parse(fs.readFileSync(path.join(root, manifest), 'utf8'));
-    if (json.name) names.add(json.name);
-    for (const field of ['dependencies', 'devDependencies', 'peerDependencies', 'optionalDependencies']) {
-      for (const name of Object.keys(json[field] || {})) names.add(name);
-    }
+    for (const name of decodeManifest(JSON.parse(fs.readFileSync(path.join(root, manifest), 'utf8')), manifest)) names.add(name);
   }
   return names;
 }

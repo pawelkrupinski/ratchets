@@ -25,7 +25,8 @@ export interface WebConfig {
 }
 
 export const DEFAULT_ARTIFACT = "ratchets-results-{sha}";
-const DEFAULTS: Settings = { port: 8795, bind: "127.0.0.1", loadLimit: 14, refreshMinutes: 15, cacheDir: null };
+const DEFAULT_REFRESH_MINUTES = 15;
+const DEFAULTS: Settings = { port: 8795, bind: "127.0.0.1", loadLimit: 14, refreshMinutes: DEFAULT_REFRESH_MINUTES, cacheDir: null };
 const PROJECT_KEYS = ["path", "branch", "ci-repo", "ci-artifact"];
 const SETTING_KEYS = ["port", "bind", "load-limit", "refresh-minutes", "cache-dir"];
 

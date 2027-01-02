@@ -72,7 +72,7 @@ MUTANTS: Dict[str, Tuple[str, str]] = {
     "js function effects not read": ("if (effect) here.effects[effect] = (here.effects[effect] || 0) + 1;", ";"),
     "js adapter calls not read": ("if (bound && bound.module) here.calls.add(bound.module);", ";"),
     "js decisions not counted": ("here.cyclomatic += decisionsAt(node);", ";"),
-    "js references not read": ("if (reference) found.add(JSON.stringify(reference));", ";"),
+    "js references not read": ("if (reference) found.set(JSON.stringify(reference), reference);", ";"),
 }
 
 

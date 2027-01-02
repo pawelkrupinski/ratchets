@@ -9,7 +9,7 @@ setting	baselines-dir	quality
 setting	python-roots	python/ratchets python/tests
 setting	python-test-markers	_test.py
 table	quality/design-exemptions.tsv	trailers=Naming:suffix,abbreviation|Design:effect,state,import-io,mixed,optional-boolean,thread-local|Coupling:fanout,distance,layer,unplaced,dircycle,databag,datafanout;limited=yes
-table	quality/quality-exceptions.tsv	trailers=Complexity:cognitive,cyclomatic,inner-defs|Length:method-lines,file-lines|Duplication:copies|Coupling:cycle;limited=yes
+table	quality/quality-exceptions.tsv	trailers=Complexity:cognitive,cyclomatic,inner-defs|Length:method-lines,file-lines|Duplication:copies|Coupling:cycle|Design:loop-query;limited=yes
 floor	quality/design-baseline.tsv:python-files	120
 floor	quality/py-quality-baseline.tsv:python-files	120
 # The strict typing gate (ratchets.py_types): strict pyright over the library's own code under pyrightconfig.json; zero debt, so the
@@ -36,7 +36,7 @@ table	quality/suppress-warnings-exceptions.tsv	trailers=Design:suppress-warnings
 # What each registered table holds (table_languages.py): the web page reads these, `tables languages` refuses a table with none.
 table-language	quality/design-baseline.tsv	Python
 table-language	quality/design-exemptions.tsv	Python
-table-language	quality/quality-exceptions.tsv	Python
+table-language	quality/quality-exceptions.tsv	Python,JavaScript
 table-language	quality/py-quality-baseline.tsv	Python
 table-language	quality/types-baseline.tsv	Python
 table-language	quality/shell-baseline.tsv	Shell
