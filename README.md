@@ -888,7 +888,7 @@ kind; `--advice` replaces the advice in the first line. The vacuity floor is `--
 found) or an unreadable range or baseline is "could not check", exit `--unreadable-exit` (default 2), with the reason on stderr.
 
 ## Changelog
-### Unreleased
+### v0.72.0
 
 - JS/TS report: a checkout `git ls-files` cannot read refuses the run (it was read as "no checkout", measuring every file under the
   area paths); a file neither JavaScript reading parses is said with the module reading's error too.
