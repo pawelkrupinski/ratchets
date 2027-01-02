@@ -301,6 +301,14 @@ class SurvivingMutants(ReportGate):
         code, out = self.gate("check", "--range", f"{before}..{head}")
         self.assertEqual(0, code, out)
 
+    def test_mutants_that_ended_in_an_error_are_said_and_change_no_verdict(self) -> None:
+        report = fixture("mutation-report.json", self.repo)
+        self.project(report.replace('"status":"Killed"', '"status":"RuntimeError"', 2))
+        code, out = self.gate("update")
+        self.assertEqual(0, code, out)
+        self.assertIn("surviving mutants: 2 ended in an error (RuntimeError", out)
+        self.assertIn(f"surviving-mutants\t{CALC}\t9\n", self.text(self.baseline))
+
     def test_an_unfinished_report_is_not_a_pass(self) -> None:
         self.refused_as_unmeasured(fixture("mutation-report.json", self.repo).replace('"status":"Killed"', '"status":"Pending"', 1), "Pending")
 
