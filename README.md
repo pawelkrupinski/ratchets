@@ -461,7 +461,7 @@ the measure versions; `kind`: the baseline header's row kinds). Read limits from
 `dead-code-modules.tsv` (`module<TAB>production|support`) and `library-jars.txt`. What was constants in the consumer's code is a
 row: `measure-rules.tsv` (`root-package`, `controller-type`, `route-interpreter`, `no-auth-route-interpreter`, `profile`,
 `excluded-module`, `test-kit-module`, `wire-module-suffix`, `wire-path-contains`, `wire-path-suffix`, `not-entity-id`,
-`total-get-holder`, `abstractness`, `id-name`, `test-tree`, `test-method-lines`, `parameters-rule`; each `kind<TAB>value<TAB>why`) and the `task-armer` and `route-builder` rows of the effect rules.
+`total-get-holder`, `abstractness`, `id-name`, `test-tree`, `test-method-lines`, `parameters-rule`, `opt-in`; each `kind<TAB>value<TAB>why`) and the `task-armer` and `route-builder` rows of the effect rules.
 `jvm/build.sbt` builds and tests the measures on their own.
 
 ### The per-source Scala rules (`SourceRules`)
@@ -524,6 +524,27 @@ hold is refused (frozen or exempted, never both).
 
 Migration: the kind is new rows of `quality_ratchet`, so the first `update` after the bump freezes every annotation the sources hold today (rows
 can rise on that first update only); then cut them, each by fixing the warning or by a reviewed row of the warnings exceptions table.
+
+### `hand-release` (`HandReleases`, opt-in)
+
+A resource released by hand where a closure should own the release. Off unless `measure-rules.tsv` holds the row
+`opt-in<TAB>hand-release<TAB><why>`; without it no `hand-release` row, limit or scanned count is written. Over every MAIN AND TEST Scala source
+(scanned floor `hand-release-sources`), braces or indentation, limit 0, one row `hand-release <path> <count>` a source, the count of its
+`finally` blocks (one a block, however many it releases) that call `close`, `shutdown`, `shutdownNow`, `terminate`, `stop`, `unbind`,
+`disconnect` or `destroy` on a value the method itself made: a `val` or `var` of a statement before the `try` (in an outer block of the method
+too, and in the body of an anonymous class such as a test's `new Fixture`), or a lambda's, `case`'s or `for`'s binding over what a call in the
+same expression made (`Option(open()).foreach { r => ... }`). The receiver is followed by the name it starts from (`r.server.stop()`,
+`r.foreach(_.close())`, `Seq(r, s).foreach(_.close())`).
+
+The fix is `Using.resource`, `Using.Manager`, or a `withX { x => ... }` loan built on them (a `given Releasable[X]` for a type that is no
+`AutoCloseable`). A hand-written loan (`val r = open(); try use(r) finally r.close()`) counts too: `Using.resource` is that loan. A release that
+must stay by hand is a dated row of the consumer's exception table.
+
+Not counted: a `finally` that releases nothing (a counter, a lock's `unlock`, a flag, a span's `end`); the release of a parameter, of a field
+(a `close()` or `afterAll` releasing its class's own) or of an outer method's value; words in strings and comments; `Using` itself. Not seen: a
+release through a helper (`stop(server)`, `closeQuietly(s)`) or under another name (`cancel`, `release`), and a release outside a `finally`.
+The rule reads no types, so a `stop` of something that is no resource (a timer's sample) counts. `vendor/` and `project/` are not read, as by
+the other source rules.
 
 `await-unsafe` leaves out the sources the effect rules table (`quality/baselines/effect-rules.tsv`) declares adapters: its `adapter` and
 `repository` globs, the same ones `mixed` and `effect` already skip. A synchronous adapter over an async driver is the sanctioned blocking
@@ -888,6 +909,17 @@ kind; `--advice` replaces the advice in the first line. The vacuity floor is `--
 found) or an unreadable range or baseline is "could not check", exit `--unreadable-exit` (default 2), with the reason on stderr.
 
 ## Changelog
+
+### v0.75.0
+
+- NEW, opt-in: the Scala kind `hand-release` (`HandReleases`), a `finally` releasing by hand a resource its method made, where
+  `Using.resource` or a loan should own it; main and test sources, limit 0 (above, "`hand-release`"). Turn it on with the
+  `measure-rules.tsv` row `opt-in<TAB>hand-release<TAB><why>`, then `update` the quality baseline: today's rows are frozen and
+  only fall. Without the row nothing changes.
+- API, new: `ratchets.config.OptInKind`, `ratchets.quality.HandReleases`.
+
+BREAKING: `MeasureRules` takes a last, defaulted `optIns`; only code that takes the case class apart positionally (a pattern
+match, `productElement`) changes. Consumers' tables and rows are unchanged.
 
 ### v0.74.0
 

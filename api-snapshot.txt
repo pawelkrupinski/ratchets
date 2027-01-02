@@ -496,13 +496,17 @@ jvm ratchets.config.Knowledge.parse(name: String, lines: Seq[String]): Knowledge
 jvm ratchets.config.Knowledge.profile(name: String): Knowledge
 jvm ratchets.config.MeasureRules case class
 jvm ratchets.config.MeasureRules object
-jvm ratchets.config.MeasureRules.<init>(rootPackage: Option[String], controllerType: Option[String], routeInterpreter: Option[String], noAuthRouteInterpreter: Option[String], profiles: Seq[String] = _, excludedModules: Seq[String] = _, testKitModules: Seq[String] = _, wireModuleSuffixes: Seq[String] = _, wirePathContains: Seq[String] = _, wirePathSuffixes: Seq[String] = _, notEntityIdNames: Set[String] = _, totalGetHolders: Seq[String] = _, abstractness: AbstractnessBase = _, idNames: Set[String] = _, testTrees: Seq[String] = _, testMethodLines: Option[Int] = _, parametersRule: ParametersRule = _)
+jvm ratchets.config.MeasureRules.<init>(rootPackage: Option[String], controllerType: Option[String], routeInterpreter: Option[String], noAuthRouteInterpreter: Option[String], profiles: Seq[String] = _, excludedModules: Seq[String] = _, testKitModules: Seq[String] = _, wireModuleSuffixes: Seq[String] = _, wirePathContains: Seq[String] = _, wirePathSuffixes: Seq[String] = _, notEntityIdNames: Set[String] = _, totalGetHolders: Seq[String] = _, abstractness: AbstractnessBase = _, idNames: Set[String] = _, testTrees: Seq[String] = _, testMethodLines: Option[Int] = _, parametersRule: ParametersRule = _, optIns: Set[OptInKind] = _)
 jvm ratchets.config.MeasureRules.Empty: MeasureRules
 jvm ratchets.config.MeasureRules.controllers: Option[(String, String, String)]
 jvm ratchets.config.MeasureRules.isWireSource(path: String): Boolean
 jvm ratchets.config.MeasureRules.knowledge: Knowledge
 jvm ratchets.config.MeasureRules.parse(lines: Seq[String]): MeasureRules
 jvm ratchets.config.MeasureRules.root: String
+jvm ratchets.config.OptInKind enum
+jvm ratchets.config.OptInKind.<init>
+jvm ratchets.config.OptInKind.HandRelease case
+jvm ratchets.config.OptInKind.HandRelease.<init>
 jvm ratchets.config.ParametersRule enum
 jvm ratchets.config.ParametersRule.<init>
 jvm ratchets.config.ParametersRule.Collaborators case
@@ -695,6 +699,10 @@ jvm ratchets.quality.HandJson object
 jvm ratchets.quality.HandJson.explained(handJson: Map[String, Seq[Safety.Finding]]): Seq[String]
 jvm ratchets.quality.HandJson.of(tree: Tree, names: JsonNames): Seq[Safety.Finding]
 jvm ratchets.quality.HandJson.rows(handJson: Map[String, Seq[Safety.Finding]], names: JsonNames): Seq[String]
+jvm ratchets.quality.HandReleases object
+jvm ratchets.quality.HandReleases.Kind: String
+jvm ratchets.quality.HandReleases.explained(hits: Seq[Hit]): Seq[String]
+jvm ratchets.quality.HandReleases.of(sources: Seq[(String, String)]): Seq[Hit]
 jvm ratchets.quality.JsonCursors object
 jvm ratchets.quality.JsonCursors.explained(jsonCursors: Map[String, Seq[Safety.Finding]]): Seq[String]
 jvm ratchets.quality.JsonCursors.of(tree: Tree): Seq[Safety.Finding]

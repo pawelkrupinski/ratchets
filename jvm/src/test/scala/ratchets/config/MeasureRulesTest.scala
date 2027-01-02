@@ -15,6 +15,20 @@ class MeasureRulesTest extends AnyWordSpec with Matchers {
       rules.testTrees shouldBe empty
       rules.testMethodLines shouldBe None
       rules.parametersRule shouldBe ParametersRule.Dependencies
+      rules.optIns shouldBe empty
+    }
+  }
+
+  "an opt-in row" should {
+    "turn its kind on" in {
+      MeasureRules.parse(Seq(s"opt-in\thand-release\t$why")).optIns shouldBe Set(OptInKind.HandRelease)
+    }
+
+    "be refused for a kind that is no opt-in one, or given twice" in {
+      val unknown = intercept[IllegalArgumentException](MeasureRules.parse(Seq(s"opt-in\tprintln\t$why")))
+      unknown.getMessage shouldBe "measure-rules.tsv: `opt-in` names `hand-release`, not `println`"
+      an[IllegalArgumentException] should be thrownBy MeasureRules.parse(
+        Seq(s"opt-in\thand-release\t$why", s"opt-in\thand-release\t$why"))
     }
   }
 

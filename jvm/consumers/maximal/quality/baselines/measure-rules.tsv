@@ -13,3 +13,4 @@ id-name	slug	a name that is an entity id without the Id ending, a maximal consum
 test-tree	src/it/scala	a source tree beside src/test/scala holding test code, a maximal consumer row
 test-method-lines	40	the line limit of a test method, a maximal consumer row
 parameters-rule	collaborators	every constructor parameter judged by the collaborators table, a maximal consumer row
+opt-in	hand-release	the opt-in kind of releases by hand in a finally, a maximal consumer row
