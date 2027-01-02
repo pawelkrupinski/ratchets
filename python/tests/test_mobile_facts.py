@@ -73,6 +73,36 @@ class EffectsTest(unittest.TestCase):
         twin = kotlin(Reader="class Reader {\n  // f.readText()\n  val s = \"f.bufferedReader()\"\n}\n")["app/Reader.kt"]
         self.assertEqual({}, twin.effects)
 
+    def test_a_swift_value_after_an_argument_label_or_a_comma_is_a_use_and_a_declared_type_is_not(self) -> None:
+        for call, kind in (("decode(Int.self, from: Data(contentsOf: url))", "files"), ("keep(a, Data(contentsOf: url))", "files"),
+                           ("keep(manager: FileManager.default)", "files"), ("keep(at: Date())", "clock"), ("keep(at: Date.now)", "clock"),
+                           ("_ = start < Date()", "clock"), ("keep(id: UUID())", "random"), ("keep(session: URLSession.shared)", "network"),
+                           ("keep(store: UserDefaults.standard)", "storage"), ("keep(log: Logger(category: c))", "logging"),
+                           ("keep(on: DispatchQueue.main)", "threads")):
+            m = swift(Reader=f"final class Reader {{\n  func read() {{ {call} }}\n}}\n")["app/Reader.swift"]
+            self.assertEqual({kind: 1}, m.effects, call)
+        for declared in ("let manager: FileManager = .default", "var session: URLSession?", "func f(a: Int, store: UserDefaults) {}",
+                         "let state: Thread.State", "let all: [String: URLSession]", "let box: Box<FileManager>",
+                         "let pair: (Int, FileHandle) -> UserDefaults", "func f() { register(for: URLSession.self) }"):
+            m = swift(Reader=f"final class Reader {{\n  {declared}\n}}\n")["app/Reader.swift"]
+            self.assertEqual({}, m.effects, declared)
+
+    def test_a_kotlin_value_after_a_comma_or_an_arrow_is_a_use_and_a_declared_type_is_not(self) -> None:
+        for call, kind in (("keep(a, File(path))", "files"), ("items.map { p -> File(p) }", "files"),
+                           ("when (a) { else -> File(a) }", "files"), ("start < System.currentTimeMillis()", "clock"),
+                           ("launch(scope, Dispatchers.IO)", "threads")):
+            m = kotlin(Reader=f"class Reader {{\n  fun read() {{ {call} }}\n}}\n")["app/Reader.kt"]
+            self.assertEqual({kind: 1}, m.effects, call)
+        for declared in ("val f: File? = null", "fun g(a: Int, f: File): File = f", "val done: (Int) -> File = ::make",
+                         "fun g(c: Any) = c as HttpURLConnection", "val s: Thread.State? = null", "val all: Map<String, OkHttpClient>"):
+            m = kotlin(Reader=f"class Reader {{\n  {declared}\n}}\n")["app/Reader.kt"]
+            self.assertEqual({}, m.effects, declared)
+
+    def test_a_type_constructed_after_an_argument_label_is_a_call_into_its_file(self) -> None:
+        found = swift(Store="final class Store {}\n", Screen="struct Screen {\n  func open() { show(store: Store()) }\n"
+                                                            "  func keep(store: Store) {}\n}\n")["app/Screen.swift"]
+        self.assertEqual([{"app/Store.swift"}, set()], [set(f.calls) for f in found.functions])
+
     def test_an_adapter_rows_effect_is_its_own(self) -> None:
         found = swift(Store="final class Store {\n  func save() { UserDefaults.standard.set(1, forKey: \"k\") }\n}\n")
         self.assertEqual({}, lint(found))

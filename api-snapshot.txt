@@ -2024,6 +2024,7 @@ py mobile_source_rules.wholly_debug(text: 'str') -> 'bool'
 py mobile_source_text.Finding(tuple)
 py mobile_source_text.Text(tuple)
 py mobile_source_text.text_of(text: 'str') -> 'Text'
+py mobile_type_use.type_use(code: 'str', at: 'int') -> 'bool'
 py mobile_usage_rules.findings(language: 'str', source: 'str', text: 'Text') -> 'Iterator[Tuple[str, Tuple[int, str, str]]]'
 py model.Choice()
 py model.DataType()

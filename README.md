@@ -888,6 +888,16 @@ kind; `--advice` replaces the advice in the first line. The vacuity floor is `--
 found) or an unreadable range or baseline is "could not check", exit `--unreadable-exit` (default 2), with the reason on stderr.
 
 ## Changelog
+
+### Unreleased
+
+- JS/TS design `import-io`: loading a module is no IO at import, by `require(..)` as by `import`; a call through an effectful
+  module's binding (`readFileSync(..)`, `fs.writeFileSync(..)`, `require('node:fs').statSync(..)`) as a file loads counts
+  once each, in both forms (before, only the `require` counted, once). A file's `import-io` may fall or rise.
+- Swift and Kotlin: a value after an argument label, a comma, `<` or `->` (`from: Data(contentsOf: url)`, `else -> File(p)`)
+  is read as a use, not a declared type: its effect counts, and so does the call into its type's file. Effect rows may rise.
+
+BREAKING: none; on the bump, run the design gate's `update` and read what rose.
 ### v0.72.0
 
 - JS/TS report: a checkout `git ls-files` cannot read refuses the run (it was read as "no checkout", measuring every file under the
