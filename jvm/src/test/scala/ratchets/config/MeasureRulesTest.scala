@@ -16,17 +16,30 @@ class MeasureRulesTest extends AnyWordSpec with Matchers {
       rules.testMethodLines shouldBe None
       rules.parametersRule shouldBe ParametersRule.Dependencies
       rules.optIns shouldBe empty
+      rules.implicitAllowed shouldBe empty
+    }
+  }
+
+  "an implicit-allowed row" should {
+    "name a type by its last name, which is how it is matched" in {
+      val rows = Seq(s"implicit-allowed\tTrace\t$why", s"implicit-allowed\t=:=\t$why")
+      MeasureRules.parse(rows).implicitAllowed shouldBe Set("Trace", "=:=")
+      Seq("zio.Trace", "Tag[A]").foreach { name =>
+        val refused = intercept[IllegalArgumentException](MeasureRules.parse(Seq(s"implicit-allowed\t$name\t$why")))
+        refused.getMessage should include("a type's last name")
+      }
     }
   }
 
   "an opt-in row" should {
     "turn its kind on" in {
       MeasureRules.parse(Seq(s"opt-in\thand-release\t$why")).optIns shouldBe Set(OptInKind.HandRelease)
+      MeasureRules.parse(Seq(s"opt-in\timplicit-use\t$why")).optIns shouldBe Set(OptInKind.ImplicitUse)
     }
 
     "be refused for a kind that is no opt-in one, or given twice" in {
       val unknown = intercept[IllegalArgumentException](MeasureRules.parse(Seq(s"opt-in\tprintln\t$why")))
-      unknown.getMessage shouldBe "measure-rules.tsv: `opt-in` names `hand-release`, not `println`"
+      unknown.getMessage shouldBe "measure-rules.tsv: `opt-in` names `hand-release` or `implicit-use`, not `println`"
       an[IllegalArgumentException] should be thrownBy MeasureRules.parse(
         Seq(s"opt-in\thand-release\t$why", s"opt-in\thand-release\t$why"))
     }

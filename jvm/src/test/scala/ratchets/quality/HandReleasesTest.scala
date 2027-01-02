@@ -1,11 +1,7 @@
 package ratchets.quality
 
-import java.nio.charset.StandardCharsets
-import java.nio.file.{Files, Path}
-
 import org.scalatest.matchers.should.Matchers
 import org.scalatest.wordspec.AnyWordSpec
-import scala.jdk.CollectionConverters.*
 
 /** Each counted shape beside its twin that must not count. */
 class HandReleasesTest extends AnyWordSpec with Matchers {
@@ -153,29 +149,8 @@ class HandReleasesTest extends AnyWordSpec with Matchers {
     }
   }
 
-  private def put(path: Path, text: String): String = {
-    Files.createDirectories(path.getParent)
-    Files.write(path, text.getBytes(StandardCharsets.UTF_8))
-    path.toString
-  }
-
-  /** The hand-release rows `QualityReport` writes for a repository of one test source, with these measure rules. */
-  private def reported(measureRules: String): Seq[String] = {
-    val root = Files.createTempDirectory("hand-release")
-    put(root.resolve("quality/baselines/measure-rules.tsv"), measureRules)
-    put(root.resolve("quality/baselines/effect-rules.tsv"), "limit\tmixed-cyclomatic\t1\n")
-    put(
-      root.resolve("app/src/test/scala/A.scala"),
-      "object A { def f() = { val r = open(); try use(r) finally r.close() } }\n")
-    put(root.resolve("app/src/main/scala/B.scala"), "object B\n")
-    val rows = root.resolve("rows.tsv")
-    val empty = put(root.resolve("empty.tsv"), "")
-    // the report refuses a run with no effect site at all (its vacuity floor)
-    val sites = put(root.resolve("sites.tsv"), "app/src/main/scala/B.scala\t1\tB.f\tfile\n")
-    QualityReport.main(
-      Array("--root", root.toString, "--rows", rows.toString, "--tasty-inputs", empty, "--effects", sites, "--touches", empty))
-    Files.readAllLines(rows).asScala.toSeq.filter(_.contains("hand-release"))
-  }
+  private def reported(measureRules: String): Seq[String] =
+    ReportedRows.of("hand-release", measureRules, "object A { def f() = { val r = open(); try use(r) finally r.close() } }\n")
 
   "the quality report" should {
     "write no hand-release row for a consumer that did not ask" in {

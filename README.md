@@ -461,7 +461,7 @@ the measure versions; `kind`: the baseline header's row kinds). Read limits from
 `dead-code-modules.tsv` (`module<TAB>production|support`) and `library-jars.txt`. What was constants in the consumer's code is a
 row: `measure-rules.tsv` (`root-package`, `controller-type`, `route-interpreter`, `no-auth-route-interpreter`, `profile`,
 `excluded-module`, `test-kit-module`, `wire-module-suffix`, `wire-path-contains`, `wire-path-suffix`, `not-entity-id`,
-`total-get-holder`, `abstractness`, `id-name`, `test-tree`, `test-method-lines`, `parameters-rule`, `opt-in`; each `kind<TAB>value<TAB>why`) and the `task-armer` and `route-builder` rows of the effect rules.
+`total-get-holder`, `abstractness`, `id-name`, `test-tree`, `test-method-lines`, `parameters-rule`, `opt-in`, `implicit-allowed`; each `kind<TAB>value<TAB>why`) and the `task-armer` and `route-builder` rows of the effect rules.
 `jvm/build.sbt` builds and tests the measures on their own.
 
 ### The per-source Scala rules (`SourceRules`)
@@ -545,6 +545,34 @@ Not counted: a `finally` that releases nothing (a counter, a lock's `unlock`, a 
 release through a helper (`stop(server)`, `closeQuietly(s)`) or under another name (`cancel`, `release`), and a release outside a `finally`.
 The rule reads no types, so a `stop` of something that is no resource (a timer's sample) counts. `vendor/` and `project/` are not read, as by
 the other source rules.
+
+### `implicit-use` (`ImplicitUses`, opt-in)
+
+What the compiler passes, adds or converts unseen in code of the repository's own. Off unless `measure-rules.tsv` holds the row
+`opt-in<TAB>implicit-use<TAB><why>`; without it no `implicit-use` row, limit or scanned count is written. Over every MAIN AND TEST `.scala` source
+(scanned floor `implicit-use-sources`; templates are not read), limit 0, one row `implicit-use <path> <count>` a source. One hit each:
+
+| what is written | instead |
+|---|---|
+| a `using` or `implicit` parameter clause of a def, class, trait, enum case, extension or given (also `given [A] => (x: T) => ...`), once a clause | an ordinary parameter |
+| a context bound, once a bound (`[A: X: Y]` and `[A: {X, Y}]` are two) | an ordinary parameter, `order: Ordering[A]` |
+| an `Ordering` that is given: a `given`, or an implicit val, def or object | a plain val, named at the sort |
+| an implicit conversion: a `given Conversion[A, B]`, or an `implicit def` of one explicit parameter | the conversion, called by name |
+| a context function type `?=>`, and a context lambda | a plain function |
+| an `implicit class` | an `extension` |
+
+An ALLOWED type is matched by its last name, qualifier and type arguments ignored: `ExecutionContext`, `ExecutionContextExecutor`, `ClassTag`,
+`TypeTest`, `ValueOf`, `NotGiven`, `=:=`, `<:<`, `Mirror`'s `ProductOf` / `SumOf` / `Of`, `CanEqual`, `Quotes`, `Type`, ScalaTest's `Position` and
+`Prettifier`, `Materializer`, Play's `Request`, `RequestHeader` and `Messages`. A repository adds the types its own libraries demand as rows
+`implicit-allowed<TAB><Type><TAB><why>`. A clause holding only allowed types, a bound of one and a context function over only such types do not
+count; a clause mixing an allowed and another type counts once.
+
+A `given` (or implicit definition) of `CanEqual` or of a JSON codec (`Format`, `OFormat`, `Reads`, `Writes`, `OWrites`, `Encoder`, `Decoder`,
+`Codec`) is not counted in any form: its own clauses and bounds included. The codecs are allowed types too: `[A: Reads]` and `(using Writes[A])` do not count.
+
+Not counted: an `extension` as such, `derives` (`derives CanEqual` too), `summon` / `implicitly`, a call's `(using value)`, a plain given or
+implicit value, a lambda's `implicit request =>`, and words in strings and comments. The rule reads no types: an alias of an allowed type needs
+its own row, and a type of the repository's own named like an allowed one is allowed.
 
 `await-unsafe` leaves out the sources the effect rules table (`quality/baselines/effect-rules.tsv`) declares adapters: its `adapter` and
 `repository` globs, the same ones `mixed` and `effect` already skip. A synchronous adapter over an async driver is the sanctioned blocking
@@ -919,6 +947,17 @@ kind; `--advice` replaces the advice in the first line. The vacuity floor is `--
 found) or an unreadable range or baseline is "could not check", exit `--unreadable-exit` (default 2), with the reason on stderr.
 
 ## Changelog
+
+### v0.77.0
+
+- NEW, opt-in: the Scala kind `implicit-use` (`ImplicitUses`): implicit parameter clauses, context bounds, `Ordering` givens,
+  implicit conversions, context functions and implicit classes; main and test sources, limit 0 (above, "`implicit-use`"). Turn it
+  on with the `measure-rules.tsv` row `opt-in<TAB>implicit-use<TAB>why`, add `implicit-allowed<TAB>Type<TAB>why` rows for the types
+  your libraries demand, then `update` the quality baseline: today's rows are frozen and only fall. Without the row nothing changes.
+- API, new: `ratchets.quality.ImplicitUses`, `ratchets.config.OptInKind.ImplicitUse`.
+
+BREAKING: `MeasureRules` takes a last, defaulted `implicitAllowed`, and `SourceHits.in` is generic in what it reads; only code
+that takes the case class apart positionally, or passes `in` as a function value, changes. Consumers' tables and rows are unchanged.
 
 ### v0.76.0
 

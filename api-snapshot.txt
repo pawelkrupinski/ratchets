@@ -496,7 +496,7 @@ jvm ratchets.config.Knowledge.parse(name: String, lines: Seq[String]): Knowledge
 jvm ratchets.config.Knowledge.profile(name: String): Knowledge
 jvm ratchets.config.MeasureRules case class
 jvm ratchets.config.MeasureRules object
-jvm ratchets.config.MeasureRules.<init>(rootPackage: Option[String], controllerType: Option[String], routeInterpreter: Option[String], noAuthRouteInterpreter: Option[String], profiles: Seq[String] = _, excludedModules: Seq[String] = _, testKitModules: Seq[String] = _, wireModuleSuffixes: Seq[String] = _, wirePathContains: Seq[String] = _, wirePathSuffixes: Seq[String] = _, notEntityIdNames: Set[String] = _, totalGetHolders: Seq[String] = _, abstractness: AbstractnessBase = _, idNames: Set[String] = _, testTrees: Seq[String] = _, testMethodLines: Option[Int] = _, parametersRule: ParametersRule = _, optIns: Set[OptInKind] = _)
+jvm ratchets.config.MeasureRules.<init>(rootPackage: Option[String], controllerType: Option[String], routeInterpreter: Option[String], noAuthRouteInterpreter: Option[String], profiles: Seq[String] = _, excludedModules: Seq[String] = _, testKitModules: Seq[String] = _, wireModuleSuffixes: Seq[String] = _, wirePathContains: Seq[String] = _, wirePathSuffixes: Seq[String] = _, notEntityIdNames: Set[String] = _, totalGetHolders: Seq[String] = _, abstractness: AbstractnessBase = _, idNames: Set[String] = _, testTrees: Seq[String] = _, testMethodLines: Option[Int] = _, parametersRule: ParametersRule = _, optIns: Set[OptInKind] = _, implicitAllowed: Set[String] = _)
 jvm ratchets.config.MeasureRules.Empty: MeasureRules
 jvm ratchets.config.MeasureRules.controllers: Option[(String, String, String)]
 jvm ratchets.config.MeasureRules.isWireSource(path: String): Boolean
@@ -507,6 +507,8 @@ jvm ratchets.config.OptInKind enum
 jvm ratchets.config.OptInKind.<init>
 jvm ratchets.config.OptInKind.HandRelease case
 jvm ratchets.config.OptInKind.HandRelease.<init>
+jvm ratchets.config.OptInKind.ImplicitUse case
+jvm ratchets.config.OptInKind.ImplicitUse.<init>
 jvm ratchets.config.ParametersRule enum
 jvm ratchets.config.ParametersRule.<init>
 jvm ratchets.config.ParametersRule.Collaborators case
@@ -703,6 +705,21 @@ jvm ratchets.quality.HandReleases object
 jvm ratchets.quality.HandReleases.Kind: String
 jvm ratchets.quality.HandReleases.explained(hits: Seq[Hit]): Seq[String]
 jvm ratchets.quality.HandReleases.of(sources: Seq[(String, String)]): Seq[Hit]
+jvm ratchets.quality.ImplicitUses object
+jvm ratchets.quality.ImplicitUses.Allowed: Set[String]
+jvm ratchets.quality.ImplicitUses.Form enum
+jvm ratchets.quality.ImplicitUses.Form.<init>
+jvm ratchets.quality.ImplicitUses.Form.ContextBound case
+jvm ratchets.quality.ImplicitUses.Form.ContextFunction case
+jvm ratchets.quality.ImplicitUses.Form.Conversion case
+jvm ratchets.quality.ImplicitUses.Form.ImplicitClass case
+jvm ratchets.quality.ImplicitUses.Form.OrderingGiven case
+jvm ratchets.quality.ImplicitUses.Form.ParameterClause case
+jvm ratchets.quality.ImplicitUses.Found case class
+jvm ratchets.quality.ImplicitUses.Found.<init>(form: Form, hit: Hit)
+jvm ratchets.quality.ImplicitUses.Kind: String
+jvm ratchets.quality.ImplicitUses.explained(found: Seq[Found]): Seq[String]
+jvm ratchets.quality.ImplicitUses.of(sources: Seq[(String, String)], allowed: Set[String]): Seq[Found]
 jvm ratchets.quality.JsonCursors object
 jvm ratchets.quality.JsonCursors.explained(jsonCursors: Map[String, Seq[Safety.Finding]]): Seq[String]
 jvm ratchets.quality.JsonCursors.of(tree: Tree): Seq[Safety.Finding]
@@ -934,7 +951,7 @@ jvm ratchets.quality.SourceHits.Hit case class
 jvm ratchets.quality.SourceHits.Hit.<init>(path: String, line: Int, written: String)
 jvm ratchets.quality.SourceHits.countRows(measure: String, hits: Seq[Hit]): Seq[String]
 jvm ratchets.quality.SourceHits.explained(measure: String, hits: Seq[Hit]): Seq[String]
-jvm ratchets.quality.SourceHits.in(measure: String, sources: Seq[(String, String)])(find: (String, Tree) => Seq[Hit]): Seq[Hit]
+jvm ratchets.quality.SourceHits.in[A](measure: String, sources: Seq[(String, String)])(find: (String, Tree) => Seq[A]): Seq[A]
 jvm ratchets.quality.SourceRules object
 jvm ratchets.quality.SourceRules.Adapters object
 jvm ratchets.quality.SourceRules.Adapters trait
