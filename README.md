@@ -888,6 +888,17 @@ kind; `--advice` replaces the advice in the first line. The vacuity floor is `--
 found) or an unreadable range or baseline is "could not check", exit `--unreadable-exit` (default 2), with the reason on stderr.
 
 ## Changelog
+### Unreleased
+
+- JS/TS report: a checkout `git ls-files` cannot read refuses the run (it was read as "no checkout", measuring every file under the
+  area paths); a file neither JavaScript reading parses is said with the module reading's error too.
+- The web page: a cache entry, saved state, results artifact or `gh` answer is typed only when every field was looked at, the
+  field named otherwise; a failure it handles (unreadable cache or state, tags or releases not fetched, a git read that fails)
+  is logged with its cause; a `web.tsv` that cannot be read stops the start instead of reading as absent.
+- The library's own JS/TS baseline: `parameters`, `partial-call` and `swallowed-error` to no row.
+
+BREAKING: none.
+
 ### v0.71.1
 
 - Kotlin `partial-call`: `.first("key")`, `.last("key")` and `.single("key")` no longer count: only a call with no argument does. A file

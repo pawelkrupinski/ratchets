@@ -2,6 +2,8 @@
 // document per commit, per gate and kind what CI measured. Read here, never recomputed: its tables replace the committed ones, its
 // measured counts are the "measured in CI" table.
 import type { KindStat, TableSource, TableStats } from "./baselines.ts";
+import { decoded, dictionaryOf, isNumber, isRecord, isString, listOf, literal, nullable, optional, shape } from "./decode.ts";
+import type { Guard } from "./decode.ts";
 
 export const RESULTS_FILE = "ratchets-results.json";
 const SCHEMA = "ratchets-results";
@@ -63,13 +65,42 @@ export interface ResultsDocument {
   gates: GateResult[];
 }
 
-/** The document, its schema and version checked: an Error naming what is wrong. */
+const sourceFields = { path: nullable(isString), state: literal("read", "measured", "could-not-measure"), reason: nullable(isString) };
+const isKeyValues = listOf(shape<KeyValue>({ key: isString, value: isNumber }));
+const isExceptionRows = listOf(shape<ExceptionRow>({ key: isString, added: isString, why: isString, limit: nullable(isNumber) }));
+const isKindResult = shape<KindResult>({
+  limit: nullable(isNumber),
+  measured: nullable(shape<{ rows: number; total: number }>({ rows: isNumber, total: isNumber })),
+  past_limit: nullable(isKeyValues),
+  reported_not_held: optional(nullable(isKeyValues)),
+  kept_by_family: optional(listOf(isString)),
+  frozen: isKeyValues,
+  exceptions: isExceptionRows,
+});
+const isGateResult = shape<GateResult>({
+  name: isString,
+  baseline: shape<SourceState>(sourceFields),
+  exceptions: shape<GateResult["exceptions"]>({ ...sourceFields, rows: optional(dictionaryOf(isExceptionRows)) }),
+  measured: shape<SourceState>(sourceFields),
+  scanned: dictionaryOf(isNumber),
+  languages: optional(listOf(isString)),
+  kinds: dictionaryOf(isKindResult),
+});
+export const isResultsDocument: Guard<ResultsDocument> = shape<ResultsDocument>({
+  schema: isString,
+  version: isNumber,
+  library: isString,
+  commit: nullable(isString),
+  gates: listOf(isGateResult),
+});
+
+/** The document, its schema, version and every field checked: an Error naming what is wrong. */
 export function parseResults(text: string): ResultsDocument {
-  const document = JSON.parse(text) as Partial<ResultsDocument>;
-  if (document.schema !== SCHEMA) throw new Error(`not a ${SCHEMA} document`);
-  if (!SCHEMA_VERSIONS.includes(document.version ?? 0)) throw new Error(`${SCHEMA} version ${String(document.version)}, this page reads ${SCHEMA_VERSIONS.join(" and ")}`);
+  const document: unknown = JSON.parse(text);
+  if (!isRecord(document) || document.schema !== SCHEMA) throw new Error(`not a ${SCHEMA} document`);
+  if (!SCHEMA_VERSIONS.some((version) => version === document.version)) throw new Error(`${SCHEMA} version ${String(document.version)}, this page reads ${SCHEMA_VERSIONS.join(" and ")}`);
   if (!Array.isArray(document.gates)) throw new Error("no `gates` list");
-  return document as ResultsDocument;
+  return decoded(document, isResultsDocument, SCHEMA);
 }
 
 function kindStat(entries: Array<[string, string]>, values: number[]): KindStat {
@@ -132,6 +163,19 @@ export interface MeasuredRow {
   reportedNotHeld: string[];
 }
 
+export const isMeasuredRow: Guard<MeasuredRow> = shape<MeasuredRow>({
+  gate: isString,
+  languages: optional(listOf(isString)),
+  kind: isString,
+  limit: isString,
+  measured: isString,
+  pastLimit: isString,
+  frozen: isNumber,
+  exceptions: isNumber,
+  remaining: nullable(listOf(isString)),
+  reportedNotHeld: listOf(isString),
+});
+
 export const NOT_MEASURED_IN_RUN = "not measured in this run";
 
 /** A kind whose baseline freezes rows past its limit while this run's measure emitted none of the kind (a mutation or coverage measure
@@ -165,6 +209,11 @@ function remainingOf(gate: GateResult, kind: string, result: KindResult): string
   return result.past_limit.map((row) => row.key).filter((key) => !held.has(key));
 }
 
+/** How many frozen rows are past the kind's limit; all of them for a kind with none. */
+function frozenPast({ limit, frozen }: KindResult): number {
+  return limit === null ? frozen.length : frozen.filter((row) => row.value > limit).length;
+}
+
 /** One row per gate and kind: what CI measured beside what is frozen and kept. */
 export function measuredRows(document: ResultsDocument, declared: DeclaredLanguages = {}): MeasuredRow[] {
   return document.gates.flatMap((gate) =>
@@ -175,7 +224,7 @@ export function measuredRows(document: ResultsDocument, declared: DeclaredLangua
       limit: result.limit === null ? "none" : String(result.limit),
       measured: measuredText(gate, result),
       pastLimit: result.past_limit === null || notMeasuredInRun(result) ? "not measured" : String(result.past_limit.length),
-      frozen: result.limit === null ? result.frozen.length : result.frozen.filter((row) => row.value > (result.limit as number)).length,
+      frozen: frozenPast(result),
       exceptions: result.exceptions.length,
       remaining: remainingOf(gate, kind, result),
       reportedNotHeld: (result.reported_not_held ?? []).map((row) => row.key),

@@ -8,6 +8,8 @@ import { fileURLToPath } from "node:url";
 import { fileCache } from "./cache.ts";
 import { ghCi, runGh } from "./ci.ts";
 import { importConsumers, parseWebConfig } from "./config.ts";
+import { decodeJson, isString, shape } from "./decode.ts";
+import { readIfPresent } from "./files.ts";
 import type { WebConfig } from "./config.ts";
 import { nodeGit } from "./git.ts";
 import { gitLibrary } from "./library.ts";
@@ -25,26 +27,18 @@ const MINUTE_MS = 60_000;
 const FIVE_MINUTE_LOAD = 1;
 const RETRY_MINUTES = 2;
 
-async function readText(path: string): Promise<string | null> {
-  try {
-    return await readFile(path, "utf8");
-  } catch {
-    return null;
-  }
-}
-
 /** web.tsv, else the `repo` rows of a consumers.tsv beside it; neither is an error the page shows. */
 async function loadConfig(file: string, home: string): Promise<WebConfig> {
-  const text = await readText(file);
+  const text = await readIfPresent(file);
   if (text !== null) return parseWebConfig(text, home);
-  const consumers = await readText(join(dirname(file), "consumers.tsv"));
+  const consumers = await readIfPresent(join(dirname(file), "consumers.tsv"));
   if (consumers !== null) return importConsumers(consumers, home);
   throw new Error(`no config: write ${file} (web/example/web.tsv is an example)`);
 }
 
 async function packageVersion(): Promise<string> {
-  const manifest = JSON.parse(await readFile(join(WEB_ROOT, "package.json"), "utf8")) as { version: string };
-  return manifest.version;
+  const manifest = join(WEB_ROOT, "package.json");
+  return decodeJson(await readFile(manifest, "utf8"), shape<{ version: string }>({ version: isString }), manifest).version;
 }
 
 type Respond = Parameters<typeof createServer>[1];

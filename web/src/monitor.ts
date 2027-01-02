@@ -1,16 +1,21 @@
 // Refreshes every project's points (now, a day ago, a week ago, and the local main when it differs) and holds the latest result.
 import { cacheKey } from "./cache.ts";
 import type { Cache } from "./cache.ts";
+import { isCiResults, isCiState } from "./ci.ts";
 import type { CiResults, CiSource } from "./ci.ts";
 import type { Project, WebConfig } from "./config.ts";
+import { dictionaryOf, isNumber, isString, listOf, nullable, optional, shape } from "./decode.ts";
+import type { Guard } from "./decode.ts";
+import { exitedWith } from "./git.ts";
 import type { Git } from "./git.ts";
 import { keyFiles } from "./keyFiles.ts";
 import type { KeyFiles } from "./keyFiles.ts";
-import { viewPin } from "./library.ts";
+import { isPinView, viewPin } from "./library.ts";
+import { messageOf, warn } from "./log.ts";
 import type { Library, PinView } from "./library.ts";
-import { measureCommit } from "./measure.ts";
+import { isCommitStats, measureCommit } from "./measure.ts";
 import type { CommitStats } from "./measure.ts";
-import { measuredRows, tablesOf } from "./results.ts";
+import { isMeasuredRow, measuredRows, tablesOf } from "./results.ts";
 import type { MeasuredRow } from "./results.ts";
 
 export interface Point {
@@ -38,6 +43,25 @@ export interface ProjectState {
   refreshedAt: string | null;
 }
 
+const isPoint = shape<Point>({
+  label: isString,
+  sha: nullable(isString),
+  committedAt: nullable(isString),
+  stats: nullable(isCommitStats),
+  problem: nullable(isString),
+  ci: nullable(shape<NonNullable<Point["ci"]>>({ state: isCiState, detail: isString, runUrl: nullable(isString) })),
+  pin: nullable(isPinView),
+  measured: nullable(shape<NonNullable<Point["measured"]>>({ library: isString, rows: listOf(isMeasuredRow) })),
+  keyFiles: optional(dictionaryOf(dictionaryOf(isNumber))),
+});
+export const isProjectState: Guard<ProjectState> = shape<ProjectState>({
+  name: isString,
+  path: isString,
+  points: listOf(isPoint),
+  local: nullable(isPoint),
+  refreshedAt: nullable(isString),
+});
+
 /** The last measured state, kept on disk so a restart shows the previous numbers at once. */
 export interface StateStore {
   load(): Promise<ProjectState[]>;
@@ -64,10 +88,6 @@ const POINTS: Array<{ label: string; ageMs: number }> = [
 ];
 const LOCAL_LABEL = "local main";
 
-function messageOf(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
-
 function problemPoint(label: string, problem: string): Point {
   return { label, sha: null, committedAt: null, stats: null, problem, ci: null, pin: null, measured: null };
 }
@@ -90,7 +110,9 @@ async function branchOf(git: Git, project: Project): Promise<string> {
   if (project.branch !== null) return project.branch;
   try {
     return (await git.run(project.path, ["symbolic-ref", "--short", "refs/remotes/origin/HEAD"])).trim().replace(/^origin\//, "");
-  } catch {
+  } catch (error) {
+    // exit 1: the remote names no default branch
+    if (!exitedWith(error, 1)) warn(`${project.name}: the remote's default branch was not read, using main`, error);
     return "main";
   }
 }
@@ -98,71 +120,87 @@ async function branchOf(git: Git, project: Project): Promise<string> {
 async function remoteUrlOf(git: Git, project: Project): Promise<string | null> {
   try {
     return (await git.run(project.path, ["remote", "get-url", "origin"])).trim();
-  } catch {
+  } catch (error) {
+    // exit 2: the repository has no such remote
+    if (!exitedWith(error, 2)) warn(`${project.name}: the origin url was not read`, error);
     return null;
   }
 }
 
-class ProjectRound {
-  private readonly deps: MonitorDeps;
-  private readonly project: Project;
-  private readonly branch: string;
-  private readonly remoteUrl: string | null;
-  private readonly releases: string[];
+/** What one refresh reads once and every project of it shares. */
+interface Round {
+  deps: MonitorDeps;
+  releases: string[];
   /** the machine is busy: nothing is measured locally (a commit not measured before is read from CI alone) */
-  private readonly busy: boolean;
+  busy: boolean;
+}
+
+/** A project's repository as this round found it. */
+interface Repository {
+  project: Project;
+  branch: string;
+  remoteUrl: string | null;
+}
+
+class ProjectRound {
+  private readonly round: Round;
+  private readonly repository: Repository;
   private readonly previous: ProjectState | null;
 
-  constructor(deps: MonitorDeps, project: Project, branch: string, remoteUrl: string | null, releases: string[], busy: boolean, previous: ProjectState | null) {
-    this.releases = releases;
-    this.busy = busy;
+  constructor(round: Round, repository: Repository, previous: ProjectState | null) {
+    this.round = round;
+    this.repository = repository;
     this.previous = previous;
-    this.deps = deps;
-    this.project = project;
-    this.branch = branch;
-    this.remoteUrl = remoteUrl;
   }
 
   /** The commit's committed tables; null while the machine is busy and the commit was never measured. */
   private async committed(sha: string): Promise<CommitStats | null> {
-    const measure = async (): Promise<CommitStats | null> => (this.busy ? null : measureCommit(this.deps.git, this.project.path, sha));
-    return this.cachedOr(cacheKey(this.project.name, sha, this.deps.version), measure, (stats) => stats !== null);
+    const { deps, busy } = this.round;
+    const { project } = this.repository;
+    const measure = async (): Promise<CommitStats | null> => (busy ? null : measureCommit(deps.git, project.path, sha));
+    return this.cachedOr(cacheKey(project.name, sha, deps.version), isCommitStats, measure, (stats) => stats !== null);
   }
 
   private async ciResults(sha: string): Promise<CiResults> {
-    const measure = (): Promise<CiResults> => this.deps.ci.results(this.project, this.remoteUrl, sha);
-    return this.cachedOr(cacheKey(this.project.name, sha, "ci", this.deps.version), measure, (results) => results.state === "ok");
+    const { deps } = this.round;
+    const { project, remoteUrl } = this.repository;
+    const measure = (): Promise<CiResults> => deps.ci.results(project, remoteUrl, sha);
+    return this.cachedOr(cacheKey(project.name, sha, "ci", deps.version), isCiResults, measure, (results) => results.state === "ok");
   }
 
-  /** What the cache holds under `key`, else `measure()`'s answer, which is cached when `keep` takes it. */
-  private async cachedOr<T>(key: string, measure: () => Promise<T>, keep: (value: T) => boolean): Promise<T> {
-    const cached = (await this.deps.cache.get(key)) as T | null;
-    if (cached !== null) return cached;
+  /** What the cache holds under `key` when `guard` takes it, else `measure()`'s answer, which is cached when `keep` takes it. */
+  private async cachedOr<T>(key: string, guard: Guard<NonNullable<T>>, measure: () => Promise<T>, keep: (value: T) => boolean): Promise<T> {
+    const { cache } = this.round.deps;
+    const cached = await cache.get(key);
+    const failed: string[] = [];
+    if (guard(cached, failed)) return cached;
+    if (cached !== null) warn(`cache entry ${key} is not as this page writes it, measuring again`, `field ${failed.join(".")}`);
     const value = await measure();
-    if (keep(value)) await this.deps.cache.put(key, value);
+    if (keep(value)) await cache.put(key, value);
     return value;
   }
 
   private async commitDate(sha: string): Promise<string> {
-    return (await this.deps.git.run(this.project.path, ["log", "-1", "--format=%cI", sha])).trim();
+    return (await this.round.deps.git.run(this.repository.project.path, ["log", "-1", "--format=%cI", sha])).trim();
   }
 
   private async resolve(ageMs: number): Promise<string> {
-    const { git } = this.deps;
-    if (ageMs === 0) return (await git.run(this.project.path, ["rev-parse", "--verify", `origin/${this.branch}`])).trim();
-    const seconds = Math.floor((this.deps.now() - ageMs) / 1000);
-    return (await git.run(this.project.path, ["rev-list", "-1", `--before=${seconds}`, `origin/${this.branch}`])).trim();
+    const { git, now } = this.round.deps;
+    const { project, branch } = this.repository;
+    if (ageMs === 0) return (await git.run(project.path, ["rev-parse", "--verify", `origin/${branch}`])).trim();
+    const seconds = Math.floor((now() - ageMs) / 1000);
+    return (await git.run(project.path, ["rev-list", "-1", `--before=${seconds}`, `origin/${branch}`])).trim();
   }
 
   async point(label: string, ageMs: number, previous: Point | null): Promise<Point> {
     try {
       const sha = await this.resolve(ageMs);
-      if (sha === "") return problemPoint(label, `no origin/${this.branch} commit that old`);
+      if (sha === "") return problemPoint(label, `no origin/${this.repository.branch} commit that old`);
       const committedAt = await this.commitDate(sha);
       const committed = await this.committed(sha);
       const ci = await this.ciResults(sha);
       if (committed === null) return this.fromCiOnly(label, sha, committedAt, ci, previous);
-      return this.built(label, sha, committedAt, committed, ci, await viewPin(this.deps.library, committed.pin, this.releases));
+      return this.built(label, sha, committedAt, committed, ci, await viewPin(this.round.deps.library, committed.pin, this.round.releases));
     } catch (error) {
       return problemPoint(label, `could not measure: ${messageOf(error)}`);
     }
@@ -184,31 +222,41 @@ class ProjectRound {
   /** What the keys of the point's rows name that carries no extension, read from the commit: empty when the repository cannot be read now. */
   private async keyFilesOf(sha: string, stats: CommitStats, measured: Point["measured"]): Promise<KeyFiles> {
     const keys = [...stats.tables.flatMap((table) => Object.values(table.kinds).flatMap((kind) => kind.entries.map(([key]) => key))), ...(measured?.rows ?? []).flatMap((row) => row.remaining ?? [])];
-    return keyFiles(this.deps.git, this.project.path, sha, keys).catch(() => ({}));
+    const { project } = this.repository;
+    return keyFiles(this.round.deps.git, project.path, sha, keys).catch((error: unknown) => {
+      warn(`${project.name}: the files the keys name at ${sha} were not read`, error);
+      return {};
+    });
   }
 
   /** A local main that is an ancestor of the remote's holds nothing the remote lacks: it is only stale. */
   private async isBehind(sha: string, remoteSha: string | null): Promise<boolean> {
     if (remoteSha === null) return false;
     try {
-      await this.deps.git.run(this.project.path, ["merge-base", "--is-ancestor", sha, remoteSha]);
+      await this.round.deps.git.run(this.repository.project.path, ["merge-base", "--is-ancestor", sha, remoteSha]);
       return true;
-    } catch {
+    } catch (error) {
+      // exit 1: no ancestor
+      if (!exitedWith(error, 1)) warn(`${this.repository.project.name}: whether ${sha} is behind the remote was not read`, error);
       return false;
     }
   }
 
   /** The local branch, measured from what it commits, when it is not at the remote's commit. */
   async local(remoteSha: string | null): Promise<Point | null> {
-    if (this.busy) return this.previous?.local ?? null;
+    const { deps, busy, releases } = this.round;
+    const { project, branch } = this.repository;
+    if (busy) return this.previous?.local ?? null;
     try {
-      const sha = (await this.deps.git.run(this.project.path, ["rev-parse", "--verify", "--quiet", `refs/heads/${this.branch}`])).trim();
+      const sha = (await deps.git.run(project.path, ["rev-parse", "--verify", "--quiet", `refs/heads/${branch}`])).trim();
       if (sha === "" || sha === remoteSha || (await this.isBehind(sha, remoteSha))) return null;
       const committedAt = await this.commitDate(sha);
       const stats = await this.committed(sha);
       if (stats === null) return null;
-      return { label: LOCAL_LABEL, sha, committedAt, stats, problem: null, ci: null, pin: await viewPin(this.deps.library, stats.pin, this.releases), measured: null };
-    } catch {
+      return { label: LOCAL_LABEL, sha, committedAt, stats, problem: null, ci: null, pin: await viewPin(deps.library, stats.pin, releases), measured: null };
+    } catch (error) {
+      // exit 1: there is no local branch of that name
+      if (!exitedWith(error, 1)) warn(`${project.name}: local ${branch} was not measured`, error);
       return null;
     }
   }
@@ -223,9 +271,11 @@ async function fetchWarning(deps: MonitorDeps, project: Project): Promise<string
   }
 }
 
-async function refreshProject(deps: MonitorDeps, project: Project, releases: string[], busy: boolean, previous: ProjectState | null): Promise<ProjectState> {
+async function refreshProject(shared: Round, project: Project, previous: ProjectState | null): Promise<ProjectState> {
+  const { deps, busy } = shared;
   const fetchFailure = busy ? null : await fetchWarning(deps, project);
-  const round = new ProjectRound(deps, project, await branchOf(deps.git, project), await remoteUrlOf(deps.git, project), releases, busy, previous);
+  const repository = { project, branch: await branchOf(deps.git, project), remoteUrl: await remoteUrlOf(deps.git, project) };
+  const round = new ProjectRound(shared, repository, previous);
   const points: Point[] = [];
   for (const [index, { label, ageMs }] of POINTS.entries()) points.push(await round.point(label, ageMs, previous?.points[index] ?? null));
   if (fetchFailure !== null && points[0].problem === null) points[0].problem = `git fetch failed, showing the last fetched state: ${fetchFailure}`;
@@ -258,7 +308,10 @@ export class Monitor {
 
   /** The last saved state, shown at once with the time it was measured; an unreadable file is no state. */
   async restore(): Promise<void> {
-    const saved = await this.deps.state.load().catch(() => []);
+    const saved = await this.deps.state.load().catch((error: unknown) => {
+      warn("the saved state was not loaded", error);
+      return [];
+    });
     if (saved.length === 0 || this.projects.length > 0) return;
     this.projects = saved;
     this.restoredFrom = saved.map((project) => project.refreshedAt ?? "").sort()[0] || null;
@@ -280,12 +333,16 @@ export class Monitor {
       const config = await this.deps.readConfig();
       const busy = this.deps.fiveMinuteLoad() >= config.settings.loadLimit;
       if (busy) this.staleSinceMs ??= this.deps.now();
-      const releases = await this.deps.library.releases().catch(() => []);
+      const releases = await this.deps.library.releases().catch((error: unknown) => {
+        warn("the library's releases were not listed", error);
+        return [];
+      });
+      const round = { deps: this.deps, releases, busy };
       const before = this.projects;
       const next: ProjectState[] = [];
       for (const project of config.projects) {
         const previous = before.find((state) => state.name === project.name) ?? null;
-        next.push(await refreshProject(this.deps, project, releases, busy, previous));
+        next.push(await refreshProject(round, project, previous));
         this.projects = [...next, ...before.filter((state) => !next.some((done) => done.name === state.name) && config.projects.some((p) => p.name === state.name))];
         this.restoredFrom = null;
         await this.persist();

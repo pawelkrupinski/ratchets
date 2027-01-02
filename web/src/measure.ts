@@ -1,8 +1,11 @@
 // What a repository's committed ratchet tables say at one commit: read from git, never by running a measure. A repository is "on the
 // library" when it holds a `ratchets.tsv` (the registry) or the library itself under vendor/.
-import { isRatchetTable, summarizeTable } from "./baselines.ts";
+import { isRatchetTable, isTableStats, summarizeTable } from "./baselines.ts";
 import type { TableStats } from "./baselines.ts";
 import type { Git } from "./git.ts";
+import { dictionaryOf, isBoolean, isNumber, isString, listOf, optional, shape } from "./decode.ts";
+import type { Guard } from "./decode.ts";
+import { isRawPin } from "./library.ts";
 import type { RawPin } from "./library.ts";
 
 export interface CommitStats {
@@ -14,6 +17,15 @@ export interface CommitStats {
   tableLanguages?: Record<string, string[]>;
   trackedFiles: Record<string, number>;
 }
+
+export const isCommitStats: Guard<CommitStats> = shape<CommitStats>({
+  sha: isString,
+  onLibrary: isBoolean,
+  pin: isRawPin,
+  tables: listOf(isTableStats),
+  tableLanguages: optional(dictionaryOf(listOf(isString))),
+  trackedFiles: dictionaryOf(isNumber),
+});
 
 const REGISTRY = "ratchets.tsv";
 const COUNTED_EXTENSIONS = ["scala", "py", "ts", "js", "svelte", "kt", "swift", "nix", "tf", "sh", "rs", "go", "java"];

@@ -1,5 +1,6 @@
 // The git seam: every repository read goes through it, under nice, so tests hand a fake in.
 import { execFile, spawn } from "node:child_process";
+import { isRecord } from "./decode.ts";
 
 export interface Git {
   run(repo: string, args: string[]): Promise<string>;
@@ -13,9 +14,14 @@ function runGit(repo: string, args: string[]): Promise<string> {
   return new Promise((resolve, reject) => {
     const options = { cwd: repo, maxBuffer: MAX_OUTPUT };
     execFile("nice", ["-n", "19", "git", ...args], options, (error, stdout, stderr) =>
-      error ? reject(new Error(`git ${args[0]}: ${stderr.trim() || error.message}`)) : resolve(stdout),
+      error ? reject(Object.assign(new Error(`git ${args[0]}: ${stderr.trim() || error.message}`), { status: error.code })) : resolve(stdout),
     );
   });
+}
+
+/** Whether `error` is a git run's that exited with `status`: how git says "no such thing", apart from failing. */
+export function exitedWith(error: unknown, status: number): boolean {
+  return isRecord(error) && error.status === status;
 }
 
 function parseBatch(output: Buffer, specs: string[]): Map<string, string> {

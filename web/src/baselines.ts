@@ -1,6 +1,9 @@
 // Reads the ratchet tables a repository commits: a baseline (`kind<TAB>key<TAB>value`: the rows FROZEN, grandfathered past a limit and
 // only allowed to fall) or an exception table (`kind<TAB>key<TAB>added<TAB>why[<TAB>limit]`, or a coupling exemptions table's
 // `kind<TAB>pattern<TAB>limit|exempt<TAB>owner<TAB>why[<TAB>added]`: rows kept on purpose, with a reason).
+import { dictionaryOf, isNumber, isString, listOf, literal, nullable, optional, shape } from "./decode.ts";
+import type { Guard } from "./decode.ts";
+
 export interface KindStat {
   rows: number;
   total: number | null;
@@ -23,6 +26,18 @@ export interface TableStats {
   limits: Record<string, string>;
   kinds: Record<string, KindStat>;
 }
+
+const isEntry: Guard<[string, string]> = (value, failed): value is [string, string] => listOf(isString)(value, failed) && value.length === 2;
+const isKindStat = shape<KindStat>({ rows: isNumber, total: nullable(isNumber), entries: listOf(isEntry) });
+export const isTableStats: Guard<TableStats> = shape<TableStats>({
+  path: isString,
+  title: isString,
+  role: literal("baseline", "exceptions"),
+  source: shape<TableSource>({ kind: literal("committed", "ci"), link: nullable(isString) }),
+  languages: optional(listOf(isString)),
+  limits: dictionaryOf(isString),
+  kinds: dictionaryOf(isKindStat),
+});
 
 const HEADER_LINES = 8;
 const TABLE_WORD = /(BASELINE|EXCEPTIONS|EXEMPTIONS)/;

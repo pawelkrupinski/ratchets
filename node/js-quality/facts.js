@@ -167,8 +167,14 @@ function parse(file, text, parsers, extra = {}) {
   const options = { ecmaVersion: 'latest', loc: true, ecmaFeatures: { jsx: file.endsWith('x') }, ...extra };
   try {
     return parsers.espree.parse(text, { ...options, sourceType: 'module' });
-  } catch {
-    return parsers.espree.parse(text, { ...options, sourceType: 'script' });
+  } catch (asModule) {
+    try {
+      return parsers.espree.parse(text, { ...options, sourceType: 'script' });
+    } catch (asScript) {
+      // neither reading holds: a module's own error is lost in the script's ("'import' may appear only ..."), so both are said
+      if (asScript.message === asModule.message) throw asScript;
+      throw new Error(`${asModule.message} (read as a script: ${asScript.message})`, { cause: asModule });
+    }
   }
 }
 

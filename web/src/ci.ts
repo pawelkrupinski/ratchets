@@ -2,11 +2,16 @@
 // project's config) holding `ratchets-results.json` (results.ts). GitHub through `gh`; any other host is "unsupported".
 import { execFile } from "node:child_process";
 import type { Project } from "./config.ts";
-import { parseResults, RESULTS_FILE } from "./results.ts";
+import { decodeJson, isBoolean, isNumber, isString, listOf, literal, nullable, optional, shape } from "./decode.ts";
+import type { Guard } from "./decode.ts";
+import { messageOf } from "./log.ts";
+import { isResultsDocument, parseResults, RESULTS_FILE } from "./results.ts";
 import type { ResultsDocument } from "./results.ts";
 import { readZip } from "./zip.ts";
 
-export type CiState = "ok" | "not-finished" | "no-artifact" | "unreadable" | "unavailable" | "unsupported";
+const CI_STATES = ["ok", "not-finished", "no-artifact", "unreadable", "unavailable", "unsupported"] as const;
+
+export type CiState = (typeof CI_STATES)[number];
 
 export interface CiResults {
   state: CiState;
@@ -15,6 +20,9 @@ export interface CiResults {
   /** the results document, for `ok` */
   results: ResultsDocument | null;
 }
+
+export const isCiState = literal(...CI_STATES);
+export const isCiResults: Guard<CiResults> = shape<CiResults>({ state: isCiState, detail: isString, runUrl: nullable(isString), results: nullable(isResultsDocument) });
 
 export interface CiSource {
   results(project: Project, remoteUrl: string | null, sha: string): Promise<CiResults>;
@@ -41,8 +49,14 @@ interface RunList {
   workflow_runs: Array<{ status: string }>;
 }
 
+const isArtifactList = shape<ArtifactList>({
+  artifacts: listOf(shape<ArtifactList["artifacts"][number]>({ id: isNumber, expired: isBoolean, workflow_run: optional(shape<{ id: number }>({ id: isNumber })) })),
+});
+const isRunList = shape<RunList>({ workflow_runs: listOf(shape<RunList["workflow_runs"][number]>({ status: isString })) });
+
 async function absence(api: GhApi, slug: string, sha: string): Promise<CiResults> {
-  const runs = JSON.parse((await api(`repos/${slug}/actions/runs?head_sha=${sha}&per_page=50`)).toString()) as RunList;
+  const answer = (await api(`repos/${slug}/actions/runs?head_sha=${sha}&per_page=50`)).toString();
+  const runs = decodeJson(answer, isRunList, "the run list");
   if (runs.workflow_runs.length === 0) return outcome("no-artifact", "no CI run for this commit");
   const unfinished = runs.workflow_runs.some((run) => run.status !== "completed");
   return unfinished ? outcome("not-finished", "CI not finished for this commit") : outcome("no-artifact", "CI finished and uploaded no results artifact");
@@ -56,7 +70,7 @@ async function fromArtifact(api: GhApi, slug: string, artifact: ArtifactList["ar
     const results = parseResults(file.toString());
     return outcome("ok", `${results.gates.length} gates measured in CI (library ${results.library})`, runUrl, results);
   } catch (error) {
-    return outcome("unreadable", `${RESULTS_FILE}: ${error instanceof Error ? error.message : String(error)}`, runUrl);
+    return outcome("unreadable", `${RESULTS_FILE}: ${messageOf(error)}`, runUrl);
   }
 }
 
@@ -67,11 +81,12 @@ export function ghCi(api: GhApi): CiSource {
       if (slug === null) return outcome("unsupported", `CI source unsupported for remote ${remoteUrl ?? "(none)"}`);
       try {
         const name = encodeURIComponent(project.ciArtifact.replace("{sha}", sha));
-        const listed = JSON.parse((await api(`repos/${slug}/actions/artifacts?name=${name}&per_page=5`)).toString()) as ArtifactList;
+        const answer = (await api(`repos/${slug}/actions/artifacts?name=${name}&per_page=5`)).toString();
+        const listed = decodeJson(answer, isArtifactList, "the artifact list");
         const usable = listed.artifacts.find((artifact) => !artifact.expired);
         return usable === undefined ? await absence(api, slug, sha) : await fromArtifact(api, slug, usable);
       } catch (error) {
-        return outcome("unavailable", `gh: ${error instanceof Error ? error.message : String(error)}`);
+        return outcome("unavailable", `gh: ${messageOf(error)}`);
       }
     },
   };

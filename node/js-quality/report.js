@@ -114,15 +114,16 @@ function walk(root, relative) {
 const globMatcher = (glob) => new RegExp(`^${glob.split('').map((c) => (c === '*' ? '.*' : c === '?' ? '.' : c.replace(/[.+^${}()|[\]\\]/g, '\\$&'))).join('')}$`);
 
 // The source files under `paths`: what git tracks there, or every file when `root` is no git checkout, less those a `!glob`
-// path matches.
+// path matches. A checkout git cannot read is no such case: it throws, or untracked files would be measured as the tree.
 function sourcesUnder(root, paths, extensions) {
   const includes = paths.filter((entry) => !entry.startsWith('!'));
   const excludes = paths.filter((entry) => entry.startsWith('!')).map((entry) => globMatcher(entry.slice(1)));
   let files;
   try {
-    files = execFileSync('git', ['-C', root, 'ls-files', '--', ...includes], { stdio: ['ignore', 'pipe', 'ignore'] })
+    files = execFileSync('git', ['-C', root, 'ls-files', '--', ...includes], { stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, LC_ALL: 'C' } })
       .toString().split('\n').filter(Boolean);
-  } catch {
+  } catch (error) {
+    if (!/not a git repository/.test(String(error.stderr))) throw error;
     files = includes.flatMap((relative) => walk(root, relative));
   }
   return files.filter((file) => extensions.test(file) && !Excluded.test(file) && !excludes.some((exclude) => exclude.test(file))).sort();
@@ -204,13 +205,13 @@ function worst(title, rows, limit, cells) {
   return [`### ${title} (${over} over ${limit})`, '', ...table(cells.header, top.map(cells.row)), ''];
 }
 
-function markdown(areas, summaries, functions, files, clones, couplings, coverage) {
+function markdown(areas, functions, files, clones, couplings, coverage) {
   const header = ['area', 'files', 'lines', 'functions', `cognitive > ${Limits.cognitive}`, `cyclomatic > ${Limits.cyclomatic}`,
     `inner defs > ${Limits.innerDefs}`, `function > ${Limits.lines} lines`, `parameters > ${Limits.parameters}`, `file > ${Limits.fileLines} lines`,
     `clone groups (${MinTokens}+ tokens)`, `fan-out > ${Limits.fanOut}`, 'module cycles', 'directory cycles',
     `D > ${Limits.distance} (dirs of ${Limits.distanceMinModules}+)`];
   const summaryRows = areas.map((area) => {
-    const s = summaries.get(area.name);
+    const s = overLimit(area.name, functions, files.filter((file) => file.area === area.name), clones, couplings.find((c) => c.area === area.name).coupling);
     return [`${area.name} (${area.kind})`, s.files, s.lines, s.functions, s.cognitive, s.cyclomatic, s.innerDefs, s.lines50, s.parameters,
       s.fileLines, s.clones, s.fanOut, s.moduleCycles, s.packageCycles, s.distance];
   });
@@ -448,12 +449,10 @@ async function main() {
   const clones = findClones(options.root, all, texts, bin('jscpd'))
     .map((group) => ({ ...group, areas: [...new Set(group.copies.map((copy) => areaOf.get(copy.file)))] }));
   const { couplings, unexplained } = measureCouplings(options, selected, sources);
-  const summaries = new Map(areas.map((area) => [area.name,
-    overLimit(area.name, functions, files.filter((file) => file.area === area.name), clones, couplings.find((c) => c.area === area.name).coupling)]));
   const coverage = scoped ? coverageOf(areas, areaOf, scanned, unparsed) : null;
 
   fs.mkdirSync(options.out, { recursive: true });
-  let report = markdown(areas, summaries, functions, files, clones, couplings, coverage);
+  let report = markdown(areas, functions, files, clones, couplings, coverage);
   if (unparsed.length) report += `\n### Not parsed\n\n${unparsed.map((u) => `- \`${u.file}\`: ${u.why}`).join('\n')}\n`;
   fs.writeFileSync(path.join(options.out, 'report.md'), report);
   // the scoped dialect holds the production areas' rows only; the legacy areas are all held

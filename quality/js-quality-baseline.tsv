@@ -28,17 +28,3 @@ limit	file-lines	500
 limit	copies	0
 limit	clone-tokens	50
 limit	cycle	0
-parameters	node/js-quality/report.js:markdown	7
-parameters	web/src/monitor.ts:constructor	7
-swallowed-error	node/js-quality/facts.js	1
-swallowed-error	node/js-quality/report.js	1
-swallowed-error	web/src/cache.ts	1
-swallowed-error	web/src/library.ts	2
-swallowed-error	web/src/monitor.ts	7
-swallowed-error	web/src/server.ts	1
-swallowed-error	web/src/state.ts	1
-partial-call	web/src/ci.ts	2
-partial-call	web/src/monitor.ts	1
-partial-call	web/src/results.ts	3
-partial-call	web/src/server.ts	1
-partial-call	web/src/state.ts	1
