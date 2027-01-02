@@ -88,10 +88,11 @@ class ErrorFamilyTest(unittest.TestCase):
 class PartialTest(unittest.TestCase):
     def test_kotlin(self) -> None:
         for source in ("val x = y!!\n", "val x = f()!!.id\n", "val x = y as String\n", "val x = list.first()\n",
-                       "val x = list.last()\n", "val x = list.single()\n", "val x = list.reduce { a, b -> a + b }\n"):
+                       "val x = list.last()\n", "val x = list.first(/* the newest */)\n", "val x = list.single()\n", "val x = list.reduce { a, b -> a + b }\n"):
             self.assertEqual(1, count("kotlin", "partial-call", source), source)
         for source in ("val x = y as? String\n", "if (a != b) {}\n", "if (!!flag) {}\n", "val x = list.firstOrNull()\n",
-                       "val x = list.first { it > 0 }\n", "import a.b as c\n", "// y!!\nval s = \"y!! as String\"\n"):
+                       "val x = list.first { it > 0 }\n", "val x = query.first(\"id\")\n", "val x = query.first(key)\n",
+                       "import a.b as c\n", "// y!!\nval s = \"y!! as String\"\n"):
             self.assertEqual(0, count("kotlin", "partial-call", source), source)
 
     def test_swift(self) -> None:
