@@ -615,6 +615,39 @@ It misses a result reported through a plain `String => Unit` or into a map, and 
 a callback that only logs the failure it is given, and one told of a failure the method then throws again. Read by hand on two
 applications of about 12,000 TASTy files together (2027-01-02): 33 of 35 hits were reports.
 
+### `pass-through` (`PassThroughs`, opt-in)
+
+A value a method takes only to hand it on, unread, to the next method, and that one to the next, until a method deep down reads it:
+every method between carries a parameter it has no use for. Off unless `measure-rules.tsv` holds the row
+`opt-in<TAB>pass-through<TAB><why>`; without it no `pass-through-*` row, limit or scanned count is written. Read from the compiled code of
+every `--tasty-inputs` module at once (a chain crosses modules; scanned floor `pass-through-tasty-files`), over PRODUCTION sources alone.
+A FORWARDING FRAME is a parameter whose every use is an argument to another method of the repository; a READING FRAME one the body reads
+(a member called on it, a library call, a constructor). A chain starts at a forwarding frame no other hands its value to and follows the
+longest way down. Three kinds, each limit 0, today's rows frozen when the kind is turned on, then cut:
+
+| kind | what is counted | row |
+|---|---|---|
+| `pass-through-type` | a type more methods pass on than read: forwarding frames minus reading frames 20 or more, with a forward ratio (forwarding over both) of 0.6 or more | `pass-through-type <type> <forwarding frames>` |
+| `pass-through-context` | a `using` or context-bound parameter, or a clock value (`java.time.Instant`, `LocalDate`), passed through 2 or more forwarding frames | one a source holding a chain's head, its count |
+| `pass-through-chain` | any other value passed through 4 or more forwarding frames that do work of their own | one a source holding a chain's head, its count |
+
+A chain of a type `pass-through-type` finds is left to that type's row, and a chain both other kinds catch counts once, as context. A
+`pass-through-chain` frame counts only when its method does work of its own: a thin wrapper (the body is one call and no branch) does not
+count, nor a frame whose method uses none of its other parameters (the value is then the operation's own subject, not a value carried
+beside it). The quality report (`--report`) ranks every production type by forwarding minus reading frames.
+
+A kept case is a dated row of the consumer's JVM exception table with its limit: for a type, the forwarding frames it has when the row is
+added, so a new chain of an exempted type still rises past the limit and is refused; a type that reaches the score later is a finding then.
+The clock half of `pass-through-context` holds on purpose what the read-once rule makes: the date is read once at the root and passed down.
+Cut such a chain by computing what the deep method needs near the root and passing that, or by holding it in the object that reads it;
+never by reading the clock again further down.
+
+Read by hand on two applications (2027-01-02, 180 chains judged, real = a context, a service, a sink or a label carried; noise = the
+operation's own subject): `pass-through-type` 4 of 4 types real on one and 0 of 1 on the other; `pass-through-chain` 21 and 16 of 30
+sampled (the rest carry the subject itself: the text being wrapped, the record being announced); context chains 18 of 19 and 14 of 15
+in the earlier sample. It misses a value carried through fewer than 4 working frames, and counts a chain
+through a thin wrapper that also does a little work of its own.
+
 ### Every main on a minimal and a maximal consumer (`bin/measure-consumers`)
 
 `bin/test` (so CI) runs every report and measure main (`jvm/consumers/mains.tsv`) as a forked JVM over the library's own code, once as a
@@ -969,6 +1002,15 @@ kind; `--advice` replaces the advice in the first line. The vacuity floor is `--
 found) or an unreadable range or baseline is "could not check", exit `--unreadable-exit` (default 2), with the reason on stderr.
 
 ## Changelog
+
+### v0.79.0
+
+- NEW, opt-in: the Scala kinds `pass-through-type`, `pass-through-context` and `pass-through-chain` (`PassThroughs`): values a method
+  passes on unread to the next method; production sources, read from the TASTy inputs of every module at once, limit 0 (above,
+  "`pass-through`"), and a per-type ranking in the quality report. Turn them on with the `measure-rules.tsv` row
+  `opt-in<TAB>pass-through<TAB>why`, then `update` the quality baseline: today's rows are frozen and only fall. Without the row nothing
+  changes. A kept case is a dated row of the JVM exception table with its limit.
+- API, new: `ratchets.quality.PassThroughs`, `ratchets.config.OptInKind.PassThrough`.
 
 ### v0.78.0
 

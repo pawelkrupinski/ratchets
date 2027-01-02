@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import os
 import unittest
-from typing import Tuple
+from typing import Dict, Tuple
 
 from scratch_git import ScratchRepositoryCase, scratch_git
 
@@ -29,6 +29,17 @@ class JvmGate(ScratchRepositoryCase):
     def baseline(self, path: str) -> str:
         with open(os.path.join(self.repo, path), encoding="utf-8") as handle:
             return handle.read()
+
+    def kept_and_recorded(self, files: Dict[str, str]) -> None:
+        """Exception tables and a measure committed, then recorded: the baseline holds no kept key."""
+        self.commit({**files, COUPLING_ROWS: COUPLING_LIMITS}, "kept")
+        self.assertEqual(0, self.gate("update")[0])
+        self.commit({QUALITY: self.baseline(QUALITY), COUPLING: self.baseline(COUPLING)}, "baselines")
+
+    def checked(self, rows: str) -> Tuple[int, str]:
+        """The gate over a new measure."""
+        self.commit({QUALITY_ROWS: rows}, "measure")
+        return self.gate("check")
 
     def frozen(self, quality: str) -> None:
         self.measured(quality)
@@ -100,6 +111,43 @@ class Exceptions(JvmGate):
         self.assertIn("a.scala:A.run", out)
 
 
+PASS_LIMITS = LIMITS + "limit\tpass-through-type\t0\nlimit\tpass-through-chain\t0\n"
+PASS_KEPT = ("pass-through-type\tLocalDate\t2027-01-02\tscraper date: read once per scrape at its root and passed to each parser on purpose\t86\n"
+             "pass-through-chain\ta/Pages.scala\t2027-01-02\tpage reader: the url is carried to the failure text four calls down\t1\n")
+PASS_REGISTRY = (FLOORS + f"setting\tjvm-quality-exceptions\t{EXCEPTIONS}\n"
+                 f"table\t{EXCEPTIONS}\ttrailers=Design:pass-through-type,pass-through-chain;limited=yes\n")
+
+
+class PassThroughExceptions(JvmGate):
+    """The pass-through kinds' rows under one exception table: an exempted type is held to the forwarding frames it had,
+    so a new chain of it still shows, and a row the measure no longer needs is stale."""
+    KEPT_ROWS = "pass-through-type\tLocalDate\t86\npass-through-chain\ta/Pages.scala\t1\n"
+
+    def kept(self) -> None:
+        self.kept_and_recorded({"ratchets.tsv": PASS_REGISTRY, EXCEPTIONS: PASS_KEPT, QUALITY_ROWS: PASS_LIMITS + self.KEPT_ROWS})
+
+    def measure(self, rows: str) -> Tuple[int, str]:
+        return self.checked(PASS_LIMITS + rows)
+
+    def test_an_exempted_type_within_its_limit_is_held_and_never_reaches_the_baseline(self) -> None:
+        self.kept()
+        self.assertNotIn("LocalDate", self.baseline(QUALITY))
+        code, out = self.gate("check")
+        self.assertEqual(0, code, out)
+
+    def test_a_new_chain_of_an_exempted_type_is_refused(self) -> None:
+        self.kept()
+        code, out = self.measure("pass-through-type\tLocalDate\t87\npass-through-chain\ta/Pages.scala\t1\n")
+        self.assertEqual(1, code, out)
+        self.assertIn("pass-through-type LocalDate: 87, past its exemption's limit 86", out)
+
+    def test_a_chain_row_the_measure_no_longer_holds_is_stale(self) -> None:
+        self.kept()
+        code, out = self.measure("pass-through-type\tLocalDate\t86\n")
+        self.assertEqual(1, code, out)
+        self.assertIn("pass-through-chain a/Pages.scala: within its rule now (or gone): strike its exemption", out)
+
+
 SUPPRESS_EXCEPTIONS = "quality/suppress-warnings-exceptions.tsv"
 SUPPRESS_REGISTRY = (REGISTRY + f"setting\tsuppress-warnings-exceptions\t{SUPPRESS_EXCEPTIONS}\n"
                      f"table\t{SUPPRESS_EXCEPTIONS}\ttrailers=Design:suppress-warnings;limited=yes;key.suppress-warnings=source\n")
@@ -118,14 +166,11 @@ class SuppressWarningsExceptions(JvmGate):
 
     def kept(self, table: str = "") -> None:
         """Both tables committed over a measure at both limits, recorded: the baseline holds neither kept key."""
-        self.commit({"ratchets.tsv": SUPPRESS_REGISTRY, EXCEPTIONS: KEPT, SUPPRESS_EXCEPTIONS: table or suppress_row(),
-                     QUALITY_ROWS: SUPPRESS_LIMITS + self.GENERAL + self.COMPAT, COUPLING_ROWS: COUPLING_LIMITS}, "kept")
-        self.assertEqual(0, self.gate("update")[0])
-        self.commit({QUALITY: self.baseline(QUALITY), COUPLING: self.baseline(COUPLING)}, "baselines")
+        self.kept_and_recorded({"ratchets.tsv": SUPPRESS_REGISTRY, EXCEPTIONS: KEPT, SUPPRESS_EXCEPTIONS: table or suppress_row(),
+                                QUALITY_ROWS: SUPPRESS_LIMITS + self.GENERAL + self.COMPAT})
 
     def measure(self, rows: str) -> Tuple[int, str]:
-        self.commit({QUALITY_ROWS: SUPPRESS_LIMITS + rows}, "measure")
-        return self.gate("check")
+        return self.checked(SUPPRESS_LIMITS + rows)
 
     def tables(self) -> Tuple[int, str]:
         done = self.run_python("-m", "ratchets.tables", "check", "--table", SUPPRESS_EXCEPTIONS)

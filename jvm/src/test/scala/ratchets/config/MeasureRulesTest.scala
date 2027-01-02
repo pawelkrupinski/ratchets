@@ -36,11 +36,12 @@ class MeasureRulesTest extends AnyWordSpec with Matchers {
       MeasureRules.parse(Seq(s"opt-in\thand-release\t$why")).optIns shouldBe Set(OptInKind.HandRelease)
       MeasureRules.parse(Seq(s"opt-in\timplicit-use\t$why")).optIns shouldBe Set(OptInKind.ImplicitUse)
       MeasureRules.parse(Seq(s"opt-in\tmutable-sink\t$why")).optIns shouldBe Set(OptInKind.MutableSink)
+      MeasureRules.parse(Seq(s"opt-in\tpass-through\t$why")).optIns shouldBe Set(OptInKind.PassThrough)
     }
 
     "be refused for a kind that is no opt-in one, or given twice" in {
       val unknown = intercept[IllegalArgumentException](MeasureRules.parse(Seq(s"opt-in\tprintln\t$why")))
-      unknown.getMessage shouldBe "measure-rules.tsv: `opt-in` names `hand-release` or `implicit-use` or `mutable-sink`, not `println`"
+      unknown.getMessage shouldBe "measure-rules.tsv: `opt-in` names `hand-release` or `implicit-use` or `mutable-sink` or `pass-through`, not `println`"
       an[IllegalArgumentException] should be thrownBy MeasureRules.parse(
         Seq(s"opt-in\thand-release\t$why", s"opt-in\thand-release\t$why"))
     }

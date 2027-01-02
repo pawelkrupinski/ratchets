@@ -511,6 +511,8 @@ jvm ratchets.config.OptInKind.ImplicitUse case
 jvm ratchets.config.OptInKind.ImplicitUse.<init>
 jvm ratchets.config.OptInKind.MutableSink case
 jvm ratchets.config.OptInKind.MutableSink.<init>
+jvm ratchets.config.OptInKind.PassThrough case
+jvm ratchets.config.OptInKind.PassThrough.<init>
 jvm ratchets.config.ParametersRule enum
 jvm ratchets.config.ParametersRule.<init>
 jvm ratchets.config.ParametersRule.Collaborators case
@@ -852,6 +854,27 @@ jvm ratchets.quality.PartialGets.Reading.++(other: Reading): Reading
 jvm ratchets.quality.PartialGets.Reading.<init>(sources: Set[String], hits: Set[(String, Int)])
 jvm ratchets.quality.PartialGets.Reading.confirms(path: String, line: Int): Boolean
 jvm ratchets.quality.PartialGets.Reading.filter(findings: Map[String, Seq[Safety.Finding]]): Map[String, Seq[Safety.Finding]]
+jvm ratchets.quality.PassThroughs object
+jvm ratchets.quality.PassThroughs.Chain case class
+jvm ratchets.quality.PassThroughs.Chain.<init>(kind: String, path: String, line: Int, what: String)
+jvm ratchets.quality.PassThroughs.ChainKind: String
+jvm ratchets.quality.PassThroughs.ClockTypes: Set[String]
+jvm ratchets.quality.PassThroughs.ContextKind: String
+jvm ratchets.quality.PassThroughs.Kind: String
+jvm ratchets.quality.PassThroughs.Limits case class
+jvm ratchets.quality.PassThroughs.Limits object
+jvm ratchets.quality.PassThroughs.Limits.<init>(typeScore: Int, typeRatio: Double, contextFrames: Int, chainFrames: Int)
+jvm ratchets.quality.PassThroughs.Limits.Default: Limits
+jvm ratchets.quality.PassThroughs.Measured case class
+jvm ratchets.quality.PassThroughs.Measured.<init>(types: Seq[Ranked], chains: Seq[Chain], ranked: Seq[Ranked])
+jvm ratchets.quality.PassThroughs.Ranked case class
+jvm ratchets.quality.PassThroughs.Ranked.<init>(shown: String, forwarding: Int, reading: Int, firstPath: String, firstLine: Int)
+jvm ratchets.quality.PassThroughs.Ranked.ratio: Double
+jvm ratchets.quality.PassThroughs.Ranked.score: Int
+jvm ratchets.quality.PassThroughs.TypeKind: String
+jvm ratchets.quality.PassThroughs.explained(measured: Measured): Seq[String]
+jvm ratchets.quality.PassThroughs.report(measured: Measured, limits: Limits): Seq[String]
+jvm ratchets.quality.PassThroughs.rows(measured: Measured, tastyFiles: Int): Seq[String]
 jvm ratchets.quality.PointMarkers object
 jvm ratchets.quality.PointMarkers.Finding case class
 jvm ratchets.quality.PointMarkers.Finding.<init>(path: String, line: Int, rule: Rule)
