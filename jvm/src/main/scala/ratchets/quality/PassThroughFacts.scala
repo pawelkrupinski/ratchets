@@ -29,17 +29,7 @@ private[quality] object PassThroughFacts {
       Facts(methods.result(), parameters.result(), uses.result())
     }
 
-    /** A class reached by name from its package: its members' full names are theirs alone. An anonymous class, or a class
-      * inside a method, is not: two of one scope share a name.
-      */
-    private def named(owner: Symbol): Boolean = owner.isPackageDef || (owner.isClassDef && !owner.isAnonymousClass && named(owner.owner))
-
-    private def key(symbol: Symbol): String =
-      if (!named(symbol.owner)) s"$sourcePath:${symbol.pos.map(_.start).getOrElse(-1)}:${symbol.name}"
-      else {
-        val signature = symbol.signature
-        s"${symbol.owner.fullName}.${symbol.name}(${signature.paramSigs.mkString(",")})${signature.resultSig}"
-      }
+    private def key(symbol: Symbol): String = TastyCalls.methodKey(using quotes)(symbol, sourcePath)
 
     private def line(tree: Tree): Int = tree.pos.startLine + 1
 
@@ -50,13 +40,7 @@ private[quality] object PassThroughFacts {
       case _           => None
     }
 
-    private def bare(tree: Tree): Tree = tree match {
-      case NamedArg(_, value)       => bare(value)
-      case Typed(value, _)          => bare(value)
-      case Inlined(_, Nil, value)   => bare(value)
-      case Block(Nil, value)        => bare(value)
-      case other                    => other
-    }
+    private def bare(tree: Tree): Tree = TastyCalls.bare(using quotes)(tree)
 
     private def shapeOf(method: DefDef): Shape = {
       val symbol = method.symbol

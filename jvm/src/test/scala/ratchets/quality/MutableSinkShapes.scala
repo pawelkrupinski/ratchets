@@ -82,6 +82,19 @@ object MutableSinkShapes {
     seen.toSet
   }
 
+  // a map only filled (a memo the caller keeps), an array changed in place: set, sorted, copied into
+  def memo(held: mutable.Map[String, Int]): Unit = held("a") = 1 // hit
+  def memoOfTiers(key: String, byKey: mutable.Map[String, Seq[String]]): Seq[String] = // hit
+    byKey.getOrElseUpdate(key, Seq(key)).map("tier:" + _)
+  def javaFill(into: java.util.Map[String, Int], names: List[String]): Unit = // hit
+    names.foreach(name => into.put(name, name.length))
+  def fills(row: Array[Int]): Unit = row(0) = 1 // hit
+  def sortsAndReads(hashes: Array[Int], count: Int): Array[Int] = { // hit
+    java.util.Arrays.sort(hashes, 0, count)
+    java.util.Arrays.copyOf(hashes, if (count > 0 && hashes(0) == 0) 1 else count)
+  }
+  def copiesInto(from: Array[Int], to: Array[Int]): Unit = System.arraycopy(from, 0, to, 0, from.length) // hit
+
   // an effect or a consumer: the callback says what to do, it is not told what was found
   def pause(sleep: Long => Unit): Unit = sleep(1L)
   def pages(items: List[Int], onPage: List[Int] => Unit): Unit = items.grouped(2).foreach(onPage(_))
@@ -109,12 +122,14 @@ object MutableSinkShapes {
   def returns(out: mutable.ListBuffer[Int]): mutable.ListBuffer[Int] = { out += 1; out }
   def drains(queue: mutable.Queue[Int]): Int = queue.dequeue()
 
-  // a map (a memo, held state), a writer, an array filled in place, a queue between threads, an atomic
-  def memo(held: mutable.Map[String, Int]): Unit = held("a") = 1
+  // a concurrent map, a text builder or writer a render helper writes, a map also read, an array only read, a queue
+  // between threads, an atomic
   def javaMemo(held: ConcurrentHashMap[String, Int]): Unit = { val _ = held.put("a", 1) }
   def writes(out: StringBuilder): Unit = { val _ = out.append("a") }
   def writesJava(out: java.lang.StringBuilder): Unit = { val _ = out.append("a") }
-  def fills(row: Array[Int]): Unit = row(0) = 1
+  def renders(out: StringBuilder, name: String): StringBuilder = out ++= "<b>" ++= name ++= "</b>"
+  def readsToo(held: mutable.Map[String, Int]): Int = { held("a") = 1; held.getOrElse("b", 0) }
+  def reads(row: Array[Int]): Int = row(0) + row.length
   def crosses(queue: LinkedBlockingQueue[Int]): Unit = queue.put(1)
   def crossesByAdd(queue: LinkedBlockingQueue[Int]): Unit = { queue.add(1); () }
 

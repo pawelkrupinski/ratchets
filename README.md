@@ -605,15 +605,20 @@ failures or the findings beside the result, then commit. Off unless `measure-rul
 | a function answering `Unit` that takes a `Throwable`, called | return the failures beside the result |
 | a callback with a type of its own (an alias of, or an opaque type over, a function of ONE argument answering `Unit`), called directly or through an extension method | return what it is told beside the result |
 | a collection only ever added to (a mutable buffer, set, queue or builder, a `java.util.Collection`): each use adds, or hands it to another method, and at least one adds | return what it adds |
+| a map only ever filled (a mutable map, a `java.util.Map`): each use puts (`put`, `update`, `+=`, `getOrElseUpdate`, `putIfAbsent`, `merge`, `compute`...) or hands it on, and at least one puts | return what it found, for the caller to keep |
+| an array changed in place: an element set (`a(i) = x`), or sorted, filled or copied into by `java.util.Arrays`, `System.arraycopy` or `scala.util.Sorting`, whatever else the body reads of it | answer a new array |
 
 Not counted, because the same shape is more often an effect or held state than a report: any other callback (`String => Unit`, a page's
-consumer, a pause, a by-name body), a collection the body also reads, a map (a memo), a `StringBuilder` or a writer, an array, a
+consumer, a pause, a by-name body), a collection or map the body also reads, a `StringBuilder` or a writer (a render helper writing its
+text), an array only read, a
 `java.util.concurrent` type (a hand-over between threads), and a test source (its doubles record into what they are given). Nor a constructor's
 parameter (wiring), an override's (the interface's signature; its abstract member has no body to read), or the receiver of an extension method.
 
-It misses a result reported through a plain `String => Unit` or into a map, and a callback passed on uncalled (`errors.foreach(onFailure)`). It counts
+It misses a result reported through a plain `String => Unit`, and a callback passed on uncalled (`errors.foreach(onFailure)`). It counts
 a callback that only logs the failure it is given, and one told of a failure the method then throws again. Read by hand on two
-applications of about 12,000 TASTy files together (2027-01-02): 33 of 35 hits were reports.
+applications of about 12,000 TASTy files together (2027-01-02): 33 of 35 hits were reports. The map and array shapes (v0.81.0) added 16
+hits on one application (5 arrays changed in place, 11 maps filled, among them a memo handed down and the driver's documents a
+helper writes) and none on the other.
 
 ### `pass-through` (`PassThroughs`, opt-in)
 
@@ -658,11 +663,39 @@ a parameter; today's rows are frozen when a kind is turned on, then cut.
 | kind | what is counted | not counted |
 |---|---|---|
 | `object-state` | state the whole JVM shares, in the body of a singleton `object` (top level, or inside other objects): a `var`; a `val` or `lazy val` holding a mutable value (a mutable collection, a java.util collection or map, an atomic, an array, a string builder, a thread-local) that other code can reach (not private) or that the object writes to after building it; any cache | a constant, a `val` of an immutable value, a private lookup table only read, a class's fields (each instance's own), a method's locals, an object inside a method |
-| `mutable-signature` | a method or constructor whose parameter or result is a mutable collection (`scala.collection.mutable`, a builder, a java.util collection or map) | an override (its interface's signature, counted there), a synthetic method or a default argument's getter, a parameter `mutable-sink` counts when that kind is on, a type a `mutable-allowed<TAB><last name><TAB><why>` row names (a library demands it: a driver's document, a scheduler's job data) |
+| `mutable-signature` | a method or constructor whose parameter or result is a mutable collection (`scala.collection.mutable`, a builder, a java.util collection or map) or an array | an override (its interface's signature, counted there), a synthetic method or a default argument's getter, a program's `main`, a parameter `mutable-sink` counts when that kind is on, a type a `mutable-allowed<TAB><last name><TAB><why>` row names (a library demands it: a driver's document, a scheduler's job data) |
 
 Read by hand on two applications (2027-01-02): `object-state` 5 of 5 and 2 of 3 (the other is a public constant array); `mutable-signature`
 30 of 30 sampled and 4 of 6 (the other two convert a library's java list or map at its edge), with `mutable-allowed` rows for the driver's four document types on one and the scheduler's two on the
 other (without them, most hits on the first were the driver's document).
+
+### `mutable-field`, `escaping-mutable` and `captured-var` (`MutableFields`, `MutableEscapes`, opt-in)
+
+Three kinds of mutable value used where a value should say it, each off unless `measure-rules.tsv` holds its row
+(`opt-in<TAB>mutable-field<TAB><why>`, `opt-in<TAB>escaping-mutable<TAB><why>`, `opt-in<TAB>captured-var<TAB><why>`). Read from the
+compiled code of every `--tasty-inputs` module at once (a callback and the field it writes are often in two modules; scanned floors
+`<kind>-tasty-files`), over PRODUCTION sources outside the `test-kit-module` modules, limit 0, one row a source; today's rows are frozen
+when a kind is turned on, then cut.
+
+CODE THAT RUNS LATER: a closure handed to a Future's combinator, an executor, a scheduler, a timer, a stream stage or a reactive
+publisher (on another thread, or after its method returns); to a lazy collection's step (`Iterator` / `View` / `LazyList` `map`,
+`takeWhile`...); to an effect (`zio.ZIO`); a `Runnable` / `Callable` / `TimerTask`; and a closure handed to one of the repository's own
+methods whose function parameter is run so (handed on to such a call, or used inside such a closure, settled over the repository).
+`mutable-field` reads a `Runnable` as later wherever it is handed (a single writer's queue runs it on its own thread); the other two only
+a `Runnable` handed to no call (one handed to a writer's queue runs while its caller waits, so what it captures is not shared).
+
+| kind | what is counted | not counted |
+|---|---|---|
+| `mutable-field` | a class's `var`, or a `val` holding a mutable collection (a mutable collection, a java.util collection or map, an array, a builder), that is SERVICE STATE CHANGED FROM CALLBACKS: written by code reached from code that runs later on another thread (through the methods with a body it calls, a call of an abstract method not fanning out to every implementation), in a class that code never builds; or an ACCUMULATOR: only ever added to (an add, `x = x + y`, `x = x max y`), in a class built inside a method, at least half of whose written fields only grow | a field written only while its object is built or only to fill a memo (`computeIfAbsent`, `getOrElseUpdate`, `putIfAbsent`), a class named as a memo or cache or a test double (`Fake`, `InMemory`, `Stub`, `Recording`, `Mock`, `NoOp`, `Probe`), a Reader, Writer or stream class, a concurrent collection (a hand-over) |
+| `escaping-mutable` | a mutable value (as above) a method makes and code that runs later on another thread uses; a map type keyed, or a set type of elements, by a mutable value (its hash moves when it changes: a tripwire, none expected); a case class's field of a mutable type (its equality, hash and copies share it) | a type a `mutable-allowed` row names, a value `mutable-sink` or `mutable-signature` already counts when on (a case class's field is its constructor's parameter) |
+| `captured-var` | a method's local `var` used inside code that runs later (on another thread, in a lazy step, in an effect; one hit a var and way), directly or through a local method such a closure calls | a var only used in line (`foreach`, a strict `map`) |
+
+Read by hand on two applications (2027-01-02). `mutable-field`: 52 service-state fields on one (41 of 52 true; the 6 service classes
+named as missed by the first cut all found) and 63 accumulators (the first cut's sample 85% true; the 10 the `max` and extension-call
+reading added, 9 of 10), 1 accumulator on the other (its callbacks are effects, which the service-state reach does not start from).
+`escaping-mutable`: 0 on both once `mutable-signature` counts arrays (the case-class arrays move there; the value captured by later code
+the first cut found was handed to a single writer). `captured-var`: 2 of 2 on one (a var a lazy `takeWhile` reads while a later step
+writes it), 0 on the other. The service-state reach against the first cut is in the v0.81.0 changelog.
 
 ### Every main on a minimal and a maximal consumer (`bin/measure-consumers`)
 
@@ -1018,6 +1051,29 @@ kind; `--advice` replaces the advice in the first line. The vacuity floor is `--
 found) or an unreadable range or baseline is "could not check", exit `--unreadable-exit` (default 2), with the reason on stderr.
 
 ## Changelog
+
+### v0.81.0
+
+- NEW, opt-in: the Scala kinds `mutable-field` (service state changed from callbacks, and accumulators), `escaping-mutable` (a mutable
+  value captured by code that runs later, used as a map key or set element, or held in a case class) and `captured-var` (a local var
+  code that runs later uses) (`MutableFields`, `MutableEscapes`), read from the TASTy inputs of every module at once, production sources
+  outside the test-kit modules, limit 0 (above). Turn each on with its `opt-in` row, then `update` the quality baseline: today's rows are
+  frozen and only fall. Without the rows nothing changes.
+- `mutable-sink` counts two more shapes: a map the method only fills (a memo handed down, `getOrElseUpdate` / `update` / `put` / `+=`),
+  and an array it changes in place (an element set, `Arrays.sort` / `fill`, `System.arraycopy`'s target). A repository with the kind on
+  sees the new hits at the bump: fix them, or re-freeze with `update`.
+- `mutable-signature` counts an array as a parameter or result (not a program's `main`). The same holds at the bump.
+- API, new: `ratchets.config.OptInKind.MutableField`, `OptInKind.EscapingMutable`, `OptInKind.CapturedVar`.
+
+The service-state reach of `mutable-field`, against the first cut (one application, its hits read by hand; the "sampled" columns are the
+first cut's 30 judged fields; the 6 named classes are service state the first cut missed):
+
+
+| reach | hits | true | sampled true kept | sampled false kept | 6 named classes |
+|---|---|---|---|---|---|
+| every callee, every override's implementations, vars and vals | 28 | 78% | 11 of 11 | 19 of 19 | 0 of 6 |
+| methods with a body, `Runnable`s anywhere, vars only | 39 | 31 of 39 (79%) | 8 of 8 vars | 3 of 19 | 4 of 6 |
+| methods with a body, `Runnable`s anywhere, vars and mutable vals (shipped) | 52 | 41 of 52 (79%) | 11 of 11 | 6 of 19 | 6 of 6 |
 
 ### v0.80.0
 

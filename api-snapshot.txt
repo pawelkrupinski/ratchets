@@ -505,10 +505,16 @@ jvm ratchets.config.MeasureRules.parse(lines: Seq[String]): MeasureRules
 jvm ratchets.config.MeasureRules.root: String
 jvm ratchets.config.OptInKind enum
 jvm ratchets.config.OptInKind.<init>
+jvm ratchets.config.OptInKind.CapturedVar case
+jvm ratchets.config.OptInKind.CapturedVar.<init>
+jvm ratchets.config.OptInKind.EscapingMutable case
+jvm ratchets.config.OptInKind.EscapingMutable.<init>
 jvm ratchets.config.OptInKind.HandRelease case
 jvm ratchets.config.OptInKind.HandRelease.<init>
 jvm ratchets.config.OptInKind.ImplicitUse case
 jvm ratchets.config.OptInKind.ImplicitUse.<init>
+jvm ratchets.config.OptInKind.MutableField case
+jvm ratchets.config.OptInKind.MutableField.<init>
 jvm ratchets.config.OptInKind.MutableSignature case
 jvm ratchets.config.OptInKind.MutableSignature.<init>
 jvm ratchets.config.OptInKind.MutableSink case

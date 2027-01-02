@@ -45,7 +45,7 @@ class MutableSinksTest extends AnyWordSpec with Matchers {
         .asScala
         .zipWithIndex
         .collect { case (line, index) if line.trim.endsWith("// hit") => index + 1 }
-      marked should have size 14
+      marked should have size 20
       found.hits.map(_.line) shouldBe marked
     }
 
@@ -56,6 +56,9 @@ class MutableSinksTest extends AnyWordSpec with Matchers {
         "read: Reading: a callback the method reports into; return what it is told beside the result"
       writtenAt("def addsToBuffer") shouldBe
         "out: ListBuffer[Int]: a collection the method only adds to; return what it adds"
+      writtenAt("def memoOfTiers") shouldBe
+        "byKey: Map[String, Seq[String]]: a map the method only fills; return what it found, for the caller to keep"
+      writtenAt("def sortsAndReads") shouldBe "hashes: Array[Int]: an array the method changes in place; answer a new array"
     }
   }
 
@@ -64,7 +67,7 @@ class MutableSinksTest extends AnyWordSpec with Matchers {
       MutableSinks.rows(found, Set(sourcePath)) shouldBe Seq(
         "scanned\tmutable-sink-tasty-files\t2",
         "limit\tmutable-sink\t0",
-        s"mutable-sink\t$sourcePath\t14")
+        s"mutable-sink\t$sourcePath\t20")
       MutableSinks.rows(found, Set("other/Elsewhere.scala")) should have size 2
       MutableSinks.explained(found, Set("other/Elsewhere.scala")) shouldBe empty
       MutableSinks.explained(found, Set(sourcePath)).head should startWith(s"mutable-sink\t$sourcePath\tfinding\t$sourcePath:")

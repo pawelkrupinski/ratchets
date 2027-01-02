@@ -19,5 +19,8 @@ opt-in	mutable-sink	the opt-in kind of parameters written to, a maximal consumer
 opt-in	pass-through	the opt-in kinds of values passed on unread, a maximal consumer row
 opt-in	object-state	the opt-in kind of a singleton object's mutable state, a maximal consumer row
 opt-in	mutable-signature	the opt-in kind of mutable collections in signatures, a maximal consumer row
+opt-in	mutable-field	the opt-in kind of service state and accumulator fields, a maximal consumer row
+opt-in	escaping-mutable	the opt-in kind of mutable values that escape, a maximal consumer row
+opt-in	captured-var	the opt-in kind of vars captured by later code, a maximal consumer row
 mutable-allowed	BsonDocument	a mutable type a library demands in a signature, a maximal consumer row
 implicit-allowed	Trace	a type a library of this repository demands, a maximal consumer row

@@ -47,11 +47,14 @@ class MeasureRulesTest extends AnyWordSpec with Matchers {
       MeasureRules.parse(Seq(s"opt-in\tpass-through\t$why")).optIns shouldBe Set(OptInKind.PassThrough)
       MeasureRules.parse(Seq(s"opt-in\tobject-state\t$why")).optIns shouldBe Set(OptInKind.ObjectState)
       MeasureRules.parse(Seq(s"opt-in\tmutable-signature\t$why")).optIns shouldBe Set(OptInKind.MutableSignature)
+      MeasureRules.parse(Seq(s"opt-in\tmutable-field\t$why")).optIns shouldBe Set(OptInKind.MutableField)
+      MeasureRules.parse(Seq(s"opt-in\tescaping-mutable\t$why")).optIns shouldBe Set(OptInKind.EscapingMutable)
+      MeasureRules.parse(Seq(s"opt-in\tcaptured-var\t$why")).optIns shouldBe Set(OptInKind.CapturedVar)
     }
 
     "be refused for a kind that is no opt-in one, or given twice" in {
       val unknown = intercept[IllegalArgumentException](MeasureRules.parse(Seq(s"opt-in\tprintln\t$why")))
-      unknown.getMessage shouldBe "measure-rules.tsv: `opt-in` names `hand-release` or `implicit-use` or `mutable-signature` or `mutable-sink` or `object-state` or `pass-through`, not `println`"
+      unknown.getMessage shouldBe "measure-rules.tsv: `opt-in` names `captured-var` or `escaping-mutable` or `hand-release` or `implicit-use` or `mutable-field` or `mutable-signature` or `mutable-sink` or `object-state` or `pass-through`, not `println`"
       an[IllegalArgumentException] should be thrownBy MeasureRules.parse(
         Seq(s"opt-in\thand-release\t$why", s"opt-in\thand-release\t$why"))
     }

@@ -44,6 +44,9 @@ enum OptInKind derives CanEqual {
   case PassThrough
   case ObjectState
   case MutableSignature
+  case MutableField
+  case EscapingMutable
+  case CapturedVar
 }
 
 /** What a package's abstractness A is taken over (the measure rules' `abstractness` row): `Types`, every type (the
@@ -121,7 +124,10 @@ object MeasureRules {
     Map("hand-release" -> OptInKind.HandRelease, "implicit-use" -> OptInKind.ImplicitUse, "mutable-sink" -> OptInKind.MutableSink,
       "pass-through" -> OptInKind.PassThrough,
       "object-state" -> OptInKind.ObjectState,
-      "mutable-signature" -> OptInKind.MutableSignature)
+      "mutable-signature" -> OptInKind.MutableSignature,
+      "mutable-field" -> OptInKind.MutableField,
+      "escaping-mutable" -> OptInKind.EscapingMutable,
+      "captured-var" -> OptInKind.CapturedVar)
   private val ManyKinds = Set(
     "opt-in", "implicit-allowed", "mutable-allowed",
     "profile", "excluded-module", "test-kit-module", "wire-module-suffix", "wire-path-contains", "wire-path-suffix",

@@ -16,8 +16,8 @@ import ListAppends.{Hit, Result}
   *     reach or that the object writes to after building it, and any cache. A constant, a `val` of an immutable value and a private
   *     lookup table only read are not counted, nor a class's fields (each instance's own), nor a method's locals.
   *   - `mutable-signature`: a method or a constructor whose parameter or result is a mutable collection
-  *     (`scala.collection.mutable`, a builder, a java.util collection or map). An override's signature is its
-  *     interface's, counted there; a synthetic method is the compiler's. A parameter the `mutable-sink` kind counts, when
+  *     (`scala.collection.mutable`, a builder, a java.util collection or map) or an array. An override's signature is its
+  *     interface's, counted there; a synthetic method is the compiler's, a program's `main` the JVM's. A parameter the `mutable-sink` kind counts, when
   *     that kind is on, is left to it, and a type a `mutable-allowed` row names (a library demands it) is not counted.
   */
 object MutableStates {
@@ -40,6 +40,9 @@ object MutableStates {
   /** What makes a type a mutable collection: a base class in a package, or one of these. */
   private val Collections = Kinds(Seq("scala.collection.mutable."), Set("java.util.Collection", "java.util.Map"))
 
+  /** What a signature must not carry: a mutable collection, or an array. */
+  private val Signatures = Kinds(Collections.packages, Collections.names + "scala.Array")
+
   /** What makes a type a holder of mutable state an object may not keep: a collection, or one of these. */
   private val Holders = Kinds(
     Collections.packages :+ "java.util.concurrent.atomic.",
@@ -56,9 +59,14 @@ object MutableStates {
 
   /** The signatures less those of an `allowed` type, and less the parameters `sinks` counts (by source, line and name). */
   private[quality] def signatures(found: Seq[Signed], tastyFiles: Int, allowed: Set[String], sinks: Option[Result]): Result = {
-    val counted = sinks.toSeq.flatMap(_.hits).map(hit => (hit.path, hit.line, nameOf(hit))).toSet
     val kept = found.filterNot(signed => allowed(signed.typeName)).map(_.hit)
-    Result(kept.filterNot(hit => counted((hit.path, hit.line, nameOf(hit)))).distinct.sortBy(hit => (hit.path, hit.line, hit.call)), tastyFiles)
+    without(Result(kept.distinct.sortBy(hit => (hit.path, hit.line, hit.call)), tastyFiles), sinks.toSeq.flatMap(_.hits))
+  }
+
+  /** `result` less the hits `counted` names, by source, line and name: one value counted by one kind. */
+  private[quality] def without(result: Result, counted: Seq[Hit]): Result = {
+    val named = counted.map(hit => (hit.path, hit.line, nameOf(hit))).toSet
+    result.copy(hits = result.hits.filterNot(hit => named((hit.path, hit.line, nameOf(hit)))))
   }
 
   private def nameOf(hit: Hit): String = hit.call.takeWhile(_ != ':')
@@ -144,13 +152,14 @@ object MutableStates {
     import quotes.reflect.*
     val symbol = method.symbol
     // a default argument's getter (`name$default$N`) is the compiler's, its parameter already counted
+    // a program's `main(args: Array[String])` is the JVM's signature
     val skipped = symbol.flags.is(Flags.Synthetic) || method.name.startsWith("$anonfun") || method.name.contains("$default$") ||
-      symbol.allOverriddenSymbols.nonEmpty || symbol.flags.is(Flags.Override)
+      symbol.allOverriddenSymbols.nonEmpty || symbol.flags.is(Flags.Override) || method.name == "main"
     val parameters = for {
       parameter <- method.termParamss.flatMap(_.params)
-      if isMutable(parameter.tpt.tpe, Collections)
+      if isMutable(parameter.tpt.tpe, Signatures)
     } yield Signed(Hit(path, parameter.pos.startLine + 1, s"${parameter.name}: ${shown(parameter.tpt.tpe)}: $Remedy"), nameOf(parameter.tpt.tpe))
-    val result = Option.when(!symbol.isClassConstructor && isMutable(method.returnTpt.tpe, Collections))(
+    val result = Option.when(!symbol.isClassConstructor && isMutable(method.returnTpt.tpe, Signatures))(
       Signed(Hit(path, method.pos.startLine + 1, s"${method.name} answers ${shown(method.returnTpt.tpe)}: $Remedy"), nameOf(method.returnTpt.tpe)))
     if (skipped) Nil else parameters ++ result
   }

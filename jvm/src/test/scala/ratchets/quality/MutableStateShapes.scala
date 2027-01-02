@@ -51,7 +51,11 @@ object MutableStateShapes {
 
   def built(builder: mutable.Builder[Int, List[Int]]): List[Int] = builder.result() // signature
 
+  def hashes(of: Seq[Int]): Array[Int] = of.toArray.distinct.sorted // signature
+
   def plain(items: Seq[Int], byName: Map[String, Int]): Int = items.sum + byName.size
+
+  def main(args: Array[String]): Unit = println(args.length) // the JVM's signature
 
   // its default's getter is the compiler's: no second hit
   final class Holder(val buffer: mutable.ArrayBuffer[Int] = mutable.ArrayBuffer.empty) // signature

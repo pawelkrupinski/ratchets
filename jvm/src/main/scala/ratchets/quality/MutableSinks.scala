@@ -15,11 +15,15 @@ import ListAppends.{Hit, Result}
   *   - a callback with a type of its own: an alias of, or an opaque type over, a function of ONE argument answering Unit,
   *     called, directly or through an extension method of its type;
   *   - a collection only ever added to (a mutable buffer, set, queue or builder, a java.util.Collection): each use in the
-  *     body adds to it or hands it to another method, and at least one adds.
+  *     body adds to it or hands it to another method, and at least one adds;
+  *   - a map only ever filled (a mutable map, a java.util.Map): each use puts into it (`put`, `update`, `+=`,
+  *     `getOrElseUpdate`, `putIfAbsent`, `merge`, `compute`...) or hands it to another method, and at least one puts;
+  *   - an array changed in place: an element set (`a(i) = x`), or the array sorted, filled or copied into by the JDK's
+  *     `Arrays` / `System.arraycopy` or `scala.util.Sorting`, whatever else the body reads of it.
   *
   * NOT COUNTED, because nothing in the code tells them from an effect or from state: any other callback (`String => Unit`,
-  * a page's consumer, a pause), a collection the body also reads, a map (a memo, held state), a text builder or a writer, an array, a
-  * java.util.concurrent type (a hand-over between threads). Nor a constructor's parameter (wiring), an override's (the
+  * a page's consumer, a pause), a collection or map the body also reads, a text builder or a writer, an array only read,
+  * a java.util.concurrent type (a hand-over between threads). Nor a constructor's parameter (wiring), an override's (the
   * interface's signature), or the receiver of an extension method. Nor a callback passed on uncalled.
   */
 object MutableSinks {
@@ -33,14 +37,27 @@ object MutableSinks {
 
   private val Growable = "scala.collection.mutable.Growable"
   private val JavaCollection = "java.util.Collection"
-  /** Collections that grow but are state or text, not a place to report. */
+  /** Collections that grow but are state or text, not a place to report as a collection. */
   private val NotSinks = Set("scala.collection.mutable.Map", "scala.collection.mutable.StringBuilder")
+
+  /** The members that put into a map, by the names the Scala and Java maps share. */
+  private val Putters = Set(
+    "+=", "++=", "addOne", "addAll", "put", "putAll", "update", "getOrElseUpdate", "putIfAbsent", "merge", "compute",
+    "computeIfAbsent", "computeIfPresent", "replace", "replaceAll")
+
+  /** The library calls that change an array handed to them in place, and the argument that is the changed array. */
+  private val InPlace = Map(
+    "java.util.Arrays.sort" -> 0, "java.util.Arrays.parallelSort" -> 0, "java.util.Arrays.fill" -> 0,
+    "java.util.Arrays.setAll" -> 0, "java.util.Arrays.parallelSetAll" -> 0, "java.util.Arrays.parallelPrefix" -> 0,
+    "scala.util.Sorting.quickSort" -> 0, "scala.util.Sorting.stableSort" -> 0, "java.lang.System.arraycopy" -> 2)
 
   /** What a parameter's type makes of it. */
   private enum Sink(val remedy: String) derives CanEqual {
     case FailureCallback extends Sink("a callback told of failures; return them beside the result")
     case NamedCallback extends Sink("a callback the method reports into; return what it is told beside the result")
     case Collection extends Sink("a collection the method only adds to; return what it adds")
+    case FilledMap extends Sink("a map the method only fills; return what it found, for the caller to keep")
+    case ChangedArray extends Sink("an array the method changes in place; answer a new array")
   }
 
   /** What the body does with one parameter. */
@@ -48,8 +65,9 @@ object MutableSinks {
     def ++(more: Uses): Uses = Uses(calls + more.calls, adds + more.adds, others + more.others)
 
     def are(sink: Sink): Boolean = sink match {
-      case Sink.Collection => adds > 0 && calls == 0 && others == 0
-      case _               => calls > 0
+      case Sink.Collection | Sink.FilledMap => adds > 0 && calls == 0 && others == 0
+      case Sink.ChangedArray                => adds > 0
+      case _                                => calls > 0
     }
   }
 
@@ -94,7 +112,7 @@ object MutableSinks {
     for {
       parameter <- if (given_) Nil else parameters
       sink <- sinkOf(parameter.tpt.tpe)
-      if usesOf(parameter.symbol, body).are(sink)
+      if usesOf(parameter.symbol, sink, body).are(sink)
     } yield Hit(path, parameter.pos.startLine + 1, s"${parameter.name}: ${parameter.tpt.tpe.show(using Printer.TypeReprShortCode)}: ${sink.remedy}")
   }
 
@@ -102,7 +120,7 @@ object MutableSinks {
     import quotes.reflect.*
     val meant = underlying(written)
     val isCallback = meant.isFunctionType && !meant.isContextFunctionType && meant.typeArgs.lastOption.exists(_ =:= TypeRepr.of[Unit])
-    if (!isCallback) Option.when(isCollector(meant))(Sink.Collection)
+    if (!isCallback) collectorOf(meant)
     else if (written.typeSymbol.fullName != meant.typeSymbol.fullName)
       Option.when(meant.typeArgs.size == 2)(Sink.NamedCallback)
     else Option.when(meant.typeArgs.init.exists(isThrowable))(Sink.FailureCallback)
@@ -111,10 +129,14 @@ object MutableSinks {
   private def isThrowable(using quotes: Quotes)(argument: quotes.reflect.TypeRepr): Boolean =
     !(argument =:= quotes.reflect.TypeRepr.of[Nothing]) && argument <:< quotes.reflect.TypeRepr.of[Throwable]
 
-  private def isCollector(using quotes: Quotes)(meant: quotes.reflect.TypeRepr): Boolean = {
+  /** A collection, a map or an array the method may report into. */
+  private def collectorOf(using quotes: Quotes)(meant: quotes.reflect.TypeRepr): Option[Sink] = {
     val bases = meant.classSymbol.toSeq.flatMap(_ => meant.baseClasses.map(_.fullName))
-    bases.exists(name => name == Growable || name == JavaCollection) && !bases.exists(NotSinks) &&
-    !bases.headOption.exists(_.startsWith("java.util.concurrent."))
+    val concurrent = bases.exists(_.startsWith("java.util.concurrent.")) || bases.exists(_.startsWith("scala.collection.concurrent."))
+    if (concurrent) None
+    else if (bases.contains("scala.Array")) Some(Sink.ChangedArray)
+    else if (bases.exists(name => name == "scala.collection.mutable.Map" || name == "java.util.Map")) Some(Sink.FilledMap)
+    else Option.when(bases.exists(name => name == Growable || name == JavaCollection) && !bases.exists(NotSinks))(Sink.Collection)
   }
 
   /** The type behind an alias and behind an opaque type, which the compiler keeps closed outside its own scope. */
@@ -130,11 +152,11 @@ object MutableSinks {
   }
 
   /** Everything `body` does with `parameter`; handing it to a method as an argument is neither a write nor a read. */
-  private def usesOf(using quotes: Quotes)(parameter: quotes.reflect.Symbol, body: quotes.reflect.Term): Uses =
-    new BodyReader[quotes.type](quotes)(parameter).read(body)
+  private def usesOf(using quotes: Quotes)(parameter: quotes.reflect.Symbol, sink: Sink, body: quotes.reflect.Term): Uses =
+    new BodyReader[quotes.type](quotes)(parameter, sink).read(body)
 
   /** Reads what one method's body does with one of its parameters. */
-  final private class BodyReader[Q <: Quotes](val quotes: Q)(parameter: quotes.reflect.Symbol) {
+  final private class BodyReader[Q <: Quotes](val quotes: Q)(parameter: quotes.reflect.Symbol, sink: Sink) {
     import quotes.reflect.*
     private given quotes.type = quotes
     private given CanEqual[Symbol, Symbol] = CanEqual.derived
@@ -168,7 +190,7 @@ object MutableSinks {
       val (function, written) = TastyCalls.flattened(call)
       val arguments = written.map(bare)
       val (own, rest) = arguments.partition(isIt)
-      val called = before ++ kept(function, own) ++ onReceiver(function, arguments, call)
+      val called = before ++ kept(function, own) ++ changed(function, arguments) ++ onReceiver(function, arguments, call)
       val through = if (isReceiver(function)) called else Folding.foldTree(called, function)(owner)
       if (function.symbol.name == "foreach") rest.foldLeft(through)((sofar, argument) => ofEach(sofar, argument, owner))
       else Folding.foldTrees(through, rest)(owner)
@@ -181,7 +203,7 @@ object MutableSinks {
 
     /** A call of the parameter's own member, or of an extension method on it. */
     private def onReceiver(function: Term, arguments: List[Term], call: Apply): Uses = function match {
-      case Select(receiver, name) if isIt(receiver) => memberUse(name, call.tpe)
+      case Select(receiver, name) if isIt(receiver) => memberUse(name, call.tpe, sink)
       case _ if function.symbol.flags.is(Flags.ExtensionMethod) && arguments.headOption.exists(isIt) => Called
       case _ => Unused
     }
@@ -190,6 +212,14 @@ object MutableSinks {
     private def kept(function: Term, own: List[Term]): Uses =
       if (own.nonEmpty && builds(function.symbol)) Other else Unused
 
+    /** An array handed to a library call that changes it in place, at the argument it changes. */
+    private def changed(function: Term, arguments: List[Term]): Uses = {
+      val symbol = function.symbol
+      // a Java static's owner, like an object's, is its module class, named with a `$`
+      val at = Option.unless(symbol.isNoSymbol)(symbol).flatMap(known => InPlace.get(s"${known.owner.fullName.stripSuffix("$")}.${known.name}"))
+      if (at.exists(index => arguments.lift(index).exists(isIt))) Added else Unused
+    }
+
     /** What a `foreach` runs: its answer is discarded. */
     private def ofEach(before: Uses, argument: Tree, owner: Symbol): Uses = argument match {
       case Lambda(_, run) => discarded(before, run, owner)
@@ -197,10 +227,14 @@ object MutableSinks {
     }
   }
 
-  private def memberUse(using quotes: Quotes)(name: String, answer: quotes.reflect.TypeRepr): Uses =
-    if (name == "apply") Called
-    else if (Adders(name) && !(answer.widen =:= quotes.reflect.TypeRepr.of[Boolean])) Added
-    else Other
+  /** A member of the parameter called: a call of a callback, an add, a put or an element set, or any other use. */
+  private def memberUse(using quotes: Quotes)(name: String, answer: quotes.reflect.TypeRepr, sink: Sink): Uses = sink match {
+    case Sink.FilledMap    => writeOrOther(Putters(name))
+    case Sink.ChangedArray => writeOrOther(name == "update")
+    case _                 => if (name == "apply") Called else writeOrOther(Adders(name) && !(answer.widen =:= quotes.reflect.TypeRepr.of[Boolean]))
+  }
+
+  private def writeOrOther(writes: Boolean): Uses = if (writes) Added else Other
 
   /** Building a value keeps the parameter: a constructor, or a companion's `apply`. */
   private def builds(using quotes: Quotes)(function: quotes.reflect.Symbol): Boolean =
