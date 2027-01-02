@@ -868,7 +868,7 @@ A gate that needs a base commit (for example the Python strict-files rule, which
 
 ## The web page (`web/`, `bin/ratchets-web-install`)
 
-A page with one tab per project. Its first section, "per kind", shows for every ratchet kind first REMAINING (rows past the limit that no exception table keeps; frozen rows count: what is still unaddressed; from the CI results' `past_limit`, held rows only, with a kept `family` row keeping its component kinds; beside it "reported, not held": rows past the limit outside the gate's held scope, from `reported_not_held`, never in REMAINING; "not measured" where CI could not tell or ran no gate for the kind, never 0), then two counts side by side, never added together: FROZEN (rows a
+A page with one tab per project. Its first section, "per kind", shows for every ratchet kind first REMAINING (rows past the limit that no exception table keeps; frozen rows count: what is still unaddressed; from the CI results' `past_limit`, held rows only, with a kept `family` row keeping its component kinds; beside it "reported, not held": rows past the limit outside the gate's held scope, from `reported_not_held`, never in REMAINING; "not measured" where CI could not tell or ran no gate for the kind, never 0; a kind the commit's results did not measure takes the newest earlier artifact's value, marked "not re-measured since"; a last column NEW counts the remaining rows no baseline freezes either, debt added since the kind was introduced), then two counts side by side, never added together: FROZEN (rows a
 baseline holds: grandfathered past a limit, the ratchet only lets them fall; a baseline row at or under its kind's limit is a guard row, listed as held at or under the limit and not counted; a kind with no limit row is a frozen kind, every row counts) and EXCEPTIONS (rows an exception table keeps on purpose,
 each with a reason), each now, a day ago and a week ago (the last commit of the main branch at or before that time; a past value shows
 only where it differs, a rise in red and a fall in green). Each kind row opens into its programming languages (never "unknown" for a registered table: see "A row's language" below), and a per-language table (each language opening into its kinds; folded at exactly 0 remaining) follows. Each count links to its row list; a key held both ways is counted in both and
@@ -1051,6 +1051,16 @@ kind; `--advice` replaces the advice in the first line. The vacuity floor is `--
 found) or an unreadable range or baseline is "could not check", exit `--unreadable-exit` (default 2), with the reason on stderr.
 
 ## Changelog
+
+### v0.82.0
+
+- Web page: a "new" column beside remaining, frozen and exceptions: the remaining rows no baseline freezes either, i.e. debt added since a
+  kind was introduced (normally 0, as the gates refuse it). "Not measured" where only committed tables are known.
+- Web page: a kind a commit's results did not measure (a measure that runs on a schedule, or a gate that could not tell) now takes the value
+  of the newest earlier results artifact of the branch that did (a measure workflow's `ratchets-results-<measure>-<sha>` too, the last 30 of each name),
+  marked "not re-measured since <sha, date>". A kind none of them measured stays "not measured", never 0. Before, it dropped out of the
+  remaining totals.
+- API, web page only: `CiSource` gains `artifacts` and `document`.
 
 ### v0.81.0
 

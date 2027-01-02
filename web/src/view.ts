@@ -2,7 +2,7 @@
 import type { KindStat, TableStats } from "./baselines.ts";
 import { limitOf } from "./baselines.ts";
 import type { Point } from "./monitor.ts";
-import { FAMILY_COMPONENTS, NOT_MEASURED_IN_RUN } from "./results.ts";
+import { FAMILY_COMPONENTS, NOT_MEASURED_IN_RUN, staleNote } from "./results.ts";
 
 export interface PastCell {
   label: string;
@@ -142,6 +142,10 @@ export interface NotHeld {
 export interface SummaryRow {
   kind: string;
   remaining: Remaining;
+  /** the remaining rows no baseline freezes (debt added since the kind was introduced); CI's only */
+  added: Remaining;
+  /** "not re-measured since ..." where CI's figure is an older commit's */
+  stale: string | null;
   notHeld: NotHeld;
   frozen: Count;
   exceptions: Count;
@@ -237,9 +241,13 @@ interface RemainingRows {
   source: RemainingSource;
 }
 
-/** The kind's remaining rows at a point: CI's, null where a gate could not tell; derived from the committed tables where CI measured nothing. */
-export function remainingRows(point: Point, kind: string, unlisted: NoBaselineRow, keep: Keep): RemainingRows {
-  const all = allRemainingRows(point, kind, unlisted);
+/** Which of CI's row lists a figure counts: every remaining row, or only those no baseline freezes. */
+export type Figure = "remaining" | "added";
+
+/** The kind's rows of a figure at a point: CI's, null where a gate could not tell; derived from the committed tables where CI measured
+ * nothing (`added` is never derived: only a measure says a row is new). */
+export function remainingRows(point: Point, kind: string, unlisted: NoBaselineRow, keep: Keep, figure: Figure = "remaining"): RemainingRows {
+  const all = figure === "remaining" ? allRemainingRows(point, kind, unlisted) : addedRows(point, kind);
   return { rows: all.rows === null ? null : all.rows.filter(keep), source: all.source };
 }
 
@@ -251,27 +259,38 @@ function allRemainingRows(point: Point, kind: string, unlisted: NoBaselineRow): 
   return { rows: gates.flatMap((row) => (row.remaining ?? []).map((key) => `${row.gate}: ${key}`)), source: "ci" };
 }
 
+function addedRows(point: Point, kind: string): RemainingRows {
+  const gates = (point.measured?.rows ?? []).filter((row) => row.kind === kind);
+  if (gates.length === 0 || gates.some((row) => row.added === null)) return { rows: null, source: "ci" };
+  return { rows: gates.flatMap((row) => (row.added ?? []).map((key) => `${row.gate}: ${key}`)), source: "ci" };
+}
+
+function staleOf(point: Point, kind: string): string | null {
+  const notes = (point.measured?.rows ?? []).filter((row) => row.kind === kind).flatMap((row) => (row.carried === undefined ? [] : [staleNote(row.carried)]));
+  return notes.length === 0 ? null : [...new Set(notes)].join("; ");
+}
+
 /** The kind's rows reported, not held, in CI's results at a point. */
 export function notHeldOf(point: Point, kind: string): NotHeld {
   const rows = (point.measured?.rows ?? []).filter((row) => row.kind === kind).flatMap((row) => row.reportedNotHeld.map((key) => `${row.gate}: ${key}`));
   return { now: rows.length, rows };
 }
 
-function remainingCell(point: Point, kind: string, now: number | null, keep: Keep): PastCell {
+function remainingCell(point: Point, kind: string, now: number | null, keep: Keep, figure: Figure): PastCell {
   const base = cellBase(point);
   const missing = unavailable(point);
   if (missing !== null) return missing;
-  const { rows, source } = remainingRows(point, kind, "unknown", keep);
+  const { rows, source } = remainingRows(point, kind, "unknown", keep, figure);
   const titled = source === "committed" ? { ...base, title: `${base.title} ${DERIVED_NOTE}` } : base;
   if (rows === null) return holdsKind(point, kind) || source === "ci" ? { ...titled, state: "unavailable", text: "not measured" } : { ...titled, state: "absent", text: "no such kind" };
   if (now === null) return { ...titled, state: "differs", text: String(rows.length), delta: 0 };
   return rows.length === now ? { ...titled, state: "same", text: "=" } : { ...titled, state: "differs", text: String(rows.length), delta: now - rows.length };
 }
 
-export function remainingOf(points: Point[], kind: string, keep: Keep = ALL_ROWS): Remaining {
-  const { rows, source } = remainingRows(points[0], kind, "none-remain", keep); // the kind is in the page's rows: some gate counts it
+export function remainingOf(points: Point[], kind: string, keep: Keep = ALL_ROWS, figure: Figure = "remaining"): Remaining {
+  const { rows, source } = remainingRows(points[0], kind, "none-remain", keep, figure); // the kind is in the page's rows: some gate counts it
   const now = rows === null ? null : rows.length;
-  return { now, rows: rows ?? [], source, past: points.slice(1).map((point) => remainingCell(point, kind, now, keep)) };
+  return { now, rows: rows ?? [], source, past: points.slice(1).map((point) => remainingCell(point, kind, now, keep, figure)) };
 }
 
 function kindsIn(point: Point): string[] {
@@ -288,6 +307,6 @@ export function summaryRows(points: Point[], local: Point | null = null): Summar
     const frozen = countOf(points, local, kind, "frozen");
     const exceptions = countOf(points, local, kind, "exceptions");
     const exceptionKeys = keysOf(exceptions.rows);
-    return { kind, remaining: remainingOf(points, kind), notHeld: notHeldOf(points[0], kind), frozen, exceptions, both: [...keysOf(frozen.rows)].filter((key) => exceptionKeys.has(key)) };
+    return { kind, remaining: remainingOf(points, kind), added: remainingOf(points, kind, ALL_ROWS, "added"), stale: staleOf(points[0], kind), notHeld: notHeldOf(points[0], kind), frozen, exceptions, both: [...keysOf(frozen.rows)].filter((key) => exceptionKeys.has(key)) };
   });
 }

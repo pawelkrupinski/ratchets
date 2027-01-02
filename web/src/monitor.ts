@@ -1,7 +1,12 @@
 // Refreshes every project's points (now, a day ago, a week ago, and the local main when it differs) and holds the latest result.
 import { cacheKey } from "./cache.ts";
 import type { Cache } from "./cache.ts";
-import { isCiResults, isCiState } from "./ci.ts";
+import { isCiResults, isCiState, newestPerSeries } from "./ci.ts";
+import type { ResultsArtifact } from "./ci.ts";
+import { carryForward } from "./carry.ts";
+import type { OlderResults } from "./carry.ts";
+import { isResultsDocument } from "./results.ts";
+import type { ResultsDocument } from "./results.ts";
 import type { CiResults, CiSource } from "./ci.ts";
 import type { Project, WebConfig } from "./config.ts";
 import { dictionaryOf, isNumber, isString, listOf, nullable, optional, shape } from "./decode.ts";
@@ -87,6 +92,9 @@ const POINTS: Array<{ label: string; ageMs: number }> = [
   { label: "a week ago", ageMs: 7 * 24 * HOUR_MS },
 ];
 const LOCAL_LABEL = "local main";
+/** Earlier results of each series searched for a kind the commit's results did not measure. */
+const ARTIFACTS_BACK = 30;
+const DOWNLOADS_AT_ONCE = 5;
 
 function problemPoint(label: string, problem: string): Point {
   return { label, sha: null, committedAt: null, stats: null, problem, ci: null, pin: null, measured: null };
@@ -146,6 +154,8 @@ class ProjectRound {
   private readonly round: Round;
   private readonly repository: Repository;
   private readonly previous: ProjectState | null;
+  /** the branch's results artifacts, listed once a round */
+  private listed: Promise<ResultsArtifact[]> | null = null;
 
   constructor(round: Round, repository: Repository, previous: ProjectState | null) {
     this.round = round;
@@ -180,6 +190,47 @@ class ProjectRound {
     return value;
   }
 
+  private artifacts(): Promise<ResultsArtifact[]> {
+    const { ci } = this.round.deps;
+    const { project, remoteUrl, branch } = this.repository;
+    this.listed ??= ci.artifacts(project, remoteUrl, branch).catch((error: unknown) => {
+      warn(`${project.name}: earlier results were not listed, unmeasured kinds stay unmeasured`, error);
+      return [];
+    });
+    return this.listed;
+  }
+
+  private async olderDocument(artifact: ResultsArtifact): Promise<OlderResults[]> {
+    const { cache, ci, version } = this.round.deps;
+    const { project, remoteUrl } = this.repository;
+    const key = cacheKey(project.name, String(artifact.id), "artifact", version);
+    const read = async (): Promise<ResultsDocument> => ci.document(project, remoteUrl, artifact.id);
+    try {
+      const cached = await cache.get(key);
+      const document = isResultsDocument(cached, []) ? cached : await read();
+      if (document !== cached) await cache.put(key, document);
+      return [{ sha: artifact.sha, date: artifact.created.slice(0, 10), document }];
+    } catch (error) {
+      warn(`${project.name}: the results of artifact ${artifact.id} were not read`, error);
+      return [];
+    }
+  }
+
+  /** `results` with what they did not measure carried from the artifacts uploaded before the point's time. */
+  private async carriedResults(answer: CiResults, ageMs: number): Promise<CiResults> {
+    if (answer.results === null) return answer;
+    const before = this.round.deps.now() - ageMs;
+    const earlier = newestPerSeries((await this.artifacts()).filter((artifact) => Date.parse(artifact.created) <= before), ARTIFACTS_BACK);
+    return { ...answer, results: carryForward(answer.results, await this.olderDocuments(earlier)) };
+  }
+
+  /** The artifacts' documents in their order, a few downloads at a time. */
+  private async olderDocuments(artifacts: ResultsArtifact[]): Promise<OlderResults[]> {
+    if (artifacts.length === 0) return [];
+    const batch = await Promise.all(artifacts.slice(0, DOWNLOADS_AT_ONCE).map((artifact) => this.olderDocument(artifact)));
+    return [...batch.flat(), ...(await this.olderDocuments(artifacts.slice(DOWNLOADS_AT_ONCE)))];
+  }
+
   private async commitDate(sha: string): Promise<string> {
     return (await this.round.deps.git.run(this.repository.project.path, ["log", "-1", "--format=%cI", sha])).trim();
   }
@@ -198,7 +249,7 @@ class ProjectRound {
       if (sha === "") return problemPoint(label, `no origin/${this.repository.branch} commit that old`);
       const committedAt = await this.commitDate(sha);
       const committed = await this.committed(sha);
-      const ci = await this.ciResults(sha);
+      const ci = await this.carriedResults(await this.ciResults(sha), ageMs);
       if (committed === null) return this.fromCiOnly(label, sha, committedAt, ci, previous);
       return this.built(label, sha, committedAt, committed, ci, await viewPin(this.round.deps.library, committed.pin, this.round.releases));
     } catch (error) {

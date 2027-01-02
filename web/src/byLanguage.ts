@@ -10,6 +10,7 @@ import { allKinds, countOf, remainingOf, remainingRows, rowsOf } from "./view.ts
 /** One language's share of a kind, or a language's total over kinds. */
 export interface Slice {
   remaining: Remaining;
+  added: Remaining;
   /** kinds whose remaining CI could not tell for this language (a total only; their rows are in no figure): not zero */
   unmeasuredKinds: number;
   frozen: Count;
@@ -53,7 +54,7 @@ function keepLanguage(language: string, facts: LanguageFacts): Keep {
 
 function sliceOf(points: Point[], kind: string, language: string, facts: LanguageFacts): Slice {
   const keep = keepLanguage(language, facts);
-  return { remaining: remainingOf(points, kind, keep), unmeasuredKinds: 0, frozen: countOf(points, null, kind, "frozen", keep), exceptions: countOf(points, null, kind, "exceptions", keep) };
+  return { remaining: remainingOf(points, kind, keep), added: remainingOf(points, kind, keep, "added"), unmeasuredKinds: 0, frozen: countOf(points, null, kind, "frozen", keep), exceptions: countOf(points, null, kind, "exceptions", keep) };
 }
 
 /** A kind's languages, each with its share of the kind (languages sort by name). */
@@ -90,13 +91,15 @@ function sumRemaining(parts: Remaining[], pointCount: number): Remaining {
   const measured = parts.filter((part) => part.now !== null).map((part) => ({ now: part.now ?? 0, past: part.past }));
   const now = measured.reduce((sum, part) => sum + part.now, 0);
   const source: RemainingSource = parts.some((part) => part.source === "committed") ? "committed" : "ci";
-  return { now, rows: parts.flatMap((part) => part.rows), source, past: sumPast(measured, now, pointCount) };
+  const known = parts.length > 0 && measured.length === 0 ? null : now;
+  return { now: known, rows: parts.flatMap((part) => part.rows), source, past: sumPast(measured, now, pointCount) };
 }
 
 /** A language's total over its kinds. `now` is the sum of the kinds CI could tell; the others are counted in `unmeasuredKinds`. */
 export function totalOf(slices: Slice[], pointCount: number): Slice {
   return {
     remaining: sumRemaining(slices.map((slice) => slice.remaining), pointCount),
+    added: sumRemaining(slices.map((slice) => slice.added), pointCount),
     unmeasuredKinds: slices.filter((slice) => slice.remaining.now === null).length,
     frozen: sumCount(slices.map((slice) => slice.frozen), pointCount),
     exceptions: sumCount(slices.map((slice) => slice.exceptions), pointCount),

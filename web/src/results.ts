@@ -31,7 +31,14 @@ export interface ExceptionRow {
   limit: number | null;
 }
 
+/** The page's own mark on a kind taken from older results (carry.ts). */
+export interface Carried {
+  sha: string;
+  date: string;
+}
+
 export interface KindResult {
+  carried?: Carried;
   limit: number | null;
   /** null: could not measure, never 0 */
   measured: { rows: number; total: number } | null;
@@ -68,7 +75,9 @@ export interface ResultsDocument {
 const sourceFields = { path: nullable(isString), state: literal("read", "measured", "could-not-measure"), reason: nullable(isString) };
 const isKeyValues = listOf(shape<KeyValue>({ key: isString, value: isNumber }));
 const isExceptionRows = listOf(shape<ExceptionRow>({ key: isString, added: isString, why: isString, limit: nullable(isNumber) }));
+const isCarried = shape<Carried>({ sha: isString, date: isString });
 const isKindResult = shape<KindResult>({
+  carried: optional(isCarried),
   limit: nullable(isNumber),
   measured: nullable(shape<{ rows: number; total: number }>({ rows: isNumber, total: isNumber })),
   past_limit: nullable(isKeyValues),
@@ -159,6 +168,10 @@ export interface MeasuredRow {
   exceptions: number;
   /** the rows past the limit that no exception table keeps (`key`); null when past_limit is null (could not measure) */
   remaining: string[] | null;
+  /** the remaining rows the baseline does not freeze either: debt added since the kind was introduced; null as `remaining` */
+  added: string[] | null;
+  /** set when the kind is an older commit's measure */
+  carried?: Carried;
   /** the rows past the limit outside the gate's held scope: reported, not held, never remaining; [] where none (or an older document) */
   reportedNotHeld: string[];
 }
@@ -173,6 +186,8 @@ export const isMeasuredRow: Guard<MeasuredRow> = shape<MeasuredRow>({
   frozen: isNumber,
   exceptions: isNumber,
   remaining: nullable(listOf(isString)),
+  added: nullable(listOf(isString)),
+  carried: optional(isCarried),
   reportedNotHeld: listOf(isString),
 });
 
@@ -186,11 +201,21 @@ function notMeasuredInRun(result: KindResult): boolean {
   return result.frozen.some((row) => result.limit === null || row.value > result.limit);
 }
 
+/** No figure for the kind: its gate could not tell, or its measure did not run. */
+export function isUnmeasured(result: KindResult): boolean {
+  return result.measured === null || notMeasuredInRun(result);
+}
+
+export function staleNote({ sha, date }: Carried): string {
+  return `not re-measured since ${sha.slice(0, 8)}, ${date}`;
+}
+
 function measuredText(gate: GateResult, result: KindResult): string {
   if (result.measured === null) return `could not measure: ${gate.measured.reason ?? "no reason recorded"}`;
   if (notMeasuredInRun(result)) return `${NOT_MEASURED_IN_RUN} (${result.frozen.length} frozen)`;
   const { rows, total } = result.measured;
-  return total === rows ? String(rows) : `${rows} (sum ${total})`;
+  const stale = result.carried === undefined ? "" : ` (${staleNote(result.carried)})`;
+  return `${total === rows ? String(rows) : `${rows} (sum ${total})`}${stale}`;
 }
 
 /** The keys an exception table keeps for the kind: its own rows, and for a family component kind the family roots a kept `family` row keeps
@@ -214,6 +239,12 @@ function frozenPast({ limit, frozen }: KindResult): number {
   return limit === null ? frozen.length : frozen.filter((row) => row.value > limit).length;
 }
 
+/** The remaining rows no baseline row freezes. */
+function addedOf(gate: GateResult, kind: string, result: KindResult): string[] | null {
+  const frozen = new Set(result.frozen.map((row) => row.key));
+  return remainingOf(gate, kind, result)?.filter((key) => !frozen.has(key)) ?? null;
+}
+
 /** One row per gate and kind: what CI measured beside what is frozen and kept. */
 export function measuredRows(document: ResultsDocument, declared: DeclaredLanguages = {}): MeasuredRow[] {
   return document.gates.flatMap((gate) =>
@@ -227,6 +258,8 @@ export function measuredRows(document: ResultsDocument, declared: DeclaredLangua
       frozen: frozenPast(result),
       exceptions: result.exceptions.length,
       remaining: remainingOf(gate, kind, result),
+      added: addedOf(gate, kind, result),
+      ...(result.carried === undefined ? {} : { carried: result.carried }),
       reportedNotHeld: (result.reported_not_held ?? []).map((row) => row.key),
     })),
   );

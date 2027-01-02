@@ -88,7 +88,7 @@ function monitorOf(repository: string, deps: Partial<MonitorDeps>): Monitor {
     git: nodeGit,
     cache: { get: async () => null, put: async () => {} },
     state: { load: async () => [], save: async () => {} },
-    ci: { results: async () => ({ state: "no-artifact", detail: "none", runUrl: null, results: null }) },
+    ci: { results: async () => ({ state: "no-artifact", detail: "none", runUrl: null, results: null }), artifacts: async () => [], document: async () => { throw new Error("no artifact"); } },
     library: { releases: async () => [], tagAt: async () => null },
     readConfig: async () => parseWebConfig(`p\tpath\t${repository}\n`, "/h"),
     fiveMinuteLoad: () => 0,

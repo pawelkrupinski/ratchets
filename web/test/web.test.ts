@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { fileState } from "../src/state.ts";
 import { summarizeTable } from "../src/baselines.ts";
-import { ghCi } from "../src/ci.ts";
+import { ghCi, newestPerSeries } from "../src/ci.ts";
 import type { CiSource } from "../src/ci.ts";
 import type { Library } from "../src/library.ts";
 import { importConsumers, parseWebConfig } from "../src/config.ts";
@@ -16,6 +16,7 @@ import type { Point, ProjectState, StateStore } from "../src/monitor.ts";
 import { configFile, libraryRepository } from "../src/paths.ts";
 import { measureCommit } from "../src/measure.ts";
 import { viewPin } from "../src/library.ts";
+import { carryForward } from "../src/carry.ts";
 import { measuredRows } from "../src/results.ts";
 import { pinText, renderPage, summaryHtml } from "../src/render.ts";
 import { summaryRows } from "../src/view.ts";
@@ -118,6 +119,7 @@ test("two made-up projects and one off the library render as their tabs, CI-sour
   const beta = repositoryWith(library);
   const gamma = repositoryWith({ "README.md": "nothing here\n" });
   const fakeCi: CiSource = {
+    ...NO_EARLIER,
     async results(candidate) {
       return candidate.name === "alpha"
         ? { state: "ok", detail: "2 gates measured in CI", runUrl: "https://ci.example/run/1", results: resultsDocument() }
@@ -318,7 +320,8 @@ function monitorOver(text: string, load: number, state: StateStore, ci: CiSource
   });
 }
 
-const OK_CI: CiSource = { async results() { return { state: "ok", detail: "2 gates", runUrl: null, results: resultsDocument() }; } };
+const NO_EARLIER = { artifacts: async () => [], document: async (): Promise<never> => { throw new Error("no artifact"); } };
+const OK_CI: CiSource = { ...NO_EARLIER, async results() { return { state: "ok", detail: "2 gates", runUrl: null, results: resultsDocument() }; } };
 
 test("a restart with a saved state shows it at once, with when it was measured", async () => {
   const repository = repositoryWith({ "ratchets.tsv": "setting\tdesign-rules\tq/rules.tsv\n", "q/baseline.tsv": FROZEN_TABLE });
@@ -402,4 +405,90 @@ test("frozen counts only baseline rows past the kind's limit; rows at or under i
   const project = { name: "p", path: "/p", points: [now, now, now], local: null, refreshedAt: null };
   const html = renderPage({ projects: [project], staleSince: null, error: null, libraryVersion: "t" });
   assert.match(html, /held at or under the limit, not counted \(2\)/);
+});
+
+// ---- "new" (debt added since a kind was introduced) and kinds the newest results did not measure ----
+
+const cognitiveRow = (document: ReturnType<typeof resultsDocument>) => summaryRows([ciPoint("now", document)]).filter((row) => row.kind === "cognitive")[0];
+
+test("a kind just introduced: everything past the limit is frozen, so remaining N, frozen N, new 0", () => {
+  const row = cognitiveRow(resultsDocument(3));
+  assert.deepEqual([row.remaining.now, row.frozen.now, row.added.now], [4, 3, 0], "the four rows CI froze are remaining; the committed baseline holds 3 of them");
+  assert.match(summaryHtml({ name: "p", path: "/p", points: [ciPoint("now", resultsDocument(3))], local: null, refreshedAt: null }), /<th>new now<\/th>/);
+});
+
+test("a past-limit row neither frozen nor excepted is new; an excepted one is not", () => {
+  const row = cognitiveRow(withUncovered(1));
+  assert.deepEqual([row.added.now, row.added.rows], [1, ["complexity: u0.py:u"]]);
+  assert.equal(row.remaining.now, 5);
+  const html = summaryHtml({ name: "p", path: "/p", points: [ciPoint("now", withUncovered(1)), ciPoint("a day ago", resultsDocument())], local: null, refreshedAt: null });
+  assert.match(html, /<td class="now new bad"><a href="#rows-p-cognitive-new">1<\/a><\/td><td class="past differs"[^>]*>0 <span[^>]*>now \+1<\/span>/);
+});
+
+const OLDER = { sha: "b".repeat(40), date: "2026-12-31" };
+
+test("a kind absent from the newest results is carried from the newest ones that measured it, and marked", () => {
+  const newest = resultsDocument(3);
+  delete newest.gates[0].kinds.cognitive;
+  const merged = carryForward(newest, [{ ...OLDER, document: withUncovered(1) }]);
+  const row = cognitiveRow(merged);
+  assert.deepEqual([row.remaining.now, row.added.now, row.stale], [5, 1, "not re-measured since bbbbbbbb, 2026-12-31"]);
+  assert.match(summaryHtml({ name: "p", path: "/p", points: [ciPoint("now", merged)], local: null, refreshedAt: null }), /not re-measured since bbbbbbbb, 2026-12-31/);
+});
+
+test("a kind the newest run left unmeasured takes the older value, the newest exception rows, and the mark", () => {
+  const newest = resultsDocument(3);
+  Object.assign(newest.gates[0].kinds.cognitive, { measured: { rows: 0, total: 0 }, past_limit: null, exceptions: [{ key: "z.py:z", added: "2027-01-01", why: "generated", limit: null }] });
+  newest.gates[0].exceptions.rows = { cognitive: newest.gates[0].kinds.cognitive.exceptions };
+  const alsoUnmeasured = resultsDocument(3);
+  Object.assign(alsoUnmeasured.gates[0].kinds.cognitive, { measured: { rows: 0, total: 0 }, past_limit: null });
+  const merged = carryForward(newest, [{ sha: "c".repeat(40), date: "2027-01-01", document: alsoUnmeasured }, { ...OLDER, document: resultsDocument(3) }]);
+  const row = cognitiveRow(merged);
+  assert.deepEqual([row.remaining.now, row.stale], [3, "not re-measured since bbbbbbbb, 2026-12-31"]);
+});
+
+test("results of the same commit carry without a stale mark", () => {
+  const newest = resultsDocument(3);
+  delete newest.gates[0].kinds.cognitive;
+  const row = cognitiveRow(carryForward(newest, [{ sha: newest.commit ?? "", date: "2027-01-01", document: resultsDocument(3) }]));
+  assert.deepEqual([row.remaining.now, row.stale], [4, null]);
+});
+
+test("a kind never measured is not measured, never 0, in remaining and in new", () => {
+  const newest = resultsDocument(3);
+  Object.assign(newest.gates[0].kinds.cognitive, { measured: { rows: 0, total: 0 }, past_limit: null });
+  const row = cognitiveRow(carryForward(newest, [{ ...OLDER, document: newest }]));
+  assert.deepEqual([row.remaining.now, row.added.now, row.stale], [null, null, null]);
+  assert.match(summaryHtml({ name: "p", path: "/p", points: [ciPoint("now", newest)], local: null, refreshedAt: null }), /<td class="now remaining unavailable">not measured<\/td>.*?<td class="now new unavailable">not measured<\/td>/);
+});
+
+test("gh CI lists the branch's unexpired results artifacts, a measure workflow's too, and reads one", async () => {
+  const listed = (name: string, id: number, more = {}) => ({ id, name, expired: false, created_at: "2026-12-31T10:00:00Z", workflow_run: { id: 1, head_branch: "main", head_sha: SHA }, ...more });
+  const artifacts = [listed(`ratchets-results-${SHA}`, 1), listed(`ratchets-results-mutation-${SHA}`, 2), listed("other", 3), listed(`ratchets-results-${SHA}`, 4, { expired: true }),
+    listed(`ratchets-results-${SHA}`, 5, { workflow_run: { id: 1, head_branch: "topic", head_sha: SHA } })];
+  const ci = ghCi(async (path) => (path.includes("/zip") ? zipOf({ "ratchets-results.json": JSON.stringify(resultsDocument(3)) }) : Buffer.from(JSON.stringify({ artifacts }))));
+  const found = await ci.artifacts(project, "git@github.com:o/r.git", "main");
+  assert.deepEqual(found.map((artifact) => [artifact.id, artifact.series, artifact.sha, artifact.created]), [[1, "ratchets-results", SHA, "2026-12-31T10:00:00Z"], [2, "ratchets-results-mutation", SHA, "2026-12-31T10:00:00Z"]]);
+  assert.equal((await ci.document(project, "git@github.com:o/r.git", 2)).gates.length, 2);
+});
+
+test("the page carries a kind from an earlier results artifact", async () => {
+  const repository = repositoryWith({ "ratchets.tsv": "setting\tdesign-rules\tq/rules.tsv\n", "q/baseline.tsv": FROZEN_TABLE });
+  const newest = resultsDocument(3);
+  delete newest.gates[0].kinds.cognitive;
+  const ci: CiSource = {
+    async results() { return { state: "ok", detail: "2 gates", runUrl: null, results: newest }; },
+    async artifacts() { return [{ id: 2, series: "ratchets-results", sha: OLDER.sha, created: "2020-01-01T00:00:00Z" }]; },
+    async document() { return resultsDocument(3); },
+  };
+  const monitor = monitorOver(`alpha\tpath\t${repository}\n`, 0, memoryState(), ci);
+  await monitor.refresh();
+  const [now] = monitor.snapshot().projects[0].points;
+  assert.equal(summaryRows([now]).filter((row) => row.kind === "cognitive")[0].stale, "not re-measured since bbbbbbbb, 2020-01-01");
+});
+
+test("a weekly measure's artifact is found behind any number of newer gate runs: the search is per series of names", async () => {
+  const gateRuns = Array.from({ length: 40 }, (_, index) => ({ id: 100 + index, series: "ratchets-results", sha: SHA, created: "2020-01-02T00:00:00Z" }));
+  const picked = newestPerSeries([...gateRuns, { id: 7, series: "ratchets-results-coverage", sha: OLDER.sha, created: "2020-01-01T00:00:00Z" }], 30);
+  assert.deepEqual([picked.length, picked.at(-1)?.id], [31, 7]);
 });
