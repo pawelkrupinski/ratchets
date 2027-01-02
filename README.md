@@ -889,7 +889,7 @@ found) or an unreadable range or baseline is "could not check", exit `--unreadab
 
 ## Changelog
 
-### Unreleased
+### v0.73.0
 
 - JS/TS design `import-io`: loading a module is no IO at import, by `require(..)` as by `import`; a call through an effectful
   module's binding (`readFileSync(..)`, `fs.writeFileSync(..)`, `require('node:fs').statSync(..)`) as a file loads counts
