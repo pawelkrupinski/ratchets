@@ -206,6 +206,24 @@ def choice_mutant_rows(name: str) -> object:
     return with_mutant(old, new, choice_rows)
 
 
+# module loading in both forms (no call), and the same calls made as the module loads
+LOADING = {
+    "src/required.js": "const { readFile } = require('node:fs/promises');\nconst net = require('node:net');\n"
+                       "module.exports = (p) => readFile(p);\n",
+    "src/imported.mjs": "import { readFile } from 'node:fs/promises';\nimport * as net from 'node:net';\n"
+                        "export const read = (p) => readFile(p);\n",
+    "src/required-calls.js": "const { readFileSync } = require('node:fs');\nconst fs = require('node:fs');\n"
+                             "const later = require('node:fs').promises;\nreadFileSync('a');\nfs.writeFileSync('b', '');\n"
+                             "later.readFile('c');\nrequire('node:fs').statSync('d');\n",
+    "src/imported-calls.mjs": "import { readFileSync, promises as later } from 'node:fs';\nimport * as fs from 'node:fs';\n"
+                              "readFileSync('a');\nfs.writeFileSync('b', '');\nlater.readFile('c');\nfs.promises.stat('d');\n",
+}
+
+
+def loading_of(work: str) -> Dict[str, Tuple[int, Dict[str, int]]]:
+    return {f["path"]: (f["importIo"], f["effects"]) for f in facts_of(str(FACTS), work, LOADING)}
+
+
 @unittest.skipUnless(shutil.which("node") and shutil.which("npm"), "node and npm are needed to run facts.js")
 class JsFactsTest(unittest.TestCase):
     def test_the_extractor_reads_state_effects_calls_decisions_references_and_optional_booleans(self) -> None:
@@ -217,6 +235,13 @@ class JsFactsTest(unittest.TestCase):
             reads = dict(zip(names, pool.map(mutant_reads, names)))
         survivors = [name for name, read in reads.items() if read == normal(EXPECTED)]
         self.assertEqual([], survivors, "mutants the fixture does not catch")
+
+    def test_loading_a_module_is_no_io_at_import_in_either_form_and_calling_it_is(self) -> None:
+        found = in_scratch(loading_of)
+        assert isinstance(found, dict)
+        self.assertEqual({"src/required.js": 0, "src/imported.mjs": 0, "src/required-calls.js": 4, "src/imported-calls.mjs": 4},
+                         {path: io for path, (io, _) in found.items()})
+        self.assertEqual(found["src/required.js"][1], found["src/imported.mjs"][1])  # `effect` reads the two forms alike
 
     def test_each_pure_twin_is_no_row_and_each_io_twin_is(self) -> None:
         self.assertEqual(CHOICES_EXPECTED, in_scratch(lambda work: choice_rows(str(FACTS), work)))
