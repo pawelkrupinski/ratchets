@@ -55,6 +55,8 @@ jobs:
         with:
           node-version: "22"
       # bin/test runs the python suites, then the web page's node tests, then sbt; the web step by itself first so a red names it
+      # the lizard the Swift and Kotlin text tests read through (test_lizard_text skips them without it)
+      - run: python -m pip install lizard==1.26.1
       - name: web page node tests
         run: node --test web/test/*.test.ts
       - run: bin/test
