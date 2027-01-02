@@ -1223,6 +1223,11 @@ py call_spans.skip_string(text: 'str', i: 'int') -> 'int'
 py call_spans.skip_triple(text: 'str', i: 'int', interpolated: 'bool') -> 'int'
 py call_spans.utf16_units(text: 'str') -> 'str'
 py checkout.Checkout()
+py class_file.Instruction()
+py class_file.Member()
+py class_file.Method()
+py class_file.falls_through(instruction: 'Instruction') -> 'bool'
+py class_file.methods_of(data: 'bytes') -> 'Dict[Tuple[str, str], Method]'
 py clone_groups.Copy()
 py clone_groups.Group()
 py clone_groups.apart(a: 'Site', b: 'Site', least: 'int' = 50) -> 'bool'
@@ -2153,15 +2158,23 @@ py parity_run.rows(files: 'Files', before: 'str', after: 'str', expected: 'Optio
 py parity_run.updates(files: 'Files', judges: 'Judges', args: 'argparse.Namespace') -> 'int'
 py parity_run.vacuity(fixtures: 'Sequence[parity.Fixture]', before: 'Mapping[str, Verdict]') -> 'List[str]'
 py parity_run.verdicts(judges: 'Judges', repo: 'tool_git.GitRepo', args: 'argparse.Namespace', fixtures: 'Sequence[parity.Fixture]') -> 'int'
+py pit_compiled.CompiledClasses()
+py pit_compiled.CompiledClasses.compiler_written(self, element: 'ET.Element') -> 'bool'
+py pit_compiled.CompiledClasses.methods(self, name: 'str') -> 'Dict[Tuple[str, str], Method]'
+py pit_report.Judging()
+py pit_report.Judging.ignores(self, element: 'ET.Element', description: 'str') -> 'bool'
 py pit_report.Mutant()
+py pit_report.Report()
+py pit_report.classes_under(files: 'Files', checkout: 'str', root: 'str') -> 'Optional[CompiledClasses]'
 py pit_report.convert(files: 'Files', arguments: 'Sequence[str]') -> 'None'
-py pit_report.mutant_of(element: 'ET.Element', source_of: 'Callable[[str], str]') -> 'Mutant'
-py pit_report.mutants_of(xml: 'str', source_of: 'Callable[[str], str]') -> 'List[Mutant]'
-py pit_report.pairs_of(arguments: 'Sequence[str]') -> 'List[Tuple[str, str]]'
+py pit_report.mutant_of(element: 'ET.Element', source_of: 'Callable[[str], str]', judging: 'Judging' = Judging(log_calls=(), classes=None)) -> 'Mutant'
+py pit_report.mutants_in(files: 'Files', checkout: 'str', report: 'Report', log_calls: 'Tuple[str, ...]') -> 'List[Mutant]'
+py pit_report.mutants_of(xml: 'str', source_of: 'Callable[[str], str]', judging: 'Judging' = Judging(log_calls=(), classes=None)) -> 'List[Mutant]'
+py pit_report.report_named(argument: 'str') -> 'Report'
 py pit_report.report_of(mutants: 'Sequence[Mutant]', project_root: 'str') -> 'Dict[str, object]'
 py pit_report.run(files: 'Files', arguments: 'Sequence[str]') -> 'int'
 py pit_report.source_under(files: 'Files', checkout: 'str', root: 'str') -> 'Callable[[str], str]'
-py pit_report.status_of(element: 'ET.Element', description: 'str') -> 'str'
+py pit_report.status_of(element: 'ET.Element', description: 'str', judging: 'Judging' = Judging(log_calls=(), classes=None)) -> 'str'
 py ps_table.Process()
 py ps_table.ProcessTable()
 py ps_table.ProcessTable.here(cls, env: 'Mapping[str, str]') -> "'ProcessTable'"

@@ -833,15 +833,25 @@ StrykerJS's JSON report is meant to read the same way (not run here: only stryke
 **Wiring mutation (PIT, Kotlin and Java).** PIT writes `mutations.xml` (`outputFormats = XML`), which `pit_report` turns into the
 same report:
 
-    python3 -m ratchets.pit_report <checkout> <out.json> <mutations.xml>=<source root> ...
+    python3 -m ratchets.pit_report [--log-call=a/b/FileKt::function]... <checkout> <out.json> <mutations.xml>=<source root>[=<classes root>] ...
 
-Each source root is relative to the checkout (one pair per module); the reports and `out.json` to the working directory. Name `out.json`
-in `mutants-reports`. PIT's statuses keep their meaning; TIMED_OUT is Timeout, detected as in the JS reports. Not counted, as the
-compiler's own code: a surviving or uncovered mutant that removes a `kotlin.jvm.internal.Intrinsics` null check or a
-`ResultKt.throwOnFailure` (Ignored; one a test killed stays Killed), and every mutant of a class copied from an inline function
-(`$$inlined$`, left out). Still counted, because the XML does not say which they are: a suspend function's `replaced return value
-with null` where it returns Unit, and the negated comparison with `COROUTINE_SUSPENDED` after a suspending call. Exit 2: a report
-that cannot be converted (unreadable XML, an unknown status, no mutant, a mutated file under no source root).
+Each source root and classes root is relative to the checkout (one pair per report); the reports and `out.json` to the working
+directory. Name `out.json` in `mutants-reports`. PIT's statuses keep their meaning; TIMED_OUT is Timeout, detected as in the JS
+reports; MEMORY_ERROR and RUN_ERROR are RuntimeError, which the gate does not count and whose total it prints. Every mutant of a
+class copied from an inline function (`$$inlined$`) is left out. A mutant of the following that survives or has no coverage is
+Ignored (one a test killed stays Killed):
+
+- a removed `kotlin.jvm.internal.Intrinsics` null check or `ResultKt.throwOnFailure`, which the compiler writes;
+- a removed call `--log-call` names, as the XML writes it after `removed call to `. None by default; name only what logs below
+  ERROR (the same idea as the StrykerJS ignorer's `noiseLogReceivers`);
+- with a classes root (the directory of `.class` files by package that PIT mutated: keep it from the mutation run), judged from
+  the bytecode by PIT's `<index>`: a return-value mutant whose returned value is the constant `kotlin.Unit.INSTANCE` on every
+  path, and a negated `call; dup; <COROUTINE_SUSPENDED>; if_acmp`, the comparison the compiler writes after a suspending call.
+  The second is not equivalent, only compiler-written. A returned marker, variable or call result stays counted, as does any
+  value that cannot be traced. Without a classes root both kinds stay counted.
+
+Exit 2: a report that cannot be converted (unreadable XML, an unknown status, no mutant, a mutated file under no source root, or
+classes that are not the report's: a class or method missing, another instruction or line at the index).
 
 **Wiring mutation (StrykerJS).** `node/stryker/ignore_logs.mjs` is an ignorer that leaves log calls below ERROR unmutated: a bare
 `log(...)`, and `log` / `info` / `debug` / `warn` / `trace` of a receiver named in `noiseLogReceivers`, as a value or as a whole
