@@ -889,7 +889,7 @@ found) or an unreadable range or baseline is "could not check", exit `--unreadab
 
 ## Changelog
 
-### Unreleased
+### v0.74.0
 
 - JS/TS design `state`: a variable of a `.svelte` file's instance `<script>` is each component instance's, no module state
   (before, every one a function wrote counted). A module script's (`<script module>`, `context="module"`) and a `.svelte.js` /
