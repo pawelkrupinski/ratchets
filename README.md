@@ -888,6 +888,13 @@ kind; `--advice` replaces the advice in the first line. The vacuity floor is `--
 found) or an unreadable range or baseline is "could not check", exit `--unreadable-exit` (default 2), with the reason on stderr.
 
 ## Changelog
+### v0.71.1
+
+- Kotlin `partial-call`: `.first("key")`, `.last("key")` and `.single("key")` no longer count: only a call with no argument does. A file
+  that held one falls: run `file_quality update` on the bump.
+
+BREAKING: none.
+
 ### v0.71.0
 
 - Swift and Kotlin: lizard is given a text it reads as written (`lizard_text`, README "The file-level quality gates"). A Kotlin
